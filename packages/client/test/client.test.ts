@@ -30,6 +30,12 @@ describe('the page names no project any more', () => {
     await dashboard([]);
     expect(calls[0]?.url).not.toContain('project=');
   });
+
+  test('the channels of another agent are read from its own machine', async () => {
+    serve({ agents: [] });
+    await fetchStations('https://tony.metro.box');
+    expect(calls[0]?.url).toBe('https://tony.metro.box/api/agents?accounts=1');
+  });
 });
 
 describe('the agent on the wire', () => {

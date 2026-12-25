@@ -1,10 +1,10 @@
-type JumpGroup = 'agents' | 'pages' | 'actions';
+type JumpGroup = 'agents' | 'pages' | 'channels' | 'actions';
 
-const JUMP_GROUPS: readonly JumpGroup[] = ['agents', 'pages', 'actions'];
+const JUMP_GROUPS: readonly JumpGroup[] = ['agents', 'pages', 'channels', 'actions'];
 
-export const JUMP_GROUP_LABEL: Record<JumpGroup, string> = { agents: 'Agents', pages: 'Pages', actions: 'Actions' };
+export const JUMP_GROUP_LABEL: Record<JumpGroup, string> = { agents: 'Agents', pages: 'Pages', channels: 'Channels', actions: 'Actions' };
 
-const LIMITS: Record<JumpGroup, number> = { agents: 6, pages: 6, actions: 5 };
+const LIMITS: Record<JumpGroup, number> = { agents: 6, pages: 6, channels: 6, actions: 5 };
 
 export interface JumpEntry<T> {
   key: string;

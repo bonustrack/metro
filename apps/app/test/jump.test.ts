@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { groupAccounts, flattenAccounts } from '@metro-labs/client/api/accounts';
+import type { BoxServer } from '@metro-labs/client/api/servers';
+import { channelsOf } from '../src/components/jump/jump-entries.ts';
 import { groupJump, isJumpKey, jumpScore, moveCursor, rankJump, tokensOf, type JumpEntry } from '../src/lib/jump.ts';
 import { dialogOpen, listStep, plainKey } from '../src/lib/list-keys.ts';
 
@@ -68,6 +71,38 @@ describe('Jump search', () => {
     expect(isJumpKey('k', true, false)).toBe(true);
     expect(isJumpKey('K', false, true)).toBe(true);
     expect(isJumpKey('k', false, false)).toBe(false);
+  });
+});
+
+describe('channels in Jump', () => {
+  const box = (id: string, name: string): BoxServer => ({ kind: 'box', id, host: `${id}.ts.net`, name, addedAt: '', avatar: null, slug: null, machine: true });
+  const accountsOf = (accounts: unknown): ReturnType<typeof flattenAccounts> => flattenAccounts(groupAccounts(accounts));
+  const channels = [
+    ...channelsOf(box('b1', 'Emma'), accountsOf({ 'telegram-bot': [{ id: 'tg1', handle: '@emma_bot', allowlist: ['*'] }], whatsapp: [{ id: 'wa1', handle: '+41 79 000 00 00', enabled: false }] })),
+    ...channelsOf(box('b2', 'Tony'), accountsOf({ whatsapp: [{ handle: '+33 6 00 00 00 00' }], webhook: [{ id: 'wh1' }] })),
+  ];
+  const found = (query: string): string[] => rankJump(channels, query).map((e) => e.key);
+
+  test('a channel is found by its name, its network, its agent or the word channels', () => {
+    expect(found('@emma_bot')).toEqual(['channel:b1:telegram-bot/tg1']);
+    expect(found('whatsapp')).toEqual(['channel:b1:whatsapp/wa1', 'channel:b2:whatsapp/']);
+    expect(found('emma whatsapp')).toEqual(['channel:b1:whatsapp/wa1']);
+    expect(found('tony')).toEqual(['channel:b2:webhook/wh1', 'channel:b2:whatsapp/']);
+    expect(found('channel')).toHaveLength(4);
+    expect(found('')).toEqual([]);
+  });
+
+  test('it carries the name and icon of the Channels page and opens the same page, also when it does not receive', () => {
+    expect(channels.map((e) => [e.crumbs, e.payload.station, e.payload.action])).toEqual([
+      [['Emma', '@emma_bot'], 'telegram-bot', { kind: 'go', target: { kind: 'station', project: 'b1', accountId: 'tg1' } }],
+      [['Emma', '+41 79 000 00 00'], 'whatsapp', { kind: 'go', target: { kind: 'station', project: 'b1', accountId: 'wa1' } }],
+      [['Tony', 'wh1'], 'webhook', { kind: 'go', target: { kind: 'station', project: 'b2', accountId: 'wh1' } }],
+      [['Tony', '+33 6 00 00 00 00'], 'whatsapp', { kind: 'go', target: { kind: 'chats', project: 'b2' } }],
+    ]);
+  });
+
+  test('channels show after the pages and before the actions', () => {
+    expect(groupJump(rankJump([...ENTRIES, ...channels.map((e) => ({ ...e, payload: null }))], 'emma')).map((g) => g.group)).toEqual(['agents', 'pages', 'channels', 'actions']);
   });
 });
 

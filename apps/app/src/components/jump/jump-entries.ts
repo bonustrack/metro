@@ -1,3 +1,5 @@
+import { flattenAccounts, type FlatAccount } from '@metro-labs/client/api/accounts';
+import { stationLabel } from '@metro-labs/client/api/attach';
 import { releaseAvailability } from '@metro-labs/client/api/metro-release';
 import { boxesOf, serverLabel, type BoxServer, type Server, type ServerStatus } from '@metro-labs/client/api/servers';
 import { connectorLabel } from '@metro-labs/client/api/connectors';
@@ -5,10 +7,11 @@ import type { Selection } from '@metro-labs/client/selection';
 import type { IconName } from '../Icon.js';
 import { SECTION_ICONS } from '../shell/section-icons.js';
 import { AGENT_TABS, type AgentPage, type AgentTabId } from '../../lib/agent-tabs.js';
+import { channelTarget, channelTitle } from '../../lib/channel-people.js';
 import type { JumpEntry } from '../../lib/jump.js';
 import { useMetroRelease } from '../../lib/metro-release.js';
 import { useOrgConnectorsQuery } from '../../lib/org-connector-queries.js';
-import { useServerStatuses, useServersQuery } from '../../lib/queries.js';
+import { useServerStatuses, useServersQuery, useStationLists } from '../../lib/queries.js';
 import { REMOTE_TABS, type RemoteTabId } from '../../lib/remote-tabs.js';
 import { SHELL_SECTIONS } from '../../lib/shell-sections.js';
 import { mayAddAgent } from '../../lib/new-agent.js';
@@ -25,6 +28,7 @@ interface JumpTarget {
   icon: IconName | null;
   server: Server | null;
   sub: string | null;
+  station?: string;
   action: JumpAction;
 }
 
@@ -55,6 +59,12 @@ function pagesOf(server: Server): JumpItem[] {
     return [root, ...pages];
   });
 }
+
+export const channelsOf = (server: BoxServer, accounts: FlatAccount[]): JumpItem[] =>
+  accounts.map((item) => ({
+    key: `channel:${server.id}:${item.station}/${item.row.id ?? ''}`, group: 'channels', crumbs: [serverLabel(server), channelTitle(item)], words: ['channels', stationLabel(item.station)],
+    payload: { ...go(channelTarget(server.id, item), null), station: item.station },
+  }));
 
 function actionsOf(server: BoxServer, status: ServerStatus | undefined, latest: string | null): JumpItem[] {
   const name = serverLabel(server);
@@ -88,6 +98,7 @@ export function useJumpEntries(): JumpItem[] {
   const boxes = boxesOf(servers);
   const statuses = useServerStatuses(boxes.map((server) => server.host));
   const stateOf = new Map(boxes.map((server, at) => [server.id, statuses[at]?.data]));
+  const stations = useStationLists(boxes.map((server) => server.host), boxes.map((server) => stateOf.get(server.id)?.state === 'live'));
   const latest = useMetroRelease().data?.latest ?? null;
   const connectors = useOrgConnectorsQuery().data?.connectors ?? [];
   const agents = servers.map((server): JumpItem => {
@@ -102,6 +113,7 @@ export function useJumpEntries(): JumpItem[] {
     ...servers.flatMap(pagesOf),
     ...machinePages,
     ...connectorPages,
+    ...boxes.flatMap((server, at) => channelsOf(server, flattenAccounts(stations[at]?.data?.groups ?? []))),
     ...boxes.flatMap((server) => actionsOf(server, stateOf.get(server.id), latest)),
   ];
 }
