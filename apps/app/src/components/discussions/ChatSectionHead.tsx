@@ -7,6 +7,7 @@ import { Icon } from '../Icon.js';
 import { CountPill } from '../ui/CountPill.js';
 import { useHover } from '../ui/hover.js';
 import { ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
+import { ActivityDot } from './ActivityDot.js';
 
 const CHEVRON = 14;
 export const HEAD_TOP = 14;
@@ -30,6 +31,7 @@ interface SectionHeadProps {
   collapsed: boolean;
   count: number;
   unread: number;
+  working: boolean;
   sectionHovered: boolean;
   onToggle: () => void;
   action?: ReactNode;
@@ -48,7 +50,7 @@ export function SectionChevron({ collapsed, shown, color }: { collapsed: boolean
   );
 }
 
-export function SectionHead({ label, pinned, collapsed, count, unread, sectionHovered, onToggle, action = null, wrapToggle = asIs }: SectionHeadProps): ReactNode {
+export function SectionHead({ label, pinned, collapsed, count, unread, working, sectionHovered, onToggle, action = null, wrapToggle = asIs }: SectionHeadProps): ReactNode {
   const palette = useKitPalette();
   const [hovered, hover] = useHover();
   const color = hovered ? palette.link : palette.sub;
@@ -61,7 +63,8 @@ export function SectionHead({ label, pinned, collapsed, count, unread, sectionHo
           <Text size="2xs" color={hovered ? 'link' : 'secondary'} numberOfLines={1} style={styles.caps}>{label}</Text>
           <SectionChevron collapsed={collapsed} shown={arrowShown(collapsed, sectionHovered, hovered)} color={color} />
           <Column weight={1} />
-          {collapsed && unread > 0 ? <CountPill count={unread} /> : null}
+          {unread > 0 ? <CountPill count={unread} /> : null}
+          {working ? <ActivityDot activity="working" /> : null}
         </Pressable>,
       )}
       {action === null ? null : <View style={styles.action}>{action}</View>}

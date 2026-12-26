@@ -107,7 +107,9 @@ function Section({ section, selected, first, movable = false, row }: { section: 
   const [hovered, hover] = useHover();
   return (
     <View onPointerEnter={hover.onHoverIn} onPointerMove={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
-      <SectionHead label={section.label} pinned={section.id === 'pinned'} collapsed={collapsed} count={section.chats.length} unread={section.chats.filter((chat) => chat.activity === 'unread').length}
+      <SectionHead label={section.label} pinned={section.id === 'pinned'} collapsed={collapsed} count={section.chats.length}
+        unread={collapsed ? section.chats.filter((chat) => chat.activity === 'unread').length : 0}
+        working={section.chats.some((chat) => chat.activity === 'working')}
         sectionHovered={hovered} onToggle={() => { toggleChatSection(section.id); }} action={touch && !first ? null : <ViewButton id={section.id} first={first} shown={touch || hovered} onClose={hover.onHoverOut} />}
         wrapToggle={movable ? sectionHandle : undefined} />
       <SectionRows section={section} selected={selected} collapsed={collapsed} row={row} />
