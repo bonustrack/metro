@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { focusManager, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { focusManager, queryOptions, useQuery, useQueryClient, type QueryClient, type QueryState, type UseQueryResult } from '@tanstack/react-query';
 import { forOrganization } from '@metro-labs/client/auth/org-route';
 import { HttpError } from '@metro-labs/client/api/client';
 import { fetchChatSkills, type SkillChoice, type SkillSource } from '@metro-labs/client/api/chat-skills';
@@ -19,6 +19,7 @@ import { keepUnread, keptUnread, releaseUnread } from './kept-unread.js';
 import { useLivePoll } from './live-state.js';
 import { logError } from './log.js';
 import { orgKey, sharedChatKeys, useServerStatuses } from './queries.js';
+import { pollDelay } from './shared-poll.js';
 import { mayLinkSkills, skillLinksOf, type SkillLinks } from './skill-links.js';
 
 const CHAT_SINCE = '0.1.0-beta.341';
@@ -27,6 +28,7 @@ const LIST_POLL_MS = 30_000;
 const WORKING_POLL_MS = 10_000;
 const CHAT_POLL_MS = 10_000;
 const VIEW_POLL_MS = 5 * 60_000;
+const VIEW_RETRY_MS = 5_000;
 const SKILLS_STALE_MS = 60_000;
 
 const chatsKey = (): string[] => orgKey('chats');
@@ -183,10 +185,22 @@ export async function changeChatTags(client: QueryClient, chat: Pick<Chat, 'id' 
   refreshChat(client, chat.id).catch(logError('chat refresh'));
 }
 
-export function useChatViewQuery(): UseQueryResult<ChatListView> {
+const viewWait = (state: QueryState<ChatListView>): number => (state.error === null ? VIEW_POLL_MS : pollDelay(state, VIEW_RETRY_MS));
+
+export function chatViewRead() {
   const key = chatViewKey();
-  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), fetchChatView), staleTime: 30_000, retry: false, refetchOnWindowFocus: true, refetchInterval: VIEW_POLL_MS });
+  return queryOptions({
+    queryKey: key,
+    queryFn: () => forOrganization(orgOf(key), fetchChatView),
+    staleTime: 30_000,
+    retry: false,
+    refetchOnWindowFocus: true,
+    refetchInterval: (query) => viewWait(query.state),
+    retryOnMount: (query) => Date.now() - query.state.errorUpdatedAt >= viewWait(query.state),
+  });
 }
+
+export const useChatViewQuery = (): UseQueryResult<ChatListView> => useQuery(chatViewRead());
 
 export async function changeChatView(client: QueryClient, view: ChatListView): Promise<void> {
   const key = chatViewKey();

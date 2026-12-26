@@ -796,7 +796,11 @@ Project (again similar than stage.box)".
   `priority`, `label` or null; a `PUT` without `sort` keeps the stored one, so an older page still
   saves, and an answer without `sort` reads as the default, so the page works with an older api), so it is
   the same on every device; the page reads it again every 5 minutes and when the window gets the
-  focus. Pinned stays the first section. The other chats make one section per name, in the
+  focus. While the read fails the page tries again after 5 s, then 10 s, 20 s and so on up to 5 minutes
+  (`pollDelay`), in one shared wait for every part of the page that shows it (2026-12-26;
+  `chatViewRead` in `lib/chat-queries.ts`): the chats list and the new chat page, with the text typed
+  in it, stay on screen during those tries (`isFetched`, never `isPending`, which is true again on
+  every try with no answer yet). Pinned stays the first section. The other chats make one section per name, in the
   organization's order (a name the list does not hold after them, by name; priorities from Urgent
   to Low), then No project, No label, No status or No priority; a chat with two labels is in both.
   **Each person reorders these sections by dragging their head** (2026-12-19, like stage.box's

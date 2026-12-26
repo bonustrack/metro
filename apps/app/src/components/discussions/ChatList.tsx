@@ -148,9 +148,9 @@ interface ListView extends ChatListView {
 function useListView(): ListView | null {
   const view = useChatViewQuery();
   const options = useTagOptionsQuery();
-  if (view.data === undefined) return view.isError ? { ...NO_CHAT_LIST_VIEW, options: NO_TAG_OPTIONS } : null;
+  if (view.data === undefined) return view.isFetched ? { ...NO_CHAT_LIST_VIEW, options: NO_TAG_OPTIONS } : null;
   if (view.data.groupBy === null && view.data.sort.by !== 'status') return { ...view.data, options: NO_TAG_OPTIONS };
-  if (options.data === undefined) return options.isError ? { ...view.data, options: NO_TAG_OPTIONS } : null;
+  if (options.data === undefined) return options.isFetched ? { ...view.data, options: NO_TAG_OPTIONS } : null;
   return { ...view.data, options: options.data };
 }
 

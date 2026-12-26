@@ -134,14 +134,28 @@ function PrivateToggle({ active, onToggle }: { active: boolean; onToggle: () => 
 
 const sourceOf = (server: BoxServer | undefined): ModelSource => ({ agent: server?.id ?? '', host: server?.host ?? null });
 
-function Start({ boxes, initial, onPrivate }: { boxes: BoxServer[]; initial: string | undefined; onPrivate: (session: PrivateChatSession) => void }): ReactNode {
+function useAgentOrder(boxes: BoxServer[], saved: boolean): [string[], (order: string[]) => void] {
+  const shown = boxes.map((b) => b.id);
+  const [kept, keep] = useState({ order: shown, saved });
+  if (saved && !kept.saved) keep({ order: shown, saved });
+  return [kept.order, (order) => { keep({ order, saved }); }];
+}
+
+interface StartProps {
+  boxes: BoxServer[];
+  saved: boolean;
+  initial: string | undefined;
+  onPrivate: (session: PrivateChatSession) => void;
+}
+
+function Start({ boxes, saved, initial, onPrivate }: StartProps): ReactNode {
   const client = useQueryClient();
   const [picked, setPicked] = useState<string | null>(() => firstAgent(boxes, initial));
   const [effort, setEffort] = useState<EffortChoice>(null);
   const [model, setModel] = useState<ModelChoice>(null);
   const [project, setProject] = useState<string | null>(lastProject);
   const [wantsPrivate, setWantsPrivate] = useState(false);
-  const [order, setOrder] = useState<string[]>(() => boxes.map((b) => b.id));
+  const [order, setOrder] = useAgentOrder(boxes, saved);
   const view = useChatViewQuery().data ?? NO_CHAT_LIST_VIEW;
   const server = boxes.find((b) => b.id === picked);
   const source = sourceOf(server);
@@ -228,11 +242,11 @@ function useHomeAddress(moved: boolean): void {
 function Arranged({ boxes, initial, onPrivate }: { boxes: BoxServer[]; initial: string | undefined; onPrivate: (session: PrivateChatSession) => void }): ReactNode {
   const view = useChatViewQuery();
   const chats = useChatsQuery();
-  if (view.isPending || chats.isPending) return <CenteredSpinner />;
+  if (!view.isFetched || !chats.isFetched) return <CenteredSpinner />;
   const me = activeAccount()?.user.id ?? null;
   return (
     <Placed>
-      <Start boxes={arrangeAgents(boxes, view.data?.agents ?? [], agentUsage(chats.data ?? [], me))} initial={initial} onPrivate={onPrivate} />
+      <Start boxes={arrangeAgents(boxes, view.data?.agents ?? [], agentUsage(chats.data ?? [], me))} saved={view.data !== undefined} initial={initial} onPrivate={onPrivate} />
     </Placed>
   );
 }
