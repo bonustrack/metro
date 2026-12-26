@@ -92,19 +92,19 @@ function open(ctx: Context, stage: string, ticket: unknown): Fields {
   throw unknownJob();
 }
 
-async function quote(ctx: Context, options: unknown) {
+async function quote(ctx: Context, { options, closest }: Fields) {
   if (!isRecord(options)) throw new ApiError('Give the video options.', 400);
   const account = await accountOf(ctx);
   const catalogue = await request(ctx, account, `${VIDEOS}/models`);
-  const { body, audio, estimate, models } = videoOptions(options, await catalogue.json());
+  const { body, audio, estimate, models } = videoOptions(options, await catalogue.json(), typeof closest === 'boolean' ? closest : undefined);
   const binding = { connection: account.id, revision: account.revision };
-  const { model, generate_audio, ...fixed } = body;
+  const { model, duration, resolution, generate_audio, ...fixed } = body;
   const connection = `${account.label} (${account.id})`;
-  const requestHash = argsDigest({ ...binding, label: account.label, fixed, audio, scope: ctx.scope, owner: ctx.owner });
-  const fingerprint = argsDigest({ requestHash, model, generate_audio, estimate });
+  const requestHash = argsDigest({ ...binding, label: account.label, fixed, scope: ctx.scope, owner: ctx.owner });
+  const fingerprint = argsDigest({ requestHash, model, duration, resolution, generate_audio, audio, estimate });
   const key = randomUUID();
   const ticket = seal(ctx, 'submit', { ...binding, key, body, at: ctx.deps.now(), id: newId() });
-  return { ticket, key, fingerprint, estimate, audio, models, connection, requestHash };
+  return { ticket, key, fingerprint, estimate, duration, resolution, audio, models, connection, requestHash };
 }
 
 async function submit(ctx: Context, ticket: unknown) {
@@ -170,7 +170,7 @@ async function download(ctx: Context, ticket: unknown, res: ServerResponse): Pro
 }
 
 async function act(ctx: Context, input: Fields) {
-  if (input.action === 'quote') return quote(ctx, input.options);
+  if (input.action === 'quote') return quote(ctx, input);
   if (input.action === 'submit') return submit(ctx, input.ticket);
   if (input.action === 'status') return status(ctx, input.ticket);
   throw new ApiError('Unknown video action.', 400);

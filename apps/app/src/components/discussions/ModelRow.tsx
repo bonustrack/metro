@@ -196,23 +196,26 @@ interface VideoRowProps {
   id: string;
   name: string;
   price: string;
+  reason?: string;
   selected: boolean;
   pick: () => void;
 }
 
-export function VideoModelRow({ id, name, price, selected, pick }: VideoRowProps): ReactNode {
+export function VideoModelRow({ id, name, price, reason, selected, pick }: VideoRowProps): ReactNode {
   const { active, frame, onFocus, onBlur, hover } = useLine(false);
   const palette = useKitPalette();
   const stacked = useIsStacked();
   const backgroundColor = selected ? palette.border : active ? hoverColor(palette) : undefined;
-  const cost = <Text size="sm" style={NO_SHRINK}>{price}</Text>;
+  const tone = reason === undefined ? 'link' : 'text';
+  const cost = <Text size="sm" color={tone} style={NO_SHRINK}>{price}</Text>;
   return (
     <View ref={frame} onPointerEnter={hover.onHoverIn} onPointerLeave={hover.onHoverOut} onFocus={onFocus} onBlur={onBlur} style={[styles.line, styles.flexible, { backgroundColor }]}>
-      <Pressable testID="model-option" accessibilityRole="button" accessibilityLabel={`${name}, ${id}, ${price}`} aria-pressed={selected} onPress={pick} style={[styles.primary, styles.flexible, styles.video]}>
-        <ModelLogo site={modelSite(id, 'openrouter')} name={name} />
+      <Pressable testID="model-option" accessibilityRole="button" accessibilityLabel={[name, id, price, reason].filter(Boolean).join(', ')} aria-pressed={selected} onPress={pick} style={[styles.primary, styles.flexible, styles.video]}>
+        <View style={reason === undefined ? undefined : styles.muted}><ModelLogo site={modelSite(id, 'openrouter')} name={name} /></View>
         <Column weight={1} minWidth={0}>
-          <Text size="md" color="link">{name}</Text>
+          <Text size="md" color={tone}>{name}</Text>
           {stacked ? cost : <Text size="xs" numberOfLines={1} color="secondary">{id}</Text>}
+          {reason === undefined ? null : <Text size="xs" color="secondary">{reason}</Text>}
         </Column>
         {stacked ? null : cost}
         <Selection selected={selected} />

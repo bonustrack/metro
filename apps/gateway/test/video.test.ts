@@ -15,7 +15,12 @@ const ENTRY = {
   output_modalities: [{ type: 'video', supported_parameters: { generate_audio: { type: 'boolean' } } }],
   pricing_skus: { video_tokens: '0.0000047', video_tokens_without_audio: '0.0000047', video_tokens_4k: '0.0000052' },
 };
-const MODELS = { data: [ENTRY] };
+const LONG = {
+  ...ENTRY, id: 'other/long', name: 'Long', supported_durations: [10, 5], supported_resolutions: ['768p'],
+  pricing_skus: { cents_per_video_output_second_768p: '2' },
+};
+const FIXED = { output_modalities: [{ type: 'video' }], generate_audio: true };
+const MODELS = { data: [LONG, ENTRY] };
 const BASE = 'https://openrouter.ai/api/v1/videos';
 const CONTENT = `${BASE}/job-7/content?index=0`;
 const CHAT = 'chat0000001';
@@ -63,12 +68,15 @@ afterAll(async () => {
   await db.client.close();
 });
 
-function call(action: string, ticket?: string, bearer = token, chat = CHAT, user = 'person') {
+function post(body: unknown, bearer = token, chat = CHAT, user = 'person') {
   return fetch(`${app.base}/v1/video`, {
     method: 'POST', headers: { authorization: `Bearer ${bearer}`, [CHAT_MCP_HEADER]: chat, [CHAT_USERS_HEADER]: user },
-    body: JSON.stringify(action === 'quote' ? { action, options: OPTIONS } : { action, ticket }),
+    body: JSON.stringify(body),
   });
 }
+
+const call = (action: string, ticket?: string, bearer?: string, chat?: string, user?: string) =>
+  post(action === 'quote' ? { action, options: OPTIONS } : { action, ticket }, bearer, chat, user);
 
 async function next(action: string, ticket?: string) {
   const res = await call(action, ticket);
@@ -129,6 +137,71 @@ test('only a declared audio toggle overrides the default, and fixed audio is pri
   expect(quoted.audio).toBe(true);
   expect(quoted.estimate).toBeCloseTo(0.48);
   expect(() => videoOptions({ ...OPTIONS, generate_audio: false }, fixed)).toThrow('audio');
+});
+
+test('models that need another duration, resolution or audio come last with the reason, and the rest stay hidden', () => {
+  const adjustable = [
+    [{ supported_durations: [5, 6] }, '5s minimum'], [{ supported_durations: [1, 3] }, '3s maximum'], [{ supported_durations: [5, 3] }, 'no 4s'],
+    [{ supported_durations: [8] }, '8s only'], [{ supported_resolutions: ['2K', '1080p'] }, '1080p minimum'], [{ supported_resolutions: ['480p', '360p'] }, '480p maximum'],
+    [{ supported_resolutions: ['1080p', '480p'] }, 'no 720p'], [FIXED, 'always has audio'], [{ ...FIXED, generate_audio: null }, 'audio not listed'],
+    [{ ...FIXED, supported_durations: [5, 10], supported_resolutions: ['768p'] }, '5s minimum, 768p only, always has audio'],
+  ] as const;
+  const hidden = [
+    { supported_durations: null }, { supported_resolutions: [] }, { supported_aspect_ratios: ['9:16'] }, { supported_tasks: ['edit'] }, { supported_tasks: ['upscale'] },
+    { required_input_modalities: ['text', 'image'] }, { required_input_modalities: ['audio'] }, { input_modalities: [{ type: 'image' }] },
+  ];
+  const rows = adjustable.map(([fields], index) => ({ ...ENTRY, ...fields, id: `other/${String(index)}` }));
+  const never = hidden.map((fields, index) => ({ ...LONG, ...fields, id: `never/${String(index)}` }));
+  const catalogue = { data: [...rows, ...never, ENTRY] };
+  const { models } = videoOptions(OPTIONS, catalogue, false);
+  expect(models.map(({ id, reason }) => [id, reason])).toEqual([[MODEL, undefined], ...adjustable.map(([, reason], index) => [`other/${String(index)}`, reason])]);
+  for (const { id } of rows) expect(() => videoOptions({ ...OPTIONS, model: id, generate_audio: false }, catalogue, false)).toThrow();
+  for (const { id } of never) expect(() => videoOptions({ ...OPTIONS, model: id }, catalogue, true)).toThrow();
+  expect(videoOptions(OPTIONS, catalogue).models).toEqual(models.slice(0, 1));
+});
+
+test('a switch takes the closest supported settings, the lower one on a tie, and keeps the settings a model supports', () => {
+  const closest = (fields: Record<string, unknown>, asked: Record<string, unknown> = {}) => {
+    const { body, audio } = videoOptions({ ...OPTIONS, model: LONG.id, ...asked }, { data: [{ ...ENTRY, id: LONG.id, ...fields }] }, true);
+    return [body.duration, body.resolution, audio];
+  };
+  expect(closest({})).toEqual([4, '720p', false]);
+  expect(closest({ supported_durations: [10, 5], supported_resolutions: ['768p'] })).toEqual([5, '768p', false]);
+  expect(closest({ supported_durations: [5, 3], supported_resolutions: ['960p', '480p'] })).toEqual([3, '480p', false]);
+  expect(closest({ supported_durations: [-1, 6, 9] }, { duration: 8 })).toEqual([9, '720p', false]);
+  expect(closest({ supported_resolutions: ['4K', '2K'] })).toEqual([4, '2K', false]);
+  expect(closest({ supported_resolutions: ['2K', '720p'] }, { resolution: '4K' })).toEqual([4, '2K', false]);
+  expect(closest(FIXED, { generate_audio: false })).toEqual([4, '720p', true]);
+  expect(closest({ ...FIXED, generate_audio: false }, { generate_audio: true })).toEqual([4, '720p', false]);
+  for (const bad of [{ duration: 0 }, { duration: '4' }, { resolution: 'big' }, { generate_audio: 1 }, { aspect_ratio: '1:1' }, { seed: 4.1 }, { prompt: '' }]) expect(() => closest({}, bad)).toThrow();
+});
+
+test('reads a price per second of output in dollars or cents, and adds the price of each frame image', () => {
+  const priced = (pricing_skus: Record<string, string>, extra = {}) => videoOptions({ ...OPTIONS, ...extra }, { data: [{ ...ENTRY, pricing_skus }] }).estimate;
+  expect(priced({ video_input_seconds: '0.5', video_output_seconds_720p: '0.08' })).toBeCloseTo(0.32);
+  expect(priced({ cents_per_second_output: '12', cents_per_second_output_720p: '15' })).toBeCloseTo(0.6);
+  const cents = { cents_per_image_input: '1', cents_per_video_output_second_720p: '14' };
+  expect(priced(cents)).toBeCloseTo(0.56);
+  expect(priced(cents, { first_frame: 'data:image/png;base64,aGVsbG8=' })).toBeCloseTo(0.57);
+  expect(priced({ cents_per_second_output_low_720p: '10', cents_per_second_output_high_720p: '12' })).toBeNull();
+});
+
+test('the server fits the settings itself, binds them to the quote and submits exactly those', async () => {
+  const quote = async (model: string, closest?: unknown) => {
+    const res = await post({ action: 'quote', options: { ...OPTIONS, model, generate_audio: false }, closest });
+    return { status: res.status, ...(await res.json() as { ticket: string; fingerprint: string; requestHash: string; models: unknown[] }) };
+  };
+  const first = await quote(MODEL, false);
+  expect(first).toMatchObject({ duration: 4, resolution: '720p', audio: false });
+  expect(first.models).toContainEqual({ id: LONG.id, name: 'Long', estimate: 0.1, reason: '5s minimum, 768p only' });
+  for (const closest of [undefined, false, 'yes']) expect((await quote(LONG.id, closest)).status).toBe(400);
+  const fitted = await quote(LONG.id, true);
+  expect(fitted).toMatchObject({ status: 200, duration: 5, resolution: '768p', audio: false, estimate: 0.1, requestHash: first.requestHash });
+  expect(fitted.fingerprint).not.toBe(first.fingerprint);
+  expect((await quote(MODEL, true)).fingerprint).toBe(first.fingerprint);
+  await next('submit', fitted.ticket);
+  const [sent] = seen.filter(({ url }) => url === BASE);
+  expect(JSON.parse(String(sent?.init.body))).toEqual({ model: LONG.id, prompt: PROMPT, duration: 5, resolution: '768p', aspect_ratio: '16:9', generate_audio: false });
 });
 
 test('no video via an access key, an unauthorized asker or a ZDR connection, including after quoting', async () => {

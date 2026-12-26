@@ -4,6 +4,7 @@ export interface VideoModel {
   id: string;
   name: string;
   estimate: number | null;
+  reason?: string;
 }
 
 export interface VideoPicker {
@@ -14,6 +15,7 @@ export interface VideoPicker {
 
 export function videoModel(value: unknown): value is VideoModel {
   if (!isRecord(value) || typeof value.id !== 'string' || typeof value.name !== 'string') return false;
+  if (value.reason !== undefined && typeof value.reason !== 'string') return false;
   return value.estimate === null || (typeof value.estimate === 'number' && Number.isFinite(value.estimate) && value.estimate >= 0);
 }
 

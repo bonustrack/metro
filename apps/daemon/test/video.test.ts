@@ -17,6 +17,7 @@ import type { SavedPost } from '../src/chat/delivery.ts';
 
 const INITIAL = 'bytedance/seedance-2.6';
 const OTHER = 'other/fast';
+const LONG = 'other/long';
 const TARGET = { chat: 'chat0000001', after: 'turn0000001', users: ['user_one'], owner: 'owner', server: 'agent000001' };
 const PROMPT = 'private test prompt';
 const FILE = { name: 'clip.mp4', type: 'video/mp4', id: 'file0000001', size: 27 };
@@ -35,15 +36,18 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+let long = { duration: 5, resolution: '768p' };
+
 function mockQuote(body: Record<string, unknown>, price: number, account = 'account-1') {
   if (body.action !== 'quote' || !isRecord(body.options)) throw new Error('Only quotes expected');
-  const { model, generate_audio, ...fixed } = body.options;
-  const audio = generate_audio ?? false;
-  const requestHash = argsDigest({ fixed, audio, account });
-  const fingerprint = argsDigest({ requestHash, model, price });
+  const { model, duration, resolution, generate_audio, ...fixed } = body.options;
+  if (model === LONG && body.closest !== true) return Response.json({ error: 'Choose a supported duration.' }, { status: 400 });
+  const settings = model === LONG ? { ...long, audio: true } : { duration, resolution, audio: generate_audio ?? false };
+  const requestHash = argsDigest({ fixed, account });
+  const fingerprint = argsDigest({ requestHash, model, price, ...settings });
   return Response.json({
-    ticket: `sealed:${String(model)}`, key: 'key', estimate: price, fingerprint, audio, connection: account, requestHash,
-    models: [...new Set([INITIAL, OTHER, model])].map((id) => ({ id, name: id, estimate: id === model ? price : null })),
+    ticket: `sealed:${String(model)}`, key: 'key', estimate: price, fingerprint, ...settings, connection: account, requestHash,
+    models: [...new Set([INITIAL, OTHER, model, LONG])].map((id) => ({ id, name: id, estimate: id === model ? price : null, ...(id === LONG ? { reason: '5s minimum, 768p only, always has audio' } : {}) })),
   });
 }
 
@@ -178,6 +182,43 @@ test('only the asker can change a quote, a switch cannot approve, and only the n
   } finally {
     await page.close();
   }
+});
+
+test('a model that needs other settings shows them before approval, runs only with those, once, and a return restores the original', async () => {
+  const queued: string[] = [];
+  const asked: unknown[] = [];
+  setVideoHost({
+    target: () => TARGET,
+    request: (_, body) => { asked.push(body.options); return Promise.resolve(mockQuote(body, 0.1)); },
+    enqueue: (_, _key, ticket) => { queued.push(ticket); return 'job'; },
+  });
+  const call = async (approval?: string) => (await generateVideo({ prompt: PROMPT, approval }, 'stream', TARGET.users)).content[0]?.text;
+  const shown = () => {
+    const [ask] = promptsSeenBy('user_one');
+    if (!ask?.video) throw new Error('Expected a quote');
+    const { model, duration, resolution, generate_audio } = JSON.parse(ask.preview) as Record<string, unknown>;
+    return { id: ask.requestId, quote: ask.video.quote, models: ask.video.models, settings: [model, duration, resolution, generate_audio] };
+  };
+  const pick = (model: string) => changeVideoModel(shown().id, 'user_one', model, shown().quote);
+  await call();
+  const { id, models, settings } = shown();
+  expect(settings).toEqual([INITIAL, 4, '720p', false]);
+  expect(models.find((model) => model.id === LONG)?.reason).toBe('5s minimum, 768p only, always has audio');
+  await pick(LONG);
+  expect(shown().settings).toEqual([LONG, 5, '768p', true]);
+  await pick(INITIAL);
+  expect(shown().settings).toEqual(settings);
+  await pick(LONG);
+  await answerPrompt(id, 'allow', 'page', 'test', shown().quote);
+  long = { duration: 6, resolution: '768p' };
+  expect(await call(id)).toContain('needs_approval');
+  expect(queued).toEqual([]);
+  long = { duration: 5, resolution: '768p' };
+  const [ran] = [await call(id), await call(id)];
+  expect(ran).toContain(`queued with ${LONG}.`);
+  expect(ran).toContain('as the card showed: 5 s at 768p with audio.');
+  expect(queued).toEqual([`sealed:${LONG}`]);
+  for (const options of asked.slice(1)) expect(options).toMatchObject({ duration: 4, resolution: '720p' });
 });
 
 test('a switch belongs only to its approval, not a new proposal, and a denial still covers the chosen model', async () => {

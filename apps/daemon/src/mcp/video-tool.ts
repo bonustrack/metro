@@ -57,6 +57,8 @@ interface Quote {
   ticket: string;
   key: string;
   estimate: number | null;
+  duration: number;
+  resolution: string;
   audio: boolean | null;
   connection: string;
   requestHash: string;
@@ -68,7 +70,9 @@ function approvalOf(args: Fields, quote: Quote) {
   return {
     estimated_cost: `${price}. The credit hold may be higher. OpenRouter video does not support zero data retention.`,
     ...args,
-    ...(typeof quote.audio === 'boolean' ? { generate_audio: quote.audio } : {}),
+    duration: quote.duration,
+    resolution: quote.resolution,
+    generate_audio: quote.audio ?? undefined,
     openrouter_account: quote.connection,
     video_request: quote.fingerprint,
   };
@@ -76,6 +80,7 @@ function approvalOf(args: Fields, quote: Quote) {
 
 function validPicker(data: Fields, model: unknown): boolean {
   if (typeof data.connection !== 'string' || typeof data.requestHash !== 'string') return false;
+  if (typeof data.duration !== 'number' || typeof data.resolution !== 'string') return false;
   const { models } = data;
   return Array.isArray(models) && models.every(videoModel) && models.some((item) => item.id === model && item.estimate === data.estimate);
 }
@@ -85,9 +90,9 @@ function isQuote(data: unknown, model: unknown): data is Quote {
     && (data.audio === null || typeof data.audio === 'boolean') && validPicker(data, model);
 }
 
-async function quote(using: VideoHost, target: VideoTarget, options: Fields): Promise<Quote> {
+async function quote(using: VideoHost, target: VideoTarget, options: Fields, closest: boolean): Promise<Quote> {
   try {
-    const data: unknown = await (await using.request(target, { action: 'quote', options: prepared(options) })).json();
+    const data: unknown = await (await using.request(target, { action: 'quote', options: prepared(options), closest })).json();
     if (isQuote(data, options.model)) return data;
   } catch (err) {
     if (err instanceof ApiError) throw err;
@@ -95,10 +100,10 @@ async function quote(using: VideoHost, target: VideoTarget, options: Fields): Pr
   throw new ApiError(UNAVAILABLE, 503);
 }
 
-function update(options: Fields, data: Quote, source: string, request: string) {
+function update(options: Fields, data: Quote, { audio, source, request }: Omit<VideoOffer['choice'], 'model'>) {
   return {
     args: approvalOf(options, data),
-    choice: { model: String(options.model), audio: data.audio, source, request },
+    choice: { model: String(options.model), audio, source, request },
     picker: { request, quote: newId(), models: data.models },
   };
 }
@@ -106,9 +111,9 @@ function update(options: Fields, data: Quote, source: string, request: string) {
 function switchModel(using: VideoHost, target: VideoTarget, args: Fields, initial: VideoOffer['choice'], requestHash: string): VideoOffer['change'] {
   return async (model) => {
     const options = { ...args, model };
-    const next = await quote(using, target, options);
+    const next = await quote(using, target, options, true);
     if (next.requestHash !== requestHash) throw new ApiError('The video inputs or account changed. Ask for a new video request.', 409);
-    return update(options, next, initial.source, initial.request);
+    return update(options, next, initial);
   };
 }
 
@@ -125,18 +130,25 @@ async function run(using: VideoHost, stream: string, users: string[], raw: Field
   const source = argsDigest(original);
   const chosen = videoChoice(target.chat, users, source, approval);
   const options = chosen === undefined ? original : { ...original, model: chosen.model, generate_audio: chosen.audio ?? undefined };
-  const data = await quote(using, target, options);
+  const data = await quote(using, target, options, chosen !== undefined);
   if (!isDeepStrictEqual(using.target(stream), target)) return errResult(NO_CHAT);
-  const selected = update(options, data, source, chosen?.request ?? data.fingerprint);
-  const change = switchModel(using, target, { ...original, generate_audio: data.audio ?? undefined }, selected.choice, data.requestHash);
+  const audio = chosen === undefined ? data.audio : chosen.audio;
+  const selected = update(options, data, { audio, source, request: chosen?.request ?? data.fingerprint });
+  const change = switchModel(using, target, { ...original, generate_audio: audio ?? undefined }, selected.choice, data.requestHash);
   const wait = askOwner('generate_video', { kind: 'channel', station: 'OpenRouter', account: target.chat }, selected.args, approval, target.users, { ...selected, change });
   if (wait !== undefined) return waiting(wait, selected.choice.request);
   const id = using.enqueue(target, data.key, data.ticket);
-  return ok(`Video ${id} queued with ${selected.choice.model}. ${pickedNote(selected.choice.model, original.model)}Metro will post the MP4 or a failure in this chat. Do not submit it again or wait for it.`);
+  return ok(`Video ${id} queued with ${selected.choice.model}. ${pickedNote(selected.choice.model, original.model)}${settingsNote(data, options, audio)}Metro will post the MP4 or a failure in this chat. Do not submit it again or wait for it.`);
 }
 
 const pickedNote = (model: string, asked: unknown): string =>
   model === asked ? '' : `The person who asked chose this model on the approval card instead of ${String(asked)}. `;
+
+function settingsNote({ duration, resolution, audio }: Quote, asked: Fields, askedAudio: boolean | null): string {
+  if (duration === asked.duration && resolution === asked.resolution && audio === askedAudio) return '';
+  const sound = audio === null ? '' : audio ? ' with audio' : ' without audio';
+  return `It runs with the closest settings this model supports, as the card showed: ${String(duration)} s at ${resolution}${sound}. `;
+}
 
 function waiting(wait: ToolResult, fingerprint: string): ToolResult {
   const answer = wait.content[0]?.text ?? '';

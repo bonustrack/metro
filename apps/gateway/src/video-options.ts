@@ -63,12 +63,56 @@ function audioToggle(model: Fields): boolean {
   return isRecord(toggle) && toggle.type === 'boolean';
 }
 
-function audioOf(requested: unknown, model: Fields) {
-  if (requested !== undefined && typeof requested !== 'boolean') throw new ApiError('Give generate_audio as true or false.', 400);
-  if (audioToggle(model)) return { audio: requested ?? false, selectable: true };
-  const audio = typeof model.generate_audio === 'boolean' ? model.generate_audio : null;
-  if (requested !== undefined && requested !== audio) throw new ApiError('This model does not let you change the audio setting.', 400);
-  return { audio, selectable: false };
+function askedAudio({ generate_audio }: Fields): boolean | null {
+  if (generate_audio !== undefined && typeof generate_audio !== 'boolean') throw new ApiError('Give generate_audio as true or false.', 400);
+  return generate_audio ?? null;
+}
+
+const ownAudio = (requested: boolean | null, model: Fields): boolean | null =>
+  audioToggle(model) ? requested ?? false : typeof model.generate_audio === 'boolean' ? model.generate_audio : null;
+
+function audioOf(input: Fields, model: Fields) {
+  const requested = askedAudio(input);
+  const audio = ownAudio(requested, model);
+  if (requested !== null && requested !== audio) throw new ApiError('This model does not let you change the audio setting.', 400);
+  return { audio, selectable: audioToggle(model) };
+}
+
+const seconds = (value: unknown): number => validDuration(value) ? value : 0;
+
+function lines(value: unknown): number {
+  const [, digits = '', unit = ''] = /^(\d{1,5})([kp])$/i.exec(String(value)) ?? [];
+  if (unit.toLowerCase() === 'p') return Number(digits);
+  return digits === '2' ? 1440 : Number(digits) * 540;
+}
+
+function nearest(asked: unknown, supported: unknown, size: (value: unknown) => number, unit = '') {
+  const choices = list(supported).filter((value) => size(value) > 0).sort((a, b) => size(a) - size(b));
+  const wanted = size(asked);
+  if (choices.length === 0 || wanted === 0 || choices.includes(asked)) return { value: asked, reason: '' };
+  const far = (value: unknown): number => Math.abs(size(value) - wanted);
+  const value = choices.reduce((best, next) => far(next) < far(best) ? next : best);
+  const words = (limit: unknown): string => `${String(limit)}${unit}`;
+  if (choices.length === 1) return { value, reason: `${words(value)} only` };
+  if (value === choices[0] && wanted < size(value)) return { value, reason: `${words(value)} minimum` };
+  if (value === choices.at(-1) && wanted > size(value)) return { value, reason: `${words(value)} maximum` };
+  return { value, reason: `no ${words(asked)}` };
+}
+
+function audioReason(requested: boolean | null, audio: boolean | null): string {
+  if (audio === requested) return '';
+  if (audio === null) return 'audio not listed';
+  return audio ? 'always has audio' : 'no audio';
+}
+
+function fitted(input: Fields, model: Fields, requested: boolean | null) {
+  const duration = nearest(input.duration, model.supported_durations, seconds, 's');
+  const resolution = nearest(input.resolution, model.supported_resolutions, lines);
+  const audio = ownAudio(requested, model);
+  return {
+    options: { ...input, duration: duration.value, resolution: resolution.value, generate_audio: audio ?? undefined },
+    reason: [duration.reason, resolution.reason, audioReason(requested, audio)].filter(Boolean).join(', '),
+  };
 }
 
 function extras(input: Fields, model: Fields, frames: ReturnType<typeof framesOf>) {
@@ -97,15 +141,19 @@ function priceOf(skus: Fields, names: string[]): number | null {
   return Number.isFinite(rate) && rate > 0 ? rate : null;
 }
 
-function estimate(model: Fields, options: ReturnType<typeof baseOptions>, audio: boolean | null): number | null {
+const SECOND_UNITS = [['duration_seconds', 1], ['video_output_seconds', 1], ['cents_per_video_output_second', 100], ['cents_per_second_output', 100]] as const;
+
+function estimate(model: Fields, options: ReturnType<typeof baseOptions>, audio: boolean | null, images: number): number | null {
   const skus = model.pricing_skus;
   if (!isRecord(skus)) return null;
   const { duration, resolution, aspect_ratio } = options;
   const res = `_${resolution.toLowerCase()}`;
   const sound = audio === false ? '_without_audio' : '_with_audio';
   const rate = (unit: string) => priceOf(skus, audio === null ? [unit + res, unit] : [unit + sound + res, unit + res + sound, unit + res, unit + sound, unit]);
-  const seconds = rate('duration_seconds');
-  if (seconds !== null) return seconds * duration;
+  for (const [unit, parts] of SECOND_UNITS) {
+    const price = rate(unit);
+    if (price !== null) return (price * duration) / parts + ((priceOf(skus, ['cents_per_image_input']) ?? 0) * images) / 100;
+  }
   if (typeof model.id !== 'string' || !model.id.startsWith('bytedance/seedance-')) return null;
   const tokens = rate('video_tokens');
   const area = pixels(model, resolution, aspect_ratio);
@@ -116,34 +164,36 @@ const modelId = (value: unknown): value is string => typeof value === 'string' &
 
 function forModel(input: Fields, model: Fields, frames: ReturnType<typeof framesOf>) {
   const base = baseOptions(input, model);
-  const { audio, selectable } = audioOf(input.generate_audio, model);
+  const { audio, selectable } = audioOf(input, model);
   const body = { model: model.id, ...base, ...(selectable ? { generate_audio: audio } : {}), ...extras(input, model, frames) };
-  return { body, audio, estimate: estimate(model, base, audio) };
+  return { body, audio, estimate: estimate(model, base, audio, frames.length) };
 }
 
-function choices(input: Fields, models: Fields[], frames: ReturnType<typeof framesOf>, audio: boolean | null): VideoModel[] {
-  const options = { ...input, generate_audio: audio ?? undefined };
-  return models.flatMap((model) => {
+function choices(input: Fields, models: Fields[], frames: ReturnType<typeof framesOf>, audio: boolean | null, adjustable: boolean): VideoModel[] {
+  const offered = models.flatMap((model): VideoModel[] => {
     const id = model.id;
-    if (!modelId(id)) return [];
+    const { options, reason } = fitted(input, model, audio);
+    if (!modelId(id) || (reason !== '' && !adjustable)) return [];
     try {
       const candidate = forModel(options, model, frames);
       const name = typeof model.name === 'string' ? oneLine(model.name).trim().slice(0, 256) : '';
-      return candidate.audio === audio ? [{ id, name: name || id, estimate: candidate.estimate }] : [];
+      return [{ id, name: name || id, estimate: candidate.estimate, ...(reason === '' ? {} : { reason }) }];
     } catch (err) {
       if (err instanceof ApiError && err.status === 400) return [];
       throw err;
     }
   });
+  return [...offered.filter(({ reason }) => reason === undefined), ...offered.filter(({ reason }) => reason !== undefined)];
 }
 
-export function videoOptions(input: Fields, catalogue: unknown) {
+export function videoOptions(input: Fields, catalogue: unknown, closest?: boolean) {
   if (Object.keys(input).some((key) => !OPTIONS.has(key))) throw new ApiError('Unsupported video option. Only text and first or last frame images are supported.', 400);
   if (!isRecord(catalogue) || !Array.isArray(catalogue.data)) throw new ApiError('OpenRouter did not return a video model list.', 503);
   const models = list(catalogue.data).filter(isRecord);
   const model = models.find((entry) => entry.id === input.model);
   if (model === undefined || !modelId(input.model)) throw new ApiError('Unknown video model. Choose a model from the OpenRouter video catalog.', 400);
   const frames = framesOf(input);
-  const selected = forModel(input, model, frames);
-  return { ...selected, models: choices(input, models, frames, selected.audio) };
+  const requested = askedAudio(input);
+  const selected = forModel(closest === true ? fitted(input, model, requested).options : input, model, frames);
+  return { ...selected, models: choices(input, models, frames, closest === true ? requested : selected.audio, closest !== undefined) };
 }

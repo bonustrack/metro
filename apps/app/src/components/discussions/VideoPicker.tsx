@@ -34,6 +34,14 @@ interface MenuProps {
 
 const priceOf = ({ estimate }: VideoModel): string => estimate === null ? 'Price unknown' : `≈ $${estimate.toFixed(4)}`;
 
+const NONE = 'No matching models. Try another search.';
+const FITS = 'Compatible with this video · Estimated price in USD';
+const OTHERS = 'Other models · Picking one changes the video to the closest settings it supports';
+
+function Note({ words }: { words: string }): ReactNode {
+  return <Column padding={{ x: ROW_PAD, y: 12 }}><Text size="sm" color="secondary">{words}</Text></Column>;
+}
+
 function VideoMenu({ models, current, pick, close }: MenuProps): ReactNode {
   const [query, change] = useState('');
   const own = useRef<View>(null);
@@ -43,6 +51,8 @@ function VideoMenu({ models, current, pick, close }: MenuProps): ReactNode {
     if (!touch) focusModel(own, 'search');
   }, [touch]);
   const shown = models.filter(({ id, name }) => `${id} ${name}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const fits = shown.filter(({ reason }) => reason === undefined);
+  const others = shown.filter(({ reason }) => reason !== undefined);
   useMenuKeys(own, (key) => {
     if (key !== 'Escape') return false;
     if (query === '') close(); else clear();
@@ -52,15 +62,18 @@ function VideoMenu({ models, current, pick, close }: MenuProps): ReactNode {
     close();
     if (id !== current.id) pick(id);
   };
+  const rowOf = (model: VideoModel): ReactNode =>
+    <VideoModelRow key={model.id} id={model.id} name={model.name} price={priceOf(model)} reason={model.reason} selected={current.id === model.id} pick={() => { choose(model.id); }} />;
   return (
     <View ref={own} tabIndex={-1} style={styles.pane} accessibilityLabel="Video models">
       <Header full={false} edit={false} toggle={close} close={close} />
       <SearchRow query={query} count={shown.length} change={change} clear={clear} filter={false} zdrOnly={false} onFilter={clear} />
-      <Column padding={{ x: ROW_PAD, y: 12 }}>
-        <Text size="sm" color="secondary">{shown.length === 0 ? 'No matching models. Try another search.' : 'Compatible with this video · Estimated price in USD'}</Text>
-      </Column>
       <ScrollView style={styles.pane} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
-        {shown.map((model) => <VideoModelRow key={model.id} id={model.id} name={model.name} price={priceOf(model)} selected={current.id === model.id} pick={() => { choose(model.id); }} />)}
+        {shown.length === 0 ? <Note words={NONE} /> : null}
+        {fits.length > 0 ? <Note words={FITS} /> : null}
+        {fits.map(rowOf)}
+        {others.length > 0 ? <Note words={OTHERS} /> : null}
+        {others.map(rowOf)}
       </ScrollView>
     </View>
   );
@@ -98,6 +111,7 @@ export function VideoPicker({ approval, disabled, changing, pick }: VideoProps):
         <Text size="md" fontWeight="semibold" accessibilityLiveRegion="polite">{changing ? 'Checking price…' : priceOf(current)}</Text>
       </Row>
       <Text size="sm">{optionWords(input)}</Text>
+      {current.reason === undefined ? null : <Text size="sm" color="link">{`Settings changed to fit this model: ${current.reason}`}</Text>}
       <Text size="sm" color="secondary">{`OpenRouter · ${String(input.openrouter_account)}`}</Text>
       <Text size="sm" color="secondary">The credit hold may be higher. Video does not support zero data retention.</Text>
       {open && !disabled ? <ModelPane close={close}><VideoMenu models={video.models} current={current} pick={pick} close={close} /></ModelPane> : null}
