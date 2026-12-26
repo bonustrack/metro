@@ -16,8 +16,10 @@ import { Icon } from '../Icon.js';
 import { Modal } from '../Modal.js';
 import { JumpList, Kbd } from './JumpList.js';
 import { useJumpEntries, type JumpAction, type JumpItem } from './jump-entries.js';
-import { isJumpKey, moveCursor, rankJump } from '../../lib/jump.js';
+import { moveCursor, rankJump } from '../../lib/jump.js';
+import { onApple, watchJumpKey } from '../../lib/jump-keys.js';
 import { closeJump, toggleJump, useJumpOpen } from '../../lib/jump-store.js';
+import { dialogOpen, typing } from '../../lib/list-keys.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { openExternal } from '../../lib/open.js';
 import { queryError } from '../../lib/queries.js';
@@ -51,17 +53,23 @@ async function runAction(action: JumpAction): Promise<Selection | null> {
   return home;
 }
 
-function useShortcut(): void {
+function useShortcut(open: boolean): void {
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
-    const onKey = (event: KeyboardEvent): void => {
-      if (!isJumpKey(event.key, event.metaKey, event.ctrlKey)) return;
-      event.preventDefault();
-      toggleJump();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => { window.removeEventListener('keydown', onKey); };
-  }, []);
+    const apple = onApple(navigator.userAgent);
+    return watchJumpKey(window, (event) => ({ field: typing(event.target), dialog: !open && dialogOpen(document), apple }), toggleJump);
+  }, [open]);
+}
+
+function focusedField(): HTMLElement | null {
+  if (Platform.OS !== 'web') return null;
+  const field = document.activeElement;
+  return field instanceof HTMLElement && typing(field) ? field : null;
+}
+
+function useFocusBack(): void {
+  const [field] = useState(focusedField);
+  useEffect(() => () => { field?.focus({ preventScroll: true }); }, [field]);
 }
 
 function usePicker(): { running: string | null; error: string | null; pick: (item: JumpItem | undefined) => void } {
@@ -128,6 +136,7 @@ function JumpPanel(): ReactNode {
   const entries = useJumpEntries();
   const items = rankJump(entries, query);
   const { running, error, pick } = usePicker();
+  useFocusBack();
   const change = (next: string): void => {
     setQuery(next);
     setCursor(0);
@@ -145,6 +154,6 @@ function JumpPanel(): ReactNode {
 
 export function Jump(): ReactNode {
   const open = useJumpOpen();
-  useShortcut();
+  useShortcut(open);
   return open ? <JumpPanel /> : null;
 }
