@@ -102,7 +102,7 @@ function SearchField({ query, sheet, onQuery, onMove, onEnter }: FieldProps): Re
   return (
     <Row align="center" gap={12} padding={{ x: 16, y: 6 }} radius={12} background={palette.bg} margin={{ bottom: 8 }}>
       <Icon name="search" size={ICON_SIZE.md} color={palette.text} />
-      <TextField name="jump" value={query} placeholder="Jump to an agent, channel, page or action" autoFocus size="lg" onChangeText={onQuery} onSubmit={onEnter} style={styles.field}
+      <TextField name="jump" value={query} placeholder="Jump to an agent, chat, page or action" autoFocus size="lg" onChangeText={onQuery} onSubmit={onEnter} style={styles.field}
         inputProps={{ ...SEARCH_INPUT_PROPS, onKeyPress, autoCapitalize: 'none', autoCorrect: false, returnKeyType: 'go' }} />
       {sheet ? null : <Kbd label="esc" />}
     </Row>

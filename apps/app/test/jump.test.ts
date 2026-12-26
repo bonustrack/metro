@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { groupAccounts, flattenAccounts } from '@metro-labs/client/api/accounts';
-import type { BoxServer } from '@metro-labs/client/api/servers';
-import { channelsOf } from '../src/components/jump/jump-entries.ts';
+import type { ChatTitle } from '@metro-labs/client/api/chat-titles';
+import type { Chat } from '@metro-labs/client/api/chats';
+import type { Server } from '@metro-labs/client/api/servers';
+import { chatsOf } from '../src/components/jump/jump-entries.ts';
+import { withOlderChats } from '../src/lib/chat-queries.ts';
 import { groupJump, isJumpKey, jumpScore, moveCursor, rankJump, tokensOf, type JumpEntry } from '../src/lib/jump.ts';
 import { dialogOpen, listStep, plainKey } from '../src/lib/list-keys.ts';
 
@@ -74,35 +76,37 @@ describe('Jump search', () => {
   });
 });
 
-describe('channels in Jump', () => {
-  const box = (id: string, name: string): BoxServer => ({ kind: 'box', id, host: `${id}.ts.net`, name, addedAt: '', avatar: null, slug: null, machine: true });
-  const accountsOf = (accounts: unknown): ReturnType<typeof flattenAccounts> => flattenAccounts(groupAccounts(accounts));
-  const channels = [
-    ...channelsOf(box('b1', 'Emma'), accountsOf({ 'telegram-bot': [{ id: 'tg1', handle: '@emma_bot', allowlist: ['*'] }], whatsapp: [{ id: 'wa1', handle: '+41 79 000 00 00', enabled: false }] })),
-    ...channelsOf(box('b2', 'Tony'), accountsOf({ whatsapp: [{ handle: '+33 6 00 00 00 00' }], webhook: [{ id: 'wh1' }] })),
-  ];
-  const found = (query: string): string[] => rankJump(channels, query).map((e) => e.key);
+describe('chats in Jump', () => {
+  const EMMA: Server = { kind: 'box', id: 'emma1', host: 'emma.metro.box', machine: false, addedAt: 'now', avatar: null, slug: 'emma', name: 'Emma' };
+  const chat = (id: string, title: string, updatedAt: number, extra: Partial<ChatTitle> = {}): ChatTitle => ({ id, agent: 'emma1', title, updatedAt, project: null, ...extra });
+  const found = (chats: ChatTitle[], query: string): string[] => rankJump(chatsOf(chats, [EMMA]), query).map((e) => e.key);
 
-  test('a channel is found by its name, its network, its agent or the word channels', () => {
-    expect(found('@emma_bot')).toEqual(['channel:b1:telegram-bot/tg1']);
-    expect(found('whatsapp')).toEqual(['channel:b1:whatsapp/wa1', 'channel:b2:whatsapp/']);
-    expect(found('emma whatsapp')).toEqual(['channel:b1:whatsapp/wa1']);
-    expect(found('tony')).toEqual(['channel:b2:webhook/wh1', 'channel:b2:whatsapp/']);
-    expect(found('channel')).toHaveLength(4);
-    expect(found('')).toEqual([]);
+  test('a chat is found by title, by agent and by project, and opens', () => {
+    const chats = [chat('one', 'Plan the offsite', 1, { project: 'Travel' }), chat('two', 'Fix the login', 2, { agent: 'gone' })];
+    expect(found(chats, 'offs')).toEqual(['chat:one']);
+    expect(found(chats, 'emma')).toEqual(['chat:one']);
+    expect(found(chats, 'travel plan')).toEqual(['chat:one']);
+    expect(found(chats, 'login')).toEqual(['chat:two']);
+    expect(found(chats, 'zurich')).toEqual([]);
+    expect(chatsOf(chats, [EMMA])[1]?.payload).toMatchObject({ server: EMMA, sub: 'Travel', at: 1, action: { kind: 'go', target: { kind: 'chat', id: 'one' } } });
+    expect(chatsOf([chat('blank', '', 1)], [EMMA])[0]?.crumbs).toEqual(['Chat']);
   });
 
-  test('it carries the name and icon of the Channels page and opens the same page, also when it does not receive', () => {
-    expect(channels.map((e) => [e.crumbs, e.payload.station, e.payload.action])).toEqual([
-      [['Emma', '@emma_bot'], 'telegram-bot', { kind: 'go', target: { kind: 'station', project: 'b1', accountId: 'tg1' } }],
-      [['Emma', '+41 79 000 00 00'], 'whatsapp', { kind: 'go', target: { kind: 'station', project: 'b1', accountId: 'wa1' } }],
-      [['Tony', 'wh1'], 'webhook', { kind: 'go', target: { kind: 'station', project: 'b2', accountId: 'wh1' } }],
-      [['Tony', '+33 6 00 00 00 00'], 'whatsapp', { kind: 'go', target: { kind: 'chats', project: 'b2' } }],
-    ]);
+  test('a title match ranks above an agent or project match, then the newest comes first, six at most', () => {
+    const chats = [chat('agent', 'Fix the login', 9), chat('project', 'Fix the logout', 8, { project: 'Emma' }), chat('old', 'Ask Emma', 1), chat('new', 'Tell Emma', 2), chat('inside', 'The dilemma', 3)];
+    expect(found(chats, 'emma')).toEqual(['chat:new', 'chat:old', 'chat:inside', 'chat:agent', 'chat:project']);
+    expect(found(Array.from({ length: 9 }, (_, i) => chat(String(i), 'Plan', i)), 'plan')).toEqual(['8', '7', '6', '5', '4', '3'].map((id) => `chat:${id}`));
   });
 
-  test('channels show after the pages and before the actions', () => {
-    expect(groupJump(rankJump([...ENTRIES, ...channels.map((e) => ({ ...e, payload: null }))], 'emma')).map((g) => g.group)).toEqual(['agents', 'pages', 'channels', 'actions']);
+  test('chats come after agents and before pages, and only once something is typed', () => {
+    const entries = [...ENTRIES.map((e) => ({ ...e, payload: chatsOf([chat('x', '', 1)], [])[0]?.payload })), ...chatsOf([chat('one', 'Ask Emma', 1)], [EMMA])];
+    expect(groupJump(rankJump(entries, 'emma')).map((g) => g.group)).toEqual(['agents', 'chats', 'pages', 'actions']);
+    expect(groupJump(rankJump(entries, '')).map((g) => g.group)).toEqual(['agents', 'pages']);
+  });
+
+  test('older chats are added to the list of the sidebar once, and the list wins', () => {
+    const listed = { id: 'one', agent: 'emma1', title: 'New name', updatedAt: 5, tags: { project: 'Travel', status: null, priority: null, labels: [] } } as unknown as Chat;
+    expect(withOlderChats([listed], [chat('one', 'Old name', 4), chat('two', 'Older', 1)])).toEqual([chat('one', 'New name', 5, { project: 'Travel' }), chat('two', 'Older', 1)]);
   });
 });
 

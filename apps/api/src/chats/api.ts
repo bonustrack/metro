@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readJsonBody } from '@metro-labs/http/api-http';
 import type { KeySource } from '@metro-labs/http/user-token';
 import { handleTable, ID, type TableRoute } from '../server-route.js';
-import { createChat, listChats, readChatWindow, type ChatsDeps } from './read.js';
+import { createChat, listChats, listChatTitles, readChatWindow, type ChatsDeps } from './read.js';
 import { answerRead, readAskOf } from './since.js';
 import { changeChatTags, listChatTags } from './tags.js';
 import { readChatView, readFavoriteModels, saveChatView, saveFavoriteModel } from './view.js';
@@ -35,6 +35,10 @@ const ROUTES: TableRoute<ChatsApiDeps>[] = [
       PATCH: async (deps, caller, [id = ''], req) => changeChat(deps, caller, id, await body(req)),
       DELETE: (deps, caller, [id = '']) => removeChat(deps, caller, id),
     },
+  },
+  {
+    path: /^\/api\/chats\/titles$/,
+    methods: { GET: (deps, caller) => listChatTitles(deps, caller) },
   },
   {
     path: /^\/api\/chats\/pins$/,

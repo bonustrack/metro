@@ -180,10 +180,9 @@ export async function fetchSession(): Promise<string> {
   return body.subject;
 }
 
-export async function fetchStations(base: string = daemonBase()): Promise<StationsView> {
+export async function fetchStations(): Promise<StationsView> {
   const body = await call({
     method: 'GET',
-    base: `${base}/api/agents`,
     path: '?accounts=1',
   });
   if (!isRecord(body)) throw new Error('Metro returned an unexpected response.');

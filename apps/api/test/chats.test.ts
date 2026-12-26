@@ -227,6 +227,22 @@ describe('who sees and changes a chat', () => {
     expect(chats[0]).toMatchObject({ id: chat, pinned: true });
   });
 
+  test('the titles for the search reach past the list, with only what a result shows, and leave out the chat of a routine run', async () => {
+    const old = (await start('Plan the offsite in Zurich')).chat;
+    expect((await api('PUT', `/api/chats/${old}/tags`, { project: 'Travel' })).status).toBe(200);
+    const updatedAt = field<{ updatedAt: number }[]>((await api('GET', '/api/chats')).body, 'chats')[0]?.updatedAt;
+    await held.db.execute(
+      sql`INSERT INTO chats (id, owner, agent, created_by, title, shared, created_at, updated_at) SELECT lpad(n::text, 11, 'n'), ${TEST_OWNER}, ${AGENT}, ${ALICE}, 'x', 'private', ${now}::bigint + n, ${now}::bigint + n FROM generate_series(1, 250) AS n`,
+    );
+    await held.db.execute(sql`INSERT INTO routines (id, owner, agent, created_by, title, prompt, rule, created_at, updated_at) VALUES ('routine0001', ${TEST_OWNER}, ${AGENT}, ${ALICE}, 'x', 'x', 'x', 0, 0)`);
+    await held.db.execute(sql`INSERT INTO routine_runs (chat, routine, at, state) VALUES (${'n'.repeat(8) + '250'}, 'routine0001', 0, 'done')`);
+    expect(await listed(ALICE)).not.toContain(old);
+    const titles = field<{ id: string }[]>((await api('GET', '/api/chats/titles')).body, 'chats');
+    expect(titles).toHaveLength(250);
+    expect(titles.map((chat) => chat.id)).not.toContain('n'.repeat(8) + '250');
+    expect(titles.at(-1)).toEqual({ id: old, agent: AGENT, title: 'Plan the offsite in Zurich', project: 'Travel', updatedAt } as never);
+  });
+
   test('a pin belongs to the person who pinned', async () => {
     const { chat } = await start();
     await api('PATCH', `/api/chats/${chat}`, { shared: 'organization' });

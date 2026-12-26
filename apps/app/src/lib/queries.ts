@@ -10,7 +10,7 @@ import {
   type UseQueryOptions,
   type UseQueryResult,
 } from '@tanstack/react-query';
-import { baseFromSegment, daemonBase } from '@metro-labs/client/auth/daemon';
+import { daemonBase } from '@metro-labs/client/auth/daemon';
 import { carryForward, flattenAccounts, type AccountGroup } from '@metro-labs/client/api/accounts';
 import { AuthError, StoppedError, fetchSession, fetchStations, type StationsView } from '@metro-labs/client/api/client';
 import { fetchClaudeSettings, type ClaudeSettingsFile } from '@metro-labs/client/api/claude';
@@ -78,7 +78,7 @@ function refreshQuietly(client: QueryClient, keys: BoxKey[]): void {
   for (const key of keys) refresh(client, key).catch(() => undefined);
 }
 
-const stationsKey = (base: string = daemonBase()): string[] => ['stations', base];
+const stationsKey = (): string[] => boxKey('stations');
 
 export function makeQueryClient(onAuthError: () => void): QueryClient {
   const queryCache = new QueryCache({
@@ -258,21 +258,17 @@ export const useModeQuery = ({ live = false }: { live?: boolean } = {}): UseQuer
 
 export const useSessionQuery = (): UseQueryResult<string> => useBoxQuery('session', fetchSession, { staleTime: 5 * 60_000 });
 
-const stationsOptions = (client: QueryClient, base: string): UseQueryOptions<StationsView, Error, StationsView, string[]> => ({
-  queryKey: stationsKey(base),
-  queryFn: async () => {
-    const next = await fetchStations(base);
-    const prev = client.getQueryData<StationsView>(stationsKey(base));
-    return { ...next, groups: carryForward(next.groups, prev?.groups ?? [], next.unavailable) };
-  },
-});
-
-export const useStationsQuery = (): UseQueryResult<StationsView> =>
-  useQuery({ ...stationsOptions(useQueryClient(), daemonBase()), refetchInterval: (query) => stationsPoll(query.state.data) });
-
-export function useStationLists(hosts: string[], live: boolean[]): UseQueryResult<StationsView>[] {
+export function useStationsQuery(): UseQueryResult<StationsView> {
   const client = useQueryClient();
-  return useQueries({ queries: hosts.map((host, at) => ({ ...stationsOptions(client, baseFromSegment(host)), enabled: live[at] === true, refetchOnMount: true, retry: false })) });
+  return useBoxQuery(
+    'stations',
+    async () => {
+      const next = await fetchStations();
+      const prev = client.getQueryData<StationsView>(stationsKey());
+      return { ...next, groups: carryForward(next.groups, prev?.groups ?? [], next.unavailable) };
+    },
+    { refetchInterval: (query) => stationsPoll(query.state.data) },
+  );
 }
 
 export function stationsPoll(view: StationsView | undefined): number | false {

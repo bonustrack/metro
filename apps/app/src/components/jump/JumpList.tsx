@@ -7,7 +7,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { Icon } from '../Icon.js';
 import { Spinner } from '../Spinner.js';
-import { StationIcon } from '../StationIcon.js';
+import { Ago } from '../discussions/Ago.js';
 import { groupJump, JUMP_GROUP_LABEL } from '../../lib/jump.js';
 import { allSides } from '../ui/edges.js';
 import { hoverColor } from '../../lib/theme.js';
@@ -21,7 +21,6 @@ const SEPARATOR = 14;
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10, minHeight: 48 },
   lead: { width: LEAD, alignItems: 'center' },
-  parent: { flexShrink: 0, maxWidth: '40%' },
 });
 
 export function Kbd({ label }: { label: string }): ReactNode {
@@ -35,9 +34,8 @@ export function Kbd({ label }: { label: string }): ReactNode {
 
 function Lead({ item }: { item: JumpItem }): ReactNode {
   const palette = useKitPalette();
-  const { server, icon, station } = item.payload;
-  if (item.group === 'agents' && server !== null) return <AgentAvatar seed={agentSeed(server)} src={server.avatar} size={LEAD} />;
-  if (station !== undefined) return <StationIcon station={station} />;
+  const { server, icon } = item.payload;
+  if ((item.group === 'agents' || item.group === 'chats') && server !== null) return <AgentAvatar seed={agentSeed(server)} src={server.avatar} size={LEAD} />;
   return icon === null ? null : <Icon name={icon} size={20} color={palette.text} />;
 }
 
@@ -47,7 +45,7 @@ function Crumbs({ crumbs }: { crumbs: string[] }): ReactNode {
     const last = at === crumbs.length - 1;
     return (
       <Fragment key={`${String(at)}:${crumb}`}>
-        <Text size="md" color={last ? undefined : 'secondary'} numberOfLines={1} style={last ? SHRINK : styles.parent}>{crumb}</Text>
+        <Text size="md" color={last ? undefined : 'secondary'} numberOfLines={1} style={last ? SHRINK : undefined}>{crumb}</Text>
         {last ? null : <Icon name="chevronRight" size={SEPARATOR} color={palette.sub} />}
       </Fragment>
     );
@@ -73,6 +71,7 @@ function JumpRow({ item, active, busy, hints, onHover, onPick }: RowProps): Reac
         <Crumbs crumbs={item.crumbs} />
         {item.payload.sub === null ? null : <Text size="md" color="secondary" numberOfLines={1} style={SHRINK}>{item.payload.sub}</Text>}
       </Row>
+      {item.payload.at === undefined ? null : <Ago at={item.payload.at} />}
       {busy ? <Spinner /> : active && hints ? <Kbd label="↵" /> : null}
     </Pressable>
   );
@@ -91,7 +90,7 @@ export function JumpList({ items, cursor, running, hints, onCursor, onPick }: Li
   if (items.length === 0)
     return (
       <Column padding={{ x: 14, y: 24 }}>
-        <Text size="md" color="secondary">Nothing matches. Try an agent name, a channel or a page.</Text>
+        <Text size="md" color="secondary">Nothing matches. Try an agent name, a chat title or a page.</Text>
       </Column>
     );
   return (

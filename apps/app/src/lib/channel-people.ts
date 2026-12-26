@@ -1,7 +1,6 @@
-import { allowsEveryone, EVERYONE, stationFields, type FlatAccount } from '@metro-labs/client/api/accounts';
+import { allowsEveryone, EVERYONE, type FlatAccount } from '@metro-labs/client/api/accounts';
 import { stationLabel, supportedStation, type RecentSender } from '@metro-labs/client/api/attach';
 import { chatLink, type SenderCard } from '@metro-labs/client/api/senders';
-import type { Selection } from '@metro-labs/client/selection';
 import { countWords } from './rule-sentence.js';
 
 const sameId = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
@@ -83,11 +82,6 @@ export function channelLine(label: string, allowlist: string[] | null): string {
   const who = writersSummary(allowlist);
   return who === null || who === '' ? label : `${label} · ${who} can write`;
 }
-
-export const channelTitle = (item: FlatAccount): string => stationFields(item.row).handle ?? item.row.id ?? stationLabel(item.station);
-
-export const channelTarget = (project: string, item: FlatAccount): Selection =>
-  item.row.id === null ? { kind: 'chats', project } : { kind: 'station', project, accountId: item.row.id };
 
 export function channelSubtitle(item: FlatAccount): string {
   const label = stationLabel(item.station);

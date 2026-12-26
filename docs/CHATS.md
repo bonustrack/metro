@@ -102,8 +102,10 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   as read lets go). **The chat page re-reads on open** when its cached copy is older than 5 s or was
   marked (`refetchOnMount` on `useChatQuery`, and `readAgain` makes a marked chat's copy stale):
   until then a chat opened for under 10 s from the cache was never read, so its dot came back.
-- The list answers 200 chats at most, the person's pinned ones first, so a pin never falls off; a
-  chat page answers its last 500 messages, newest first within 4 MiB of sealed bodies (the newest
+- The list answers 200 chats at most, the person's pinned ones first, so a pin never falls off. The
+  search (Jump) finds the older ones too, from `GET /api/chats/titles`: the same chats for the same
+  person, titles and no messages, 5,000 at most. Titles are sealed, so the page matches them, never
+  the database. A chat page answers its last 500 messages, newest first within 4 MiB of sealed bodies (the newest
   message always), so one read stays bounded. A person starts at most 5,000 chats per organization
   (409 after). A new message is taken while the agent answers (see Reply now, post later); it is refused with 409 only when 21 messages from people already follow the newest reply
   (`WAITING_MAX`: one answered and `CHAT_QUEUE_MAX`, 20, waiting on the box; checked inside the

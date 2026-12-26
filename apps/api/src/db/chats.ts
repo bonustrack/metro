@@ -1,10 +1,10 @@
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { CHAT_QUEUE_MAX } from '@metro-labs/core/chat';
+import { CHATS_LISTED_MAX } from '@metro-labs/core/chat-tags';
 import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
 import type { Database } from './client.js';
 import { agents, chatMembers, chatMessages, chatPins, chatRoles, chats, memberships, roleMembers, routineRuns, users, type ChatRole } from './schema.js';
 
-export const CHATS_LISTED_MAX = 200;
 const CHAT_MESSAGES_MAX = 500;
 const PAGE_BYTES_MAX = 4 * 1024 * 1024;
 export const CHATS_PER_PERSON_MAX = 5_000;
@@ -88,14 +88,14 @@ const pinPlace = (user: string) =>
 
 const notARun = sql`not exists (select 1 from ${routineRuns} where ${routineRuns.chat} = ${chats.id})`;
 
-export async function visibleChats(db: Database, owner: string, user: string): Promise<ChatRow[]> {
+export async function visibleChats(db: Database, owner: string, user: string, limit = CHATS_LISTED_MAX): Promise<ChatRow[]> {
   return db
     .select(chatColumns)
     .from(chats)
     .innerJoin(agents, and(eq(agents.id, chats.agent), eq(agents.owner, chats.owner)))
     .where(and(eq(chats.owner, owner), notARun, or(eq(chats.createdBy, user), eq(chats.shared, 'organization'), memberOf(user), viaRole(user))))
     .orderBy(desc(pinnedBy(user)), pinPlace(user), desc(chats.updatedAt), asc(chats.id))
-    .limit(CHATS_LISTED_MAX);
+    .limit(limit);
 }
 
 export async function chatOf(db: Database, owner: string, id: string): Promise<ChatRow | null> {

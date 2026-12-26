@@ -3,12 +3,13 @@ import { focusManager, useQuery, useQueryClient, type QueryClient, type UseQuery
 import { forOrganization } from '@metro-labs/client/auth/org-route';
 import { HttpError } from '@metro-labs/client/api/client';
 import { fetchChatSkills, type SkillChoice, type SkillSource } from '@metro-labs/client/api/chat-skills';
+import { fetchChatTitles, type ChatTitle } from '@metro-labs/client/api/chat-titles';
 import { fetchChatTagOptions, fetchChatView, fetchFavoriteModels, orderFavoriteModels, saveChatTags, saveChatView, saveFavoriteModel } from '@metro-labs/client/api/chat-tags';
 import { changeChat, fetchChat, fetchChats, markChatUnread, postChatMessage, type Chat, type ChatActivity, type ChatChange, type ChatMessage, type ChatPage, type ChatPlace } from '@metro-labs/client/api/chats';
 import type { Server, ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
 import { sameChatModel, type ChatModel, type SentModel } from '@metro-labs/core/chat';
-import type { ChatListView, ChatTagOptions, ChatTags, ChatTagsChange } from '@metro-labs/core/chat-tags';
+import { CHATS_LISTED_MAX, type ChatListView, type ChatTagOptions, type ChatTags, type ChatTagsChange } from '@metro-labs/core/chat-tags';
 import { replySettling, SETTLE_POLL_MS } from './chat-answered.js';
 import { fileInputOf, pairFiles, type PickedFile } from './chat-files.js';
 import { pinOrder } from './chat-groups.js';
@@ -29,6 +30,7 @@ const VIEW_POLL_MS = 5 * 60_000;
 const SKILLS_STALE_MS = 60_000;
 
 const chatsKey = (): string[] => orgKey('chats');
+const chatTitlesKey = (): string[] => orgKey('chats', 'titles');
 const chatKey = (id: string): string[] => orgKey('chat', id);
 const tagOptionsKey = (): string[] => orgKey('chat-tags');
 const chatViewKey = (): string[] => orgKey('chat-view');
@@ -60,6 +62,20 @@ export function useChatsQuery(): UseQueryResult<Chat[]> {
   const quiet = useLivePoll(LIST_POLL_MS);
   const preview = (): boolean => previewDemand > 0 || client.getQueryData<ChatListView>(chatViewKey())?.fields?.includes('lastMessage') === true;
   return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), () => fetchChats(preview())), staleTime: 10_000, refetchInterval: (query) => (query.state.data?.some((chat) => chat.activity === 'working') === true ? working : quiet) });
+}
+
+export function withOlderChats(listed: readonly Chat[], titles: readonly ChatTitle[]): ChatTitle[] {
+  const known = new Set(listed.map((chat) => chat.id));
+  const older = titles.filter((chat) => !known.has(chat.id));
+  return [...listed.map(({ id, agent, title, updatedAt, tags }) => ({ id, agent, title, updatedAt, project: tags.project })), ...older];
+}
+
+export function useEveryChat(): ChatTitle[] {
+  const key = chatTitlesKey();
+  const listed = useChatsQuery().data;
+  const full = listed !== undefined && listed.length >= CHATS_LISTED_MAX;
+  const titles = useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), fetchChatTitles), enabled: full, refetchOnMount: true }).data;
+  return useMemo(() => withOlderChats(listed ?? [], full ? (titles ?? []) : []), [listed, full, titles]);
 }
 
 export function useChatQuery(id: string): UseQueryResult<ChatPage> {

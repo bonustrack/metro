@@ -89,6 +89,8 @@ const claimsOf = (ticket: unknown): Record<string, unknown> => JSON.parse(Buffer
 
 const listed = async (who: Who): Promise<unknown[]> => (await call('GET', '/api/chats', undefined, who)).body.chats as unknown[];
 
+const searchable = async (who: Who): Promise<string[]> => ((await call('GET', '/api/chats/titles', undefined, who)).body.chats as { id: string }[]).map((chat) => chat.id).sort();
+
 beforeAll(async () => {
   held = await testDb();
   const keys = await testKeys();
@@ -262,6 +264,33 @@ describe('a chat shared with a role, and the access of the whole organization', 
       expect(chatOf(page)).toMatchObject({ roles: [], members: [], shared: 'private', orgAccess: 'write' });
       expect(JSON.stringify(page.body)).not.toContain('Sales');
     }
+  });
+});
+
+describe('the chats a person can search', () => {
+  test('are exactly the chats of their list: their own, one shared with the organization, and one shared with them or a role', async () => {
+    const own = await start(MEMBER);
+    const [hidden, open, added, viaRole] = [await start(), await start(), await start(), await start()];
+    const sales = await role('Sales', [BOB]);
+    await call('PATCH', `/api/chats/${open}`, { shared: 'organization' });
+    await call('PATCH', `/api/chats/${added}`, { members: [BOB], readers: [BOB] });
+    await call('PATCH', `/api/chats/${viaRole}`, { roles: [{ id: sales, access: 'read' }] });
+    expect(await searchable(MEMBER)).toEqual([own, open, added, viaRole].sort());
+    expect(await searchable(ADMIN)).toEqual([hidden, open, added, viaRole].sort());
+    expect(await searchable({ sub: CAROL, role: 'admin' })).toEqual([open]);
+    for (const who of [ADMIN, MEMBER, { sub: CAROL }]) expect(await searchable(who)).toEqual(((await listed(who)) as { id: string }[]).map((chat) => chat.id).sort());
+    await call('PATCH', `/api/chats/${added}`, { members: [] });
+    await held.db.execute(sql`DELETE FROM roles WHERE id = ${sales}`);
+    expect(await searchable(MEMBER)).toEqual([own, open].sort());
+  });
+
+  test('never reach another organization, a guest or a person who is not signed in', async () => {
+    const chat = await start();
+    await call('PATCH', `/api/chats/${chat}`, { shared: 'organization', public: true });
+    const guest = await invite(chat, 'write');
+    await call('PATCH', `/api/chats/${chat}`, { guests: [{ email: GUEST_EMAIL, access: 'write' }, { email: 'dave@example.com', access: 'write' }] });
+    expect(await searchable({ sub: DAVE, org: TEST_STRANGER, role: 'admin' })).toEqual([]);
+    for (const who of [guest, null]) expect((await call('GET', '/api/chats/titles', undefined, who)).status).toBe(401);
   });
 });
 

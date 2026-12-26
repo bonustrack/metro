@@ -11,6 +11,7 @@ export type ChatFieldKind = (typeof CHAT_FIELD_KINDS)[number];
 export const CHAT_TAG_MAX = 24;
 export const CHAT_LABELS_MAX = 16;
 export const CHAT_TAGS_PER_KIND_MAX = 200;
+export const CHATS_LISTED_MAX = 200;
 
 export interface ChatTags {
   project: string | null;

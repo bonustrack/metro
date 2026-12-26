@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { CHATS_LISTED_MAX, chatColumns, type ChatRow } from './chats.js';
+import { CHATS_LISTED_MAX } from '@metro-labs/core/chat-tags';
+import { chatColumns, type ChatRow } from './chats.js';
 import type { Database } from './client.js';
 import { agents, chatMembers, chatRoles, chats, memberships, roleMembers, roles, users } from './schema.js';
 

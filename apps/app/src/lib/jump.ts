@@ -1,10 +1,10 @@
-type JumpGroup = 'agents' | 'pages' | 'channels' | 'actions';
+type JumpGroup = 'agents' | 'chats' | 'pages' | 'actions';
 
-const JUMP_GROUPS: readonly JumpGroup[] = ['agents', 'pages', 'channels', 'actions'];
+const JUMP_GROUPS: readonly JumpGroup[] = ['agents', 'chats', 'pages', 'actions'];
 
-export const JUMP_GROUP_LABEL: Record<JumpGroup, string> = { agents: 'Agents', pages: 'Pages', channels: 'Channels', actions: 'Actions' };
+export const JUMP_GROUP_LABEL: Record<JumpGroup, string> = { agents: 'Agents', chats: 'Chats', pages: 'Pages', actions: 'Actions' };
 
-const LIMITS: Record<JumpGroup, number> = { agents: 6, pages: 6, channels: 6, actions: 5 };
+const LIMITS: Record<JumpGroup, number> = { agents: 6, chats: 6, pages: 6, actions: 5 };
 
 export interface JumpEntry<T> {
   key: string;
@@ -18,7 +18,6 @@ export interface JumpEntry<T> {
 const EXACT = 4;
 const PREFIX = 3;
 const INSIDE = 1;
-const LEAD = 1;
 
 const wordsOf = (text: string): string[] => text.toLowerCase().split(/[^\p{L}\p{N}.]+/u).filter((word) => word !== '');
 
@@ -40,7 +39,8 @@ export function jumpScore<T>(entry: JumpEntry<T>, tokens: string[]): number | nu
   for (const token of tokens) {
     const score = tokenScore(token, words);
     if (score === 0) return null;
-    total += score + (tokenScore(token, lead) > 0 ? LEAD : 0);
+    const first = tokenScore(token, lead);
+    total += first === 0 ? score : entry.group === 'chats' ? EXACT + first : score + 1;
   }
   return total;
 }

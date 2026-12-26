@@ -5,8 +5,8 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { CheckBox } from '@stage-labs/kit/react-native/check-box';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { supportedStation } from '@metro-labs/client/api/attach';
-import type { FlatAccount } from '@metro-labs/client/api/accounts';
+import { stationLabel, supportedStation } from '@metro-labs/client/api/attach';
+import { stationFields, type FlatAccount } from '@metro-labs/client/api/accounts';
 import { routeHash } from '@metro-labs/client/route';
 import { ConnectorFaviconSkeleton } from '../ConnectorFavicon.js';
 import { Icon } from '../Icon.js';
@@ -14,7 +14,7 @@ import { RouteLink } from '../RouteLink.js';
 import { StationIcon } from '../StationIcon.js';
 import { side } from '../ui/edges.js';
 import { SkeletonText, SwitchSkeleton, type SkeletonWidth } from '../ui/Skeleton.js';
-import { channelSubtitle, channelTarget, channelTitle } from '../../lib/channel-people.js';
+import { channelSubtitle } from '../../lib/channel-people.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 
 const CHEVRON = 20;
@@ -24,6 +24,8 @@ const styles = StyleSheet.create({
   chevron: { paddingVertical: 14, marginLeft: -6 },
   chevronSlot: { width: CHEVRON, height: CHEVRON },
 });
+
+export const channelTitle = (item: FlatAccount): string => stationFields(item.row).handle ?? item.row.id ?? stationLabel(item.station);
 
 function RowFrame({ children }: { children: ReactNode }): ReactNode {
   const palette = useKitPalette();
@@ -54,7 +56,7 @@ export function ChannelRow({ item, project, receiving, busy, onToggle }: Channel
   const palette = useKitPalette();
   const id = item.row.id;
   const title = channelTitle(item);
-  const href = routeHash(channelTarget(project, item));
+  const href = routeHash(id === null ? { kind: 'chats', project } : { kind: 'station', project, accountId: id });
   const stale = item.stale && item.row.enabled;
   return (
     <RowFrame>

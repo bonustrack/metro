@@ -53,6 +53,7 @@ import {
   lastMessagePreview,
   memberAccess,
   messageView,
+  openTitle,
   sealBody,
   sealTitle,
   senderOf,
@@ -217,6 +218,17 @@ export async function listChats(deps: ChatsDeps, caller: Caller, preview = false
     return chatView(keys, row, viewer, { ...reach, emails, pinned: pins.has(row.id), activity: activities.get(row.id) ?? null, tags: tags.get(row.id) ?? NO_CHAT_TAGS, lastMessage });
   };
   return { chats: rows.map(viewOf) };
+}
+
+export interface ChatTitleView extends Pick<ChatView, 'id' | 'agent' | 'title' | 'updatedAt'> {
+  project: string | null;
+}
+
+export async function listChatTitles(deps: ChatsDeps, caller: Caller): Promise<{ chats: ChatTitleView[] }> {
+  const keys = keysOf(deps);
+  const rows = await visibleChats(deps.db(), caller.owner, caller.session.userId, CHATS_PER_PERSON_MAX);
+  const tags = await tagsOfChats(deps.db(), rows.map((row) => row.id));
+  return { chats: rows.map((row) => ({ id: row.id, agent: row.agent, title: openTitle(keys, row), project: tags.get(row.id)?.project ?? null, updatedAt: row.updatedAt })) };
 }
 
 async function boxAgent(deps: ChatsDeps, owner: string, body: unknown): Promise<string> {
