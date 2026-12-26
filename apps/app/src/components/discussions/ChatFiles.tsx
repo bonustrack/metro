@@ -22,7 +22,7 @@ const FILE_CARD_WIDTH = 320;
 const FILE_TILE = 44;
 
 const styles = StyleSheet.create({
-  fill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
+  fill: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
   fileCard: { width: FILE_CARD_WIDTH, maxWidth: '100%' },
   pressed: { opacity: 0.85 },
 });
