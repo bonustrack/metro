@@ -1,6 +1,8 @@
 import { log } from '@metro-labs/core/log';
 import { CHAT_PARTS_MAX, type ApprovalPart } from '@metro-labs/core/chat';
 import { answersTo, QUESTION_TOOL, type ChatAnswers, type ChatDecision, type ChatQuestion } from '@metro-labs/core/chat-question';
+import { newId } from '@metro-labs/core/ids';
+import type { TurnInput } from './queue.js';
 import { applyTurnEvent, type ChatPart, type ChatReply, type ReplyState, type ToolPart, type TurnEvent } from '@metro-labs/core/chat';
 
 const EVENTS_KEPT = 4_000;
@@ -20,6 +22,8 @@ export interface TurnView {
   error: string | null;
   answers: string[];
 }
+
+export const NOT_STARTED: TurnView = { seq: 0, delivery: 'pending', events: [], parts: null, done: false, state: null, error: null, answers: [] };
 
 export class Turn {
   private readonly pollSlots: number[] = [];
@@ -70,6 +74,8 @@ export class Turn {
     answers: readonly string[] = [id],
     readonly kind: TurnKind = 'reply',
     readonly after = '',
+    readonly asked = kind === 'reply',
+    readonly covers: readonly string[] = answers,
   ) {
     this.covered = [...answers];
   }
@@ -199,6 +205,19 @@ export class Turn {
 
 function settledPart(part: ChatPart): ChatPart {
   return part.type === 'approval' && part.state === 'waiting' ? { ...part, state: 'denied' } : part;
+}
+
+export function turnFor(input: TurnInput, now: number): Turn {
+  const { id, chat, goOn } = input;
+  if (goOn === undefined) return new Turn(id, chat, now, [id]);
+  return goOn.post ? new Turn(id, chat, now, [id], 'post', goOn.after, true, goOn.covers) : new Turn(id, chat, now, goOn.answers, 'reply', '', true, goOn.covers);
+}
+
+export function notePost(chat: string, after: string, text: string, now: number): Turn {
+  const turn = new Turn(newId(), chat, now, [], 'post', after);
+  turn.apply({ t: 'part', n: 0, part: { type: 'text', text } }, now);
+  turn.finish('done', null, now);
+  return turn;
 }
 
 export function coverStopped(chat: string, ids: readonly string[], running: Turn | undefined, turns: Map<string, Turn>, now: number): Turn | null {

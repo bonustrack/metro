@@ -40,10 +40,12 @@ function withEarlier(input: TurnInput, start: ChatStart, stream: string, found: 
   };
 }
 
+export const beforeOf = (input: TurnInput): string => input.goOn?.after ?? input.id;
+
 export function firstLine(history: ChatHistory | undefined, input: TurnInput, start: ChatStart, runtime: ChatRuntime, stream: string): Line | Promise<Line> {
   const line = { ...turnLine(input, start.resume), stream };
   if (start.current === null || history === undefined) return line;
-  const ask = { chat: input.chat, before: input.id };
+  const ask = { chat: input.chat, before: beforeOf(input) };
   if (sessionRuntimeOf(start.current) === runtime) {
     return history({ ...ask, from: null, patient: false }).then(
       (found) => withEarlier(input, start, stream, found, false),

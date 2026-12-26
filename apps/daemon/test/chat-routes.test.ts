@@ -289,11 +289,12 @@ describe('the chat routes', () => {
   });
 
   test('a member who sends a guest’s message again still reaches metro chat with the guest mark, never the admin one', async () => {
-    const again = ticketOf({ chat: 'chat0000021', message: 'msg00000021', author: GINA, name: 'Gina', email: 'gina@outside.example', admin: true, authorGuest: true });
+    const again = ticketOf({ chat: 'chat0000031', message: 'msg00000031', author: GINA, name: 'Gina', email: 'gina@outside.example', admin: true, authorGuest: true });
     expect((await post('/api/chat/turns', { ticket: again, text: 'Hello' })).status).toBe(200);
     await tick();
-    expect(made.children.at(-1)?.sent[0]?.from).toEqual({ name: 'Gina', email: 'gina@outside.example', guest: true });
-    made.children.at(-1)?.exit(0);
+    const mine = made.children.find((child) => child.sent.some((line) => line.id === 'msg00000031'));
+    expect(mine?.sent[0]?.from).toEqual({ name: 'Gina', email: 'gina@outside.example', guest: true });
+    mine?.exit(0);
     await tick(40);
   });
 });

@@ -40,6 +40,7 @@ import { blockImds } from '../metro-user/imds.js';
 import { followRelease } from '../metro-user/root-follow.js';
 import { sessionOnThisVersion, unwatchSession, watchSession } from '../claude/session.js';
 import { liveEvents, tryClaudeSetup } from '../claude/setup.js';
+import { startMemoryGuard } from '../claude/memory-guard.js';
 import { tryMemoryRun } from '../claude/memory-routine.js';
 import { removeGitHubSkillsLeftovers } from '../claude/github-leftovers.js';
 import { removeSkillsLeftovers } from '../claude/skills-leftovers.js';
@@ -153,7 +154,7 @@ const chatFiles = new ChatFiles(() => (agentUserMissing() ? null : join(claudeHo
 const chatWorkers = new WorkersReport((chat, running) => postChatWorkers(chat, running));
 let liveJobs: (stream: string) => number = () => 0;
 const runner = runnerSpawner(() => sessionPlaces.root());
-const chatTurns = new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, runner: { spawn: (runtime) => runner.spawn({ runtime }), takes: (input) => (runner.configured() ? runtimeSetupFor(input) : null) }, history: chatSessionCalls.history, liveJobs: (stream) => liveJobs(stream), sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), store: (input) => chatFiles.store(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, setup: viewStamp, now: () => Date.now() });
+const chatTurns = new ChatTurns({ unfinished: join(agentsDir(), 'chat-unfinished.json'), spawn: () => spawnChatTurn(), signal: signalChatTurn, runner: { spawn: (runtime) => runner.spawn({ runtime }), takes: (input) => (runner.configured() ? runtimeSetupFor(input) : null) }, history: chatSessionCalls.history, liveJobs: (stream) => liveJobs(stream), sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), store: (input) => chatFiles.store(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, setup: viewStamp, now: () => Date.now() });
 const videos = new VideoJobs({
   dir: join(STATE_DIR, 'video-jobs'), now: Date.now, current: currentVideoTarget, request: videoRequest, save: saveVideo,
   share: (input) => chatFiles.share(input), post: (post) => postChatFollowUp(post), refused: replyRefused,
@@ -288,6 +289,8 @@ function agentHome(): string {
   return claudeHome() ?? homedir();
 }
 
+let stopMemoryGuard: () => void = () => undefined;
+
 async function startClaude(): Promise<void> {
   if (runningAsRoot()) {
     log.error('claude: Metro runs as root, so Claude Code never starts here; reinstall Metro as the metro user');
@@ -304,7 +307,11 @@ async function startClaude(): Promise<void> {
   watchAgentMemory();
   tryClaudeSetup();
   tryMemoryRun();
-  if (agentUser === 'ready') await prepareAgentRunner();
+  if (agentUser === 'ready') {
+    stopMemoryGuard = startMemoryGuard();
+    await prepareAgentRunner();
+  }
+  chatTurns.restore();
   watchSession({ cut: new CutRestart(mainCut) });
 }
 
@@ -327,8 +334,9 @@ function watchAgentMemory(): void {
 
 const SHUTDOWN_TIMEOUT_MS = 3_000;
 const CHAT_CLOSE_MS = 30_000;
-const CHATS_RESTARTED = 'Metro restarted on this server and stopped the workers of this chat. Their work is not finished.';
-const CHATS_STOPPED = 'Metro stopped on this server and stopped the workers of this chat. Their work is not finished.';
+const CHATS_RESTARTED = 'Metro restarted on this server and stopped the workers of this chat. The agent goes on with their work in a moment.';
+const CHATS_STOPPED = 'Metro stopped on this server and stopped the workers of this chat. The agent goes on with their work once Metro is back.';
+const CHATS_HELD = 'Metro was stopped on this server, so the workers of this chat stopped. Their work is not finished.';
 const RESTART_EXIT = 75;
 const HOLD_EXIT = 76;
 let exitCode = 0;
@@ -337,7 +345,7 @@ async function shutdown(): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   log.info('dispatcher shutting down');
-  const closingChats = chatTurns.closeAll(exitCode === RESTART_EXIT ? CHATS_RESTARTED : CHATS_STOPPED, CHAT_CLOSE_MS);
+  const closingChats = chatTurns.closeAll(exitCode === RESTART_EXIT ? CHATS_RESTARTED : exitCode === HOLD_EXIT ? CHATS_HELD : CHATS_STOPPED, CHAT_CLOSE_MS, exitCode === HOLD_EXIT);
   stopMcpServer().catch((err: unknown) => {
     log.warn({ err: errMsg(err) }, 'mcp-server: could not stop the approval relay');
   });
@@ -349,6 +357,7 @@ async function shutdown(): Promise<void> {
   stopAgentMemory();
   stopRowNames();
   stopSessionSaving();
+  stopMemoryGuard();
   backfill.stop();
   unwatchSession();
   if (webhookServer) {

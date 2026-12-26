@@ -135,7 +135,7 @@ describe('a message the agent posts by itself', () => {
     expect((await post(ours, { chat, id: 'post0000003', after: 'nope0000000', reply: POST })).status).toBe(404);
     expect((await post(ours, { chat, id: 'post0000003', after: message, reply: { parts: [{ type: 'nope' }], state: 'done', error: null } })).status).toBe(400);
     expect((await post(ours, { chat, id: message, after: message, reply: POST })).status).toBe(409);
-    now += 13 * 60 * 60_000;
+    now += 8 * 24 * 60 * 60_000;
     expect((await post(ours, { chat, id: 'post0000003', after: message, reply: POST })).status).toBe(409);
     expect((await messagesOf(chat)).map((m) => m.role)).toEqual(['user']);
   });

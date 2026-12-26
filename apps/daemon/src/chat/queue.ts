@@ -3,6 +3,15 @@ import type { ChatAside } from '@metro-labs/core/chat-mentions';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { MissingFile, TurnFile } from './files.js';
 
+export interface GoOnInput {
+  note: string;
+  open: TurnInput[];
+  after: string;
+  answers: string[];
+  covers: string[];
+  post: boolean;
+}
+
 export interface TurnInput {
   id: string;
   chat: string;
@@ -14,6 +23,7 @@ export interface TurnInput {
   asides?: ChatAside[];
   effort?: ChatEffort | null;
   model?: ChatModel | null;
+  goOn?: GoOnInput;
 }
 
 const FULL = `The agent already has ${String(CHAT_QUEUE_MAX)} messages waiting in this chat. Wait for its reply, or stop it.`;
@@ -26,13 +36,15 @@ const messageOf = ({ prompt, from, files = [], missing = [], asides = [] }: Turn
   ...(asides.length === 0 ? {} : { asides }),
 });
 
+const saidOf = (input: TurnInput): Record<string, unknown> => (input.goOn === undefined ? messageOf(input) : { messages: [{ prompt: input.goOn.note }, ...input.goOn.open.map(messageOf)] });
+
 const choiceOf = ({ effort, model }: TurnInput): Record<string, unknown> => ({
   ...(effort === undefined || effort === null ? {} : { effort }),
   ...(model === undefined || model === null ? {} : { model }),
 });
 
 export function turnLine(input: TurnInput, resume?: string | null): Record<string, unknown> {
-  return { t: 'turn', id: input.id, ...messageOf(input), ...(resume === undefined ? {} : { chat: input.chat, resume }), ...choiceOf(input) };
+  return { t: 'turn', id: input.id, ...saidOf(input), ...(resume === undefined ? {} : { chat: input.chat, resume }), ...choiceOf(input) };
 }
 
 export class ChatQueues {

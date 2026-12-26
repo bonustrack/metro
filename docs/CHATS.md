@@ -320,7 +320,7 @@ guest who writes, below).
   the reply it belongs to (`r`, see Reply now, post later). The text may be empty only when the ticket
   has files. **Files never hold a turn back**: it
   starts with the files that arrived and names the others as missing (see Files), since a message that
-  never starts is never answered and a reload loses the bytes. A reply runs 2 hours at most. In a shared chat
+  never starts is never answered and a reload loses the bytes. A reply runs 8 hours at most. In a shared chat
   the prompt starts with `<name>: `. **A box that expects an agent user and has none refuses (503)**,
   so a chat never runs as `metro`. The ticket's `jti` is spent only once the turn started or the
   message waits, so a 409 or 429 leaves the same ticket usable.
@@ -439,8 +439,9 @@ guest who writes, below).
   retried for 10 minutes** with a pause from 3 s doubling to 60 s; a refusal that cannot change (a 4xx
   other than 401, 408, 425 and 429) is not retried. A reply stays while it is being saved and 10
   minutes after. **The same message sent again while its reply is kept is saved again, never run
-  again.** A box restart forgets running replies; the page then offers Try again, which asks
-  api.metro.box for a new send ticket for the same message.
+  again.** After a box restart the reply is started again by
+  itself (**Goes on by itself** below); Try again asks api.metro.box for a new send ticket for the
+  same message.
 - `POST /api/chat/turns/<message>/events {ticket, after}` waits up to 25 s for something new and
   answers the events after `after`, or a snapshot of the parts when `after` is older than what is
   kept, or at once with a snapshot when `after` is past the newest event (the page's first read uses
@@ -834,7 +835,7 @@ networks.
   succeeding. Only a quiet session is checked: a session whose workers or post still run takes
   every message, as before. A session is kept only when its runner says `{t: 'took', r}` for each
   turn line it accepts (a `metro chat` older than this change never does, so it ends at idle as
-  before), and only while it has a whole reply's time (2 hours) left before its 8 hour cap. A message
+  before), and only while it has a whole reply's time (8 hours) left before its 24 hour cap. A message
   handed to a session that says `took` and does not get it within 15 s ends with "The agent could not
   start this reply." and the session gets SIGTERM, so a hung session never holds a message; a crash
   ends its reply with the usual error, and the next message starts a new process. At most 2 kept
@@ -857,16 +858,31 @@ networks.
   already keeps 26 chats open while their workers run. Stop the workers in one of them, or try again
   when they finish.`). A message to a session that only waits on workers while 24 others answer, or
   to a session that is ending, waits in memory (`chat/queue.ts`, 20 per chat, 409 after; the ticket
-  stays usable) and goes in, each as its own turn, when a place frees or the old process exited. A
-  daemon restart forgets what waits; those messages stay unanswered and Try again starts them.
-- **Limits, said in the chat**: a reply runs 2 hours at most (then it is stopped, as today). A
-  worker runs 2 hours at most (`workerMaxMs` in `chat-timers.ts`): Metro stops it and posts "Metro
-  stopped the worker "<description>" after 2 hours, the most a worker can run in a chat. Its work is
-  not finished.", and the agent's turn about it follows in the same post. A session stays open 8
+  stays usable) and goes in, each as its own turn, when a place frees or the old process exited. They
+  survive a daemon restart (see **Goes on by itself**).
+- **Goes on by itself** (2026-12-27, `chat/unfinished.ts`, `chat/go-on.ts`, `chat/work-left.ts`):
+  the daemon keeps a list of the chats whose work is not finished in `<agents dir>/chat-unfinished.json`
+  (0600, the messages not answered yet included, each removed once answered, a chat removed at
+  `idle`). When a session is cut (the sandbox or the daemon restarts, the process dies, the 24 hour
+  cap), the chat starts again 5 seconds later, 3 seconds apart at boot, with a line of
+  `{messages: [{prompt: "Metro: ..."}, ...the open messages]}`, which every runtime reads as a turn
+  of Metro's own. A message whose reply was never saved gets that reply; else the work goes on in a
+  new post after the person's last message. Messages of two people go on apart, so rights never mix.
+  A reply that ended with an error goes on once after a minute and once more after two, unless the
+  person writes first. Never after a person's stop, nor after Metro is stopped from the page. Three
+  tries in an hour, or ten in all, and Metro posts that it stopped trying. `test/chat-go-on.test.ts`.
+- **A background command holds the session** (2026-12-27): the runner says `{t: 'shells', count}`
+  for the shells and monitors Claude Code runs in the background, 4 hours each at most
+  (`shellMaxMs`). Until then the session was idle while a test or a render ran, so it was closed
+  10 minutes later and the command died with no word.
+- **Limits, said in the chat**: a reply runs 8 hours at most (then it is stopped). A
+  worker runs 8 hours at most (`workerMaxMs` in `chat-timers.ts`): Metro stops it and posts "Metro
+  stopped the worker "<description>" after 8 hours, the most a worker can run in a chat. Its work is
+  not finished.", and the agent's turn about it follows in the same post. A session stays open 24
   hours at most (`LIVE_MAX_MS`): the box sends `{t: 'end', note}`, the runner posts the note when
   workers still run, stops everything and exits. **A restart or a stop of Metro does the same** with
-  "Metro restarted (or stopped) on this server and stopped the workers of this chat. Their work is
-  not finished." (`closeAll` from the daemon's shutdown: it waits until the sessions are gone and
+  "Metro restarted on this server and stopped the workers of this chat. The agent goes on with their
+  work in a moment." (`closeAll` from the daemon's shutdown: it waits until the sessions are gone and
   metro.box took their notes, retrying for 30 s at most, and logs what it could not save), and **an
   update waits for the workers of live chats** before it restarts (`busy` in `server/update.ts`,
   checked every 30 s, 6 hours at most, the bound of the session's own update wait): `POST /api/update`
@@ -896,7 +912,7 @@ networks.
   other, so it answers nobody and never marks a message answered. `id` is made by the box (11
   characters), so a retry replaces the same message; an id another message holds is 409. `after` is
   the last person's message the session took, which must be a person's message of a chat of that
-  agent from the last 12 hours (404 for anything else, 409 when older): a box can post only into a
+  agent from the last 7 days (404 for anything else, 409 when older): a box can post only into a
   chat it is serving. 120 posts per chat per hour, counted and kept in one transaction that locks
   the chat row (429 `post_limit` after); past it the box gathers the posts into one message it saves
   every 5 minutes until metro.box takes it (3 hours at most), so no post is dropped quietly.

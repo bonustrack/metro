@@ -2,13 +2,15 @@ export interface SessionTiming {
   quietMs: number;
   noticeMs: number;
   workerMaxMs: number;
+  shellMaxMs: number;
 }
 
-const TIMING: SessionTiming = { quietMs: 5_000, noticeMs: 30_000, workerMaxMs: 2 * 60 * 60_000 };
+const TIMING: SessionTiming = { quietMs: 5_000, noticeMs: 30_000, workerMaxMs: 8 * 60 * 60_000, shellMaxMs: 4 * 60 * 60_000 };
 
 interface TimerHooks {
   quiet: () => void;
   overtime: (task: string, note: string) => void;
+  shells: (count: number) => void;
 }
 
 const unit = (value: number, word: string): string => `${String(value)} ${word}${value === 1 ? '' : 's'}`;
@@ -24,8 +26,10 @@ export const overtimeNote = (description: string, ms: number): string =>
 export class SessionTimers {
   private readonly timing: SessionTiming;
   private readonly caps = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly shells = new Map<string, ReturnType<typeof setTimeout> | null>();
   private quiet: ReturnType<typeof setTimeout> | null = null;
   private owed = false;
+  private held = 0;
 
   constructor(timing: Partial<SessionTiming> | undefined, private readonly hooks: TimerHooks) {
     this.timing = { ...TIMING, ...timing };
@@ -69,8 +73,30 @@ export class SessionTimers {
     this.caps.delete(task);
   }
 
+  hold(shells: readonly string[]): boolean {
+    for (const shell of shells) {
+      if (this.shells.has(shell)) continue;
+      this.shells.set(shell, setTimeout(() => {
+        this.shells.set(shell, null);
+        this.settle();
+      }, this.timing.shellMaxMs));
+    }
+    for (const shell of [...this.shells.keys()]) if (!shells.includes(shell)) this.release(shell);
+    const held = [...this.shells.values()].filter((timer) => timer !== null).length;
+    if (held !== this.held) this.hooks.shells(held);
+    this.held = held;
+    return held > 0;
+  }
+
+  private release(shell: string): void {
+    const timer = this.shells.get(shell);
+    if (timer !== undefined && timer !== null) clearTimeout(timer);
+    this.shells.delete(shell);
+  }
+
   clear(): void {
     this.active();
+    for (const shell of [...this.shells.keys()]) this.release(shell);
     for (const task of [...this.caps.keys()]) this.ended(task);
   }
 }

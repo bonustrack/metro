@@ -39,6 +39,7 @@ interface LiveChat {
   seq: number;
   alive: boolean;
   workers: LiveWorker[];
+  shells: number;
   post: Turn | null;
   waiters: Set<() => void>;
 }
@@ -96,9 +97,9 @@ export class ChatLive {
   alive(chat: string, alive: boolean): void {
     const live = this.of(chat);
     live.alive = alive;
-    if (!alive) live.workers = [];
+    if (!alive) Object.assign(live, { workers: [], shells: 0 });
     this.changed(chat);
-    this.onWorkers?.(chat, this.working(chat));
+    this.onWorkers?.(chat, this.holding(chat));
   }
 
   workers(chat: string, workers: LiveWorker[]): void {
@@ -107,7 +108,16 @@ export class ChatLive {
     const at = this.clock();
     live.workers = workers.map((worker) => ({ ...worker, since: started.get(worker.id) ?? at }));
     this.changed(chat);
-    this.onWorkers?.(chat, this.working(chat));
+    this.onWorkers?.(chat, this.holding(chat));
+  }
+
+  shells(chat: string, count: unknown): void {
+    this.of(chat).shells = typeof count === 'number' && Number.isInteger(count) && count > 0 ? count : 0;
+    this.onWorkers?.(chat, this.holding(chat));
+  }
+
+  holding(chat: string): boolean {
+    return this.working(chat) || (this.chats.get(chat)?.shells ?? 0) > 0;
   }
 
   working(chat: string): boolean {
@@ -139,7 +149,7 @@ export class ChatLive {
       const quiet = [...this.chats].find(([, live]) => !live.alive && live.post === null && live.waiters.size === 0);
       if (quiet !== undefined) this.chats.delete(quiet[0]);
     }
-    const made: LiveChat = { seq: 0, alive: false, workers: [], post: null, waiters: new Set() };
+    const made: LiveChat = { seq: 0, alive: false, workers: [], shells: 0, post: null, waiters: new Set() };
     this.chats.set(chat, made);
     return made;
   }

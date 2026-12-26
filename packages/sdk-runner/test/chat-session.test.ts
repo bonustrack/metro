@@ -357,12 +357,28 @@ describe('a chat session replies at once and posts what its workers bring later'
     await h.running;
   });
 
-  test('a background shell holds nothing, and the session says it is idle', async () => {
+  test('a background shell keeps the session until it ends, and the turn about its end is posted', async () => {
     const h = harness();
     const s = await h.ready();
-    s.turn(0, text('Started the shell.'), level(['b1', 'local_bash']));
+    s.turn(0, text('The tests run.'), level(['b1', 'local_bash']));
+    await until(() => h.done('m1') !== undefined, 'the reply');
+    await Bun.sleep(60);
+    expect([h.idle(), s.closed]).toEqual([false, false]);
+    expect(h.out).toContainEqual({ t: 'shells', count: 1 });
+    s.send(level(), ended('b1', 'tool_b', 'completed'), state('running'), text('All tests pass.'), result(null), state('idle'));
     await until(() => h.idle(), 'idle');
-    expect(h.done('m1')?.state).toBe('done');
+    expect(h.out.filter((line) => line.t === 'shells').at(-1)).toEqual({ t: 'shells', count: 0 });
+    expect(h.said(h.posts()[0] ?? '')).toBe('All tests pass.');
+    h.session.end();
+    await h.running;
+  });
+
+  test('a shell that never ends stops holding the session after its limit', async () => {
+    const h = harness({ shellMaxMs: 40 });
+    const s = await h.ready();
+    s.turn(0, text('The server runs.'), level(['b1', 'local_bash']));
+    await until(() => h.idle(), 'idle');
+    expect(h.out.filter((line) => line.t === 'shells').at(-1)).toEqual({ t: 'shells', count: 0 });
     h.session.end();
     await h.running;
   });

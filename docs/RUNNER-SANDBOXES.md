@@ -373,7 +373,7 @@ measurements below, on one test agent.
 - The daemon already starts chat turns through one seam (`spawn` in `apps/daemon/src/boot/boot.ts`,
   `claude/chat-process.ts`). A second spawner opens a WebSocket to the runner service and carries
   the same JSON lines both ways (`turn`, `answer`, `stop`, `end` in; `part`, `delta`, `done`,
-  `ask`, `idle` out). So `ChatTurns`, kept sessions, approvals, stop and the 2 hour and 8 hour
+  `ask`, `idle` out). So `ChatTurns`, kept sessions, approvals, stop and the 8 hour and 24 hour
   limits stay in the daemon, unchanged.
 - The daemon picks the spawner by runtime, never by a setting: `agy` and Codex chats go to the
   runner (steps 3 and 4), Claude Code chats stay on the box until step 6.
@@ -627,7 +627,7 @@ Code chats, the main session and the memory routine stay on the box.
 - The setup line that starts a chat process in the runner gains `runtime: 'agy'`; the runner then
   starts `agy-main.ts` (new, `packages/sdk-runner`) instead of `chat-main.ts`. The lines both ways
   stay the same (`turn`, `answer`, `stop`, `end` in; `part`, `delta`, `done`, `idle` out), so
-  `ChatTurns`, kept sessions, stop and the 2 hour and 8 hour limits stay in the daemon.
+  `ChatTurns`, kept sessions, stop and the 8 hour and 24 hour limits stay in the daemon.
 - **Driven through `agy acp`** (the Agent Client Protocol, JSON-RPC on stdio), not stream-json:
   `agy acp --agent metro --disable-telemetry`, in one folder per chat under the runner's home,
   with the proxy settings above. Stream-json cannot work here: its `--settings` refuses

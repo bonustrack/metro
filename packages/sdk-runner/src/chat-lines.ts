@@ -46,6 +46,7 @@ export type SessionLine =
   | UsageLine
   | FileLine
   | SentFileLine
+  | { t: 'shells'; count: number }
   | { t: 'idle' };
 
 export function singleReply(write: (value: unknown) => void, end: () => void): (line: SessionLine) => void {

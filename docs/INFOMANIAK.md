@@ -135,7 +135,10 @@ they are. The rest needed these choices:
   too.
 - **Memory is capped from outside**, on the whole sandbox (memory and swap set to the same value):
   a limit set inside, like the Claude session's `MemoryMax`, is recorded but not enforced. So when
-  an agent runs out of memory, its whole sandbox restarts, not only Claude's session.
+  an agent runs out of memory, its whole sandbox restarts, not only Claude's session. Emma's did 4
+  times in 28 hours in December 2026. So the daemon guards it itself (`claude/memory-guard.ts`,
+  2026-12-27): when less than 15% (768 MB to 2 GB) is left it ends the agent's largest process
+  group, never Metro, a Claude Code session or a Postgres server.
 - **About 75 MB** of memory for an idle sandbox running systemd.
 - **The sandbox gets the server's own DNS servers** (`agent.sh` copies
   `/run/systemd/resolve/resolv.conf` and mounts it at `/etc/resolv.conf`): on a Docker network of
