@@ -96,6 +96,7 @@ import { IconLayersThree } from '@central-icons-react-native/round-outlined-radi
 import { IconCalendar1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCalendar1';
 import { IconCrown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrown';
 import { IconMagicBook } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMagicBook';
+import { IconFullscreen1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFullscreen1';
 import { Glyph, type CentralIcon } from '@stage-labs/kit/react-native/glyph';
 
 const ICONS = {
@@ -122,6 +123,7 @@ const ICONS = {
   clock: IconClock,
   cloud: IconCloud,
   filter: IconFilter2,
+  fullscreen: IconFullscreen1,
   funnel: IconFilter1,
   exclude: IconCircleMinus,
   pause: IconPause,

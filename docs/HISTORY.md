@@ -1378,4 +1378,4 @@ Package `packages/threema`, `@metro-labs/threema` (Less, 2026-09-10: "create a n
 - **The chat page layout**: from 2026-11-27 to 2026-12-01 a chat page was a centred column of 760 px.
 - **People's pictures**: before 2026-12-01 a chat sent only the sign-in picture, so an uploaded one never showed.
 - **Files on a phone**: until 2026-12-13 every picture, sound and video went through a base64 string on the JavaScript thread.
-- **Videos**: until 2026-12-15 nothing was read before Play, so the feed showed an empty 16:9 box; one click loaded the file and a second played it.
+- **Videos**: until 2026-12-15 nothing was read before Play, so the feed showed an empty 16:9 box; one click loaded the file and a second played it. Until 2026-12-26 the phone used Android's own video controls in the feed: their buttons overlapped and Play did nothing on Less's phone, so `ChatVideo.tsx` draws the app's controls, on a texture view, and shows a playback error. The system controls stay in full screen only.

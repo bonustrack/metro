@@ -13,6 +13,7 @@ import { Spinner } from '../Spinner.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { fileProblem, useFileHeld, useFileSave, type FileSave } from './chat-file-read.js';
 import { ChatVideo } from './ChatVideo.js';
+import { IconPress } from './IconPress.js';
 import { SeekBar } from './SeekBar.js';
 import { clockWords, fileLine } from '../../lib/chat-files.js';
 import { usePlayUri, type Held } from '../../lib/chat-file-view.js';
@@ -21,7 +22,6 @@ import { rememberVideoShape, videoShape } from '../../lib/video-shape.js';
 
 const CARD_WIDTH = 320;
 const TILE = 44;
-const SLOT = 24;
 const MEDIA_MAX = 400;
 const WIDE_MAX = 480;
 const WIDE = 16 / 9;
@@ -30,7 +30,6 @@ const UNREAD = 'The file could not be read.';
 
 const styles = StyleSheet.create({
   card: { width: CARD_WIDTH, maxWidth: '100%' },
-  slot: { width: SLOT, height: SLOT, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.7 },
 });
 
@@ -83,20 +82,6 @@ function useLoaded(file: ChatFile, settled: boolean, always = false): Loaded {
     else if (failure !== null) read.refetch().catch(logError('chat media'));
   };
   return { held, uri: uri ?? null, loading: wanted && problem === null && typeof uri !== 'string', problem, load };
-}
-
-function IconPress({ icon, label, color, busy = false, disabled = false, onPress }: { icon: IconName; label: string; color: string; busy?: boolean; disabled?: boolean; onPress: () => void }): ReactNode {
-  if (busy)
-    return (
-      <View style={styles.slot}>
-        <Spinner />
-      </View>
-    );
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} hitSlop={8} onPress={onPress} style={({ pressed }) => [styles.slot, pressed ? styles.pressed : null]}>
-      <Icon name={icon} size={ICON_SIZE.md} color={color} />
-    </Pressable>
-  );
 }
 
 function Download({ file, saving }: { file: ChatFile; saving: FileSave }): ReactNode {

@@ -1696,7 +1696,9 @@ networks.
   with the chat ticket (to the cache folder on a phone, a blob address on the web), two files at a
   time like images. While it is read it is the file card of a file being sent (the 44 px tile with a
   spinner, the name, "MP4 · 19 MB"; a read that failed shows the alert mark and the reason in red,
-  and a tap reads again), then the kit's `Video` (native controls, full screen, paused on its first
+  and a tap reads again), then the player (the kit's `Video` with the browser's controls on the web; on
+  the phone the app's own play, seek and full screen controls, `ChatVideo.tsx` with
+  `lib/video-player.ts`, since Android's own did not work in the feed; paused on its first
   frame, so one click plays) with its name, "MP4 · 17 MB" and a Download button under it. **The
   player only shows once the video's own shape is known** (400 px high at most), so the feed never
   shows a video in another shape: the player first measures out of sight (`unseen` in
