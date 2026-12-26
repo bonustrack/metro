@@ -7,6 +7,7 @@ const AUDIENCE = 'metro-chat';
 const SEND_TICKET_S = 120;
 const FILES_TICKET_S = 15 * 60;
 const VIEW_TICKET_S = 2 * 60;
+export const EPHEMERAL_TICKET_S = 15 * 60;
 const SKEW_S = 30;
 const ID_RE = /^[A-Za-z0-9_-]{11}$/;
 export const CHAT_USER_RE = /^[A-Za-z0-9_]{1,64}$/;
@@ -14,7 +15,7 @@ const NAME_MAX = 120;
 const EMAIL_MAX = 254;
 const EMAIL_RE = /^[^\s@<>"]+@[^\s@<>"]+$/;
 
-type ChatAct = 'send' | 'view' | 'watch';
+type ChatAct = 'send' | 'view' | 'watch' | 'ephemeral';
 
 export interface ChatTicketClaims {
   organization: string;
@@ -53,7 +54,7 @@ export const textDigest = (text: string): string => createHash('sha256').update(
 
 const b64 = (value: unknown): string => Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
 
-const ticketLife = (act: ChatAct, files: boolean): number => (act !== 'send' ? VIEW_TICKET_S : files ? FILES_TICKET_S : SEND_TICKET_S);
+const ticketLife = (act: ChatAct, files: boolean): number => (act === 'ephemeral' ? EPHEMERAL_TICKET_S : act !== 'send' ? VIEW_TICKET_S : files ? FILES_TICKET_S : SEND_TICKET_S);
 
 const guestClaims = ({ guest = false, authorGuest = guest }: ChatTicketClaims): Record<string, unknown> => ({
   ...(guest ? { guest: true } : {}),
@@ -109,7 +110,7 @@ function fresh(claims: Record<string, unknown>, act: ChatAct, now: number): numb
 
 const emailOf = (value: unknown): string | null => (typeof value === 'string' && value.length <= EMAIL_MAX && EMAIL_RE.test(value) ? value : null);
 
-const actOf = (value: unknown): ChatAct | null => (value === 'send' || value === 'view' || value === 'watch' ? value : null);
+const actOf = (value: unknown): ChatAct | null => (value === 'send' || value === 'view' || value === 'watch' || value === 'ephemeral' ? value : null);
 
 const DIGEST_RE = /^[A-Za-z0-9_-]{43}$/;
 
@@ -131,6 +132,20 @@ function ids(claims: Record<string, unknown>): Pick<ChatTicket, 'organization' |
   return { organization, agent, chat, user, id };
 }
 
+function actorOf(claims: Record<string, unknown>, user: string) {
+  const guest = claims.guest === true;
+  const group = claims.group === true;
+  return {
+    author: text(claims.author, CHAT_USER_RE) ?? user,
+    name: typeof claims.name === 'string' ? claims.name.slice(0, NAME_MAX) : '',
+    email: emailOf(claims.email),
+    admin: claims.admin === true && !guest,
+    group,
+    guest,
+    authorGuest: claims.aguest === true,
+  };
+}
+
 function chatTicketOf(claims: Record<string, unknown>, now: number): ChatTicket | null {
   if (claims.iss !== METRO_ISSUER || claims.aud !== AUDIENCE) return null;
   const act = actOf(claims.act);
@@ -139,9 +154,9 @@ function chatTicketOf(claims: Record<string, unknown>, now: number): ChatTicket 
   const expiresAt = fresh(claims, act, now);
   const facts = messageFacts(claims, act);
   if (expiresAt === null || facts === null) return null;
-  const name = typeof claims.name === 'string' ? claims.name.slice(0, NAME_MAX) : '';
-  const guest = claims.guest === true;
-  return { ...who, ...facts, act, author: text(claims.author, CHAT_USER_RE) ?? who.user, name, email: emailOf(claims.email), admin: claims.admin === true && !guest, group: claims.group === true, guest, authorGuest: claims.aguest === true, expiresAt };
+  const actor = actorOf(claims, who.user);
+  if (act === 'ephemeral' && (actor.guest || actor.group)) return null;
+  return { ...who, ...facts, ...actor, act, expiresAt };
 }
 
 const ticketKid = (header: Record<string, unknown> | null): string | null =>

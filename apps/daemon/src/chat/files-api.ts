@@ -1,11 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { pipeline } from 'node:stream/promises';
 import { INLINE_IMAGE_TYPES } from '@metro-labs/core/chat';
+import { FILE_NAME_HEADER, FILE_TYPE_HEADER } from '@metro-labs/core/chat-upload';
 import { log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { apiFailure, cors, sendJson } from '@metro-labs/http/api-http';
 import { createReadStream } from '../agent-user/agent-fs.js';
 import type { ChatApiDeps } from './api.js';
+import { ephemeralFileOf } from './ephemeral.js';
 import type { StoredFile } from './files.js';
 
 const PREFIX = '/api/chat/files/';
@@ -21,7 +23,7 @@ const ticketOf = (req: IncomingMessage): string | undefined => {
 
 const fileCors = (req: IncomingMessage): Record<string, string> => ({
   ...cors(req),
-  'access-control-allow-headers': 'Authorization, Content-Type, X-Metro-Chat-Ticket',
+  'access-control-allow-headers': 'Authorization, Content-Type, X-Metro-Chat-Ticket, X-Metro-File-Name, X-Metro-File-Type',
   'access-control-expose-headers': 'Content-Disposition, Content-Length',
 });
 
@@ -31,19 +33,37 @@ function declaredLength(req: IncomingMessage): number | null {
   return raw === undefined || !Number.isInteger(n) || n < 0 ? null : n;
 }
 
+const headerOf = (req: IncomingMessage, name: string): string | undefined => {
+  const value = req.headers[name];
+  return typeof value === 'string' ? value : undefined;
+};
+
+function dropIfClosed(deps: ChatApiDeps, chat: string): void {
+  try {
+    deps.turns.privateSeen(chat);
+  } catch (err) {
+    deps.files.removeEphemeral(chat);
+    throw err;
+  }
+}
+
 async function upload(req: IncomingMessage, deps: ChatApiDeps, message: string, id: string): Promise<{ file: string; size: number }> {
-  const { ticket, file } = await deps.gate.fileOf(ticketOf(req), await deps.gate.caller(req), message, id);
-  if (deps.turns.chatOf(message) !== null) throw new ApiError('This message was already sent to the agent.', 409);
   const declared = declaredLength(req);
+  const caller = await deps.gate.caller(req);
+  const { ticket, file } = await deps.gate.fileOf(ticketOf(req), caller, message, id, () => ephemeralFileOf(id, headerOf(req, FILE_NAME_HEADER), headerOf(req, FILE_TYPE_HEADER), declared));
+  if (deps.turns.chatOf(message) !== null) throw new ApiError('This message was already sent to the agent.', 409);
   if (declared !== null && declared !== file.size) throw new ApiError('This file is not the size metro.box said it would be.', 400);
-  await deps.files.receive(ticket.chat, message, file, req);
-  log.info({ chat: ticket.chat, message, bytes: file.size }, 'chat: a file reached the agent');
+  const ephemeral = ticket.act === 'ephemeral';
+  if (ephemeral) deps.turns.privateSeen(ticket.chat);
+  await deps.files.receive(ticket.chat, message, file, req, ephemeral);
+  if (ephemeral) dropIfClosed(deps, ticket.chat);
+  if (!ephemeral) log.info({ chat: ticket.chat, message, bytes: file.size }, 'chat: a file reached the agent');
   return { file: id, size: file.size };
 }
 
 const encoded = (name: string): string => encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
-function fileHeaders(req: IncomingMessage, file: StoredFile): Record<string, string> {
+function fileHeaders(req: IncomingMessage, file: StoredFile, ephemeral = false): Record<string, string> {
   const inline = INLINE_IMAGE_TYPES.has(file.type);
   return {
     ...fileCors(req),
@@ -51,15 +71,16 @@ function fileHeaders(req: IncomingMessage, file: StoredFile): Record<string, str
     'content-disposition': inline ? 'inline' : `attachment; filename*=UTF-8''${encoded(file.name)}`,
     'content-length': String(file.size),
     'x-content-type-options': 'nosniff',
-    'cache-control': 'private, max-age=300',
+    'cache-control': ephemeral ? 'no-store' : 'private, max-age=300',
   };
 }
 
 async function serve(req: IncomingMessage, res: ServerResponse, deps: ChatApiDeps, chat: string, id: string): Promise<void> {
   const ticket = await deps.gate.read(ticketOf(req), await deps.gate.caller(req));
-  const file = ticket.chat === chat ? deps.files.find(chat, id) : null;
+  const ephemeral = ticket.act === 'ephemeral';
+  const file = ticket.chat === chat ? deps.files.find(chat, id, ephemeral) : null;
   if (file === null) throw notFound();
-  res.writeHead(200, fileHeaders(req, file));
+  res.writeHead(200, fileHeaders(req, file, ephemeral));
   await pipeline(createReadStream(file.path), res);
 }
 

@@ -10,7 +10,7 @@ import { jobNotice } from './chat-jobs.js';
 import { shareIn, type SessionLine } from './chat-lines.js';
 import { NO_ANSWER, Reply, type Outcome } from './chat-reply.js';
 import { settled, turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
-import { CODEX_CHAT_RULES } from './chat-rules.js';
+import { CODEX_CHAT_RULES, EPHEMERAL_CHAT_RULE } from './chat-rules.js';
 import { personLoader, skillLoader, type SkillLoader } from './chat-skill-load.js';
 import { codexConfig, codexEnv, codexPlaces, writeCodexHome, type CodexPlaces, type CodexSettings } from './codex-config.js';
 import { choiceParams, openThread, startCodex } from './codex-start.js';
@@ -21,6 +21,7 @@ import { CodexRpc, type CodexChild } from './codex-rpc.js';
 import { CodexTurn, DONE, errorText, idOf, lastUsage, readableError, sameChoice, STOPPED, turnOutcome, type Entry } from './codex-turn.js';
 import { appended, sessionMemory } from './memory.js';
 import type { RunnerConfig } from './config.js';
+import { PrivateHome } from './private-home.js';
 
 const NUDGE = "Metro: your last turn ended without an answer to the person's chat message above. Answer them now, here.";
 const STEERED = 'Metro: the agent answers this message together with the next one, below.';
@@ -54,6 +55,7 @@ export class CodexChat {
   private lastOwners: string[] = [];
   private lastChoice: ChatChoice = { effort: null, model: null };
   private lastError: string | null = null;
+  private secret: PrivateHome | null = null;
   private feeding = false;
   private quiet = false;
   private closed = false;
@@ -74,10 +76,10 @@ export class CodexChat {
     const reply = this.turnReply(request.id ?? '');
     this.queue.push(this.personEntry(request, reply));
     this.load = this.deps.loader ?? skillLoader(settings.cfg.mcpUrl, settings.cfg.key);
-    this.images = this.deps.images === undefined ? computerImages(metroOnce(settings.cfg.mcpUrl, settings.cfg.key, request.stream ?? null)) : this.deps.images;
+    this.images = this.deps.images === undefined ? computerImages(metroOnce(settings.cfg.mcpUrl, settings.cfg.key, request.stream ?? null, undefined, request.ephemeral === true)) : this.deps.images;
     await this.open(settings, request);
     this.pump();
-    await this.finished;
+    await this.finished.then(() => this.secret?.close(this.rpc));
   }
 
   turn(request: TurnRequest): boolean {
@@ -115,18 +117,20 @@ export class CodexChat {
 
   private async open(settings: CodexSettings, request: ChatRequest): Promise<void> {
     const { cfg } = settings;
-    const places = codexPlaces(settings.home, request.chat);
+    const ephemeral = request.ephemeral === true;
+    this.secret = ephemeral ? new PrivateHome() : null;
+    const places = codexPlaces(settings.home, request.chat, this.secret);
     try {
-      writeCodexHome(places, codexConfig({ gateway: settings.gateway, mcp: cfg.mcpUrl, chat: request.chat, stream: request.stream ?? null, pick: settings.pick }));
+      writeCodexHome(places, codexConfig({ gateway: settings.gateway, mcp: cfg.mcpUrl, chat: request.chat, stream: request.stream ?? null, pick: settings.pick, ephemeral }));
       const memory = await this.deps.memory(cfg);
       if (this.closed) return;
       const rpc = new CodexRpc(this.deps.start(settings.bin, places, codexEnv(process.env, places, cfg.key)), { notify: (method, params) => { this.notified(method, params); }, gone: (reason) => { this.shutdown(clip(`Codex stopped before it finished this reply: ${reason}`, CHAT_ERROR_MAX)); } });
       this.rpc = rpc;
-      const opened = await openThread(rpc, places, request.resume, appended([cfg.prompt, memory, CODEX_CHAT_RULES]));
+      const opened = await openThread(rpc, places, ephemeral ? null : request.resume, appended([cfg.prompt, memory, CODEX_CHAT_RULES, ephemeral ? EPHEMERAL_CHAT_RULE : null]));
       this.thread = opened.thread;
       const first = this.queue[0];
       if (first !== undefined && first.request !== null) first.request = settled(first.request, opened.resumed);
-      this.out({ t: 'session', id: `${CODEX_SESSION}${opened.thread}` });
+      if (!ephemeral) this.out({ t: 'session', id: `${CODEX_SESSION}${opened.thread}` });
     } catch (err) {
       log.warn({ err: errMsg(err) }, 'codex: the chat could not start');
       this.shutdown(clip(`The agent could not start this reply: ${errMsg(err)}`, CHAT_ERROR_MAX));

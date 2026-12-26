@@ -216,3 +216,16 @@ describe('a forwarded call', () => {
     }
   });
 });
+
+test('a private chat reads memory and never changes it', async () => {
+  const chat = await session(true, true);
+  for (const command of ['create', 'str_replace', 'insert', 'delete', 'rename', 'CREATE', undefined]) {
+    const refused = await chat.client.callTool({ name: 'memory', arguments: { command, path: '/memories/a.md' } });
+    expect(refused.isError).toBe(true);
+    expect(JSON.stringify(refused.content)).toContain('memory is read-only here');
+  }
+  expect(fake.calls).toEqual([]);
+  for (const command of ['view', 'search']) await chat.client.callTool({ name: 'memory', arguments: { command, path: '/memories/MEMORY.md' } });
+  expect(fake.calls).toHaveLength(2);
+  await chat.close();
+});

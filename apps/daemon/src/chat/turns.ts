@@ -9,11 +9,12 @@ import { WorkLeft } from './work-left.js';
 import { applyShare, shareCopyOf } from './share-line.js';
 import { ChatLive, stopWorkersIn, workersOf, type LiveView } from './live.js';
 import { ChatPosts } from './posts.js';
-import { fieldLine, isFieldLine } from './tags.js';
+import { PrivateChats } from './private-chats.js';
+import { isMetaLine, metaLine } from './tags.js';
 import { answerIn, noteAsked, pollIn, turnAsker, videoTurnOf, workingFor } from './askers.js';
 import { KeptChats } from './kept.js';
 import { parsedLine } from './lines.js';
-import { ChatProcess, pidsOf, revisedBy } from './process.js';
+import { ChatProcess, pidsOf, revisedBy, turnOf } from './process.js';
 import { ChatQueues, turnLine, type TurnInput } from './queue.js';
 import type { ChatRunnerDeps } from './runner-deps.js';
 import { beforeOf, firstLine, noteUsage, placeOf, type ChatPlace } from './runtime.js';
@@ -31,6 +32,7 @@ export class ChatTurns {
   private readonly procs = new Map<string, ChatProcess>();
   private readonly caps = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly queues = new ChatQueues();
+  private readonly secret: PrivateChats;
   private readonly live: ChatLive;
   private readonly posts: ChatPosts;
   private readonly kept: KeptChats;
@@ -39,22 +41,25 @@ export class ChatTurns {
 
   constructor(private readonly deps: ChatRunnerDeps) {
     this.posts = new ChatPosts(deps);
-    this.live = new ChatLive(deps.workers, deps.now);
-    this.saves = new ReplySaves(deps, (turn, saved) => { this.saved(turn, saved); });
+    this.secret = new PrivateChats((chat) => { this.closeEphemeral(chat, true); }, deps.privateAwayMs);
+    this.live = new ChatLive((chat, running) => { if (!this.isEphemeral(chat)) deps.workers?.(chat, running); }, deps.now);
+    this.saves = new ReplySaves(deps, (turn, saved) => { this.saved(turn, saved); }, this.isEphemeral);
     this.left = new WorkLeft(deps, (input) => { this.route(input); }, (turn) => { this.saves.save(turn); });
     this.kept = new KeptChats(deps, { quiet: (proc) => this.quiet(proc), untaken: (proc, turn) => { this.cutOff(proc, turn, START_FAILED); }, ageMax: (deps.liveMaxMs ?? LIVE_MAX_MS) - (deps.turnMaxMs ?? TURN_MAX_MS) });
   }
 
+  readonly isEphemeral = (chat: string): boolean => this.secret.has(chat);
   readonly runningCount = (): number => [...this.procs.values()].filter((proc) => proc.busy).length;
   readonly liveCount = (): number => this.procs.size;
-  readonly liveChats = (): string[] => [...this.procs.keys()];
+  readonly liveChats = (): string[] => [...this.procs.keys()].filter((chat) => !this.isEphemeral(chat));
   readonly workingCount = (): number => [...this.procs.values()].filter((proc) => this.live.working(proc.chat)).length;
-
   readonly restore = (): void => { this.left.restore(); };
+
   async closeAll(note: string, waitMs: number, forget = false): Promise<void> {
     this.left.close(forget);
     for (const proc of this.procs.values()) proc.end(note);
     await closed(() => ({ unsaved: this.saves.waiting, sessions: this.procs.size }), waitMs);
+    for (const chat of this.secret.all()) this.deps.removeEphemeral?.(chat);
   }
 
   find(id: string): Turn | undefined {
@@ -62,12 +67,11 @@ export class ChatTurns {
     return this.turns.get(id);
   }
 
-  chatOf(id: string): string | null {
-    return this.find(id)?.chat ?? this.queues.chatOf(id);
-  }
+  readonly chatOf = (id: string): string | null => this.find(id)?.chat ?? this.queues.chatOf(id);
 
   start(input: TurnInput): { queued: boolean } {
     this.sweep();
+    this.secret.check(input.chat, input.ephemeral === true, this.procs.has(input.chat));
     this.left.wrote(input.chat);
     const known = this.turns.get(input.id);
     if (known?.chat === input.chat) {
@@ -76,7 +80,7 @@ export class ChatTurns {
     }
     if (this.queues.chatOf(input.id) === input.chat) return { queued: true };
     const routed = this.route(input);
-    this.left.took(input);
+    if (input.ephemeral !== true) this.left.took(input);
     return routed;
   }
 
@@ -105,6 +109,7 @@ export class ChatTurns {
   async watch(id: string, after: number, waitMs: number): Promise<ChatTurnView> {
     const turn = this.find(id);
     if (turn !== undefined) {
+      this.secret.watched(turn.chat);
       await turn.changed(after, waitMs);
       return this.viewOf(turn, after);
     }
@@ -117,9 +122,7 @@ export class ChatTurns {
     return { ...NOT_STARTED, queued: this.queues.ids(chat) };
   }
 
-  watchLive(chat: string, after: number, waitMs: number): Promise<LiveView> {
-    return this.live.watch(chat, after, waitMs);
-  }
+  readonly watchLive = (chat: string, after: number, waitMs: number): Promise<LiveView> => { this.secret.watched(chat); return this.live.watch(chat, after, waitMs); };
 
   stop(id: string): boolean {
     const turn = this.find(id);
@@ -134,34 +137,24 @@ export class ChatTurns {
     return true;
   }
 
-  stopWorkers(chat: string, worker: string | null = null): boolean {
-    return stopWorkersIn(this.procs.get(chat), this.live, worker);
-  }
+  readonly stopWorkers = (chat: string, worker: string | null = null): boolean => stopWorkersIn(this.procs.get(chat), this.live, worker);
 
   answer(id: string, approval: string, decision: ChatDecision, user: string): boolean {
     const turn = this.find(id);
     return turn !== undefined && this.answerLive(turn.chat, approval, decision, user);
   }
 
-  answerLive(chat: string, approval: string, decision: ChatDecision, user: string): boolean {
-    return answerIn(this.procs.get(chat), approval, decision, user);
-  }
-
+  readonly answerLive = (chat: string, approval: string, decision: ChatDecision, user: string): boolean => answerIn(this.procs.get(chat), approval, decision, user);
   readonly askersOf = (chat: string): string[] => workingFor(this.procs.get(chat));
   readonly jobEnded = (stream: string, job: JobEnd): void => this.openStream(stream)?.send(jobLine(job));
 
-  private jobsLive(proc: ChatProcess): boolean {
-    return (this.deps.liveJobs?.(proc.stream) ?? 0) > 0;
-  }
-
-  private viewOf(turn: Turn, after: number): ChatTurnView {
-    return { ...turn.view(after), queued: this.queues.ids(turn.chat) };
-  }
+  private readonly jobsLive = (proc: ChatProcess): boolean => (this.deps.liveJobs?.(proc.stream) ?? 0) > 0;
+  private readonly viewOf = (turn: Turn, after: number): ChatTurnView => ({ ...turn.view(after), queued: this.queues.ids(turn.chat) });
 
   private enqueue(input: TurnInput): { queued: boolean } {
     this.queues.add(input);
     this.procs.get(input.chat)?.current?.nudge();
-    log.info({ chat: input.chat, turn: input.id, waiting: this.queues.ids(input.chat).length }, 'chat: a message waits for a free place to be answered');
+    if (input.ephemeral !== true) log.info({ chat: input.chat, turn: input.id, waiting: this.queues.ids(input.chat).length }, 'chat: a message waits for a free place to be answered');
     return { queued: true };
   }
 
@@ -179,11 +172,26 @@ export class ChatTurns {
   private hand(proc: ChatProcess, input: TurnInput): void {
     this.track(proc, input);
     proc.send(turnLine(input));
-    log.info({ chat: input.chat, turn: input.id }, 'chat: a message went to the agent session of its chat');
+    if (!proc.ephemeral) log.info({ chat: input.chat, turn: input.id }, 'chat: a message went to the agent session of its chat');
   }
 
-  ready(chat: string): Promise<void> {
-    return this.deps.sessions.load(chat);
+  readonly ready = (chat: string, ephemeral = false): Promise<void> => (ephemeral ? Promise.resolve() : this.deps.sessions.load(chat));
+  readonly privateSeen = (chat: string): void => { this.secret.seen(chat); };
+
+  closeEphemeral(chat: string, away = false): void {
+    if (away) this.secret.rest(chat);
+    else this.secret.close(chat);
+    this.queues.take(chat);
+    this.forgetPrivate(chat);
+    const proc = this.procs.get(chat);
+    if (proc === undefined) this.secret.ended(chat);
+    else proc.end();
+  }
+
+  private forgetPrivate(chat: string): void {
+    for (const [id, turn] of this.turns) if (turn.chat === chat) { this.clearCap(id); this.turns.delete(id); }
+    this.live.drop(chat);
+    this.deps.removeEphemeral?.(chat);
   }
 
   private openStream(stream: string): ChatProcess | undefined {
@@ -191,11 +199,8 @@ export class ChatTurns {
   }
 
   readonly videoTurn = (stream: string) => videoTurnOf(this.openStream(stream));
-
   readonly chatOfStream = (stream: string): string | null => this.openStream(stream)?.chat ?? null;
-
   readonly poll = (stream: string, questions: ChatQuestion[]) => pollIn(this.openStream(stream), questions, () => this.deps.now());
-
   readonly askersOfStream = (stream: string): string[] => turnAsker([...this.procs.values()].find((proc) => proc.stream === stream && proc.runtime === 'agy'));
 
   private placeOf(input: TurnInput | undefined): ChatPlace {
@@ -213,20 +218,17 @@ export class ChatTurns {
     this.endRetired(proc);
   }
 
-  private endRetired(proc: ChatProcess): void {
-    if (proc.retiring && this.quiet(proc)) proc.end();
-  }
-
   private launch(input: TurnInput, more: readonly TurnInput[] = []): void {
     const place = this.placeOf(input);
-    const start = this.deps.sessions.begin(input.chat, place.runtime, beforeOf(input));
+    const ephemeral = input.ephemeral === true;
+    const start = ephemeral ? { current: null, resume: null, from: null } : this.deps.sessions.begin(input.chat, place.runtime, beforeOf(input));
     const child = place.setup !== null && this.deps.runner !== undefined ? this.deps.runner.spawn(place.setup) : this.deps.spawn();
     const proc = new ChatProcess(input.chat, child, {
       line: (from, text) => { this.line(from, text); },
       gone: (from) => { this.gone(from); },
       failed: (from) => { this.gone(from, START_FAILED); },
       signal: this.deps.signal,
-    }, this.deps.graceMs ?? GRACE_MS, place.side, place.runtime, place.bound);
+    }, this.deps.graceMs ?? GRACE_MS, place.side, place.runtime, place.bound, ephemeral);
     this.procs.set(input.chat, proc);
     this.live.alive(input.chat, true);
     this.track(proc, input);
@@ -236,7 +238,7 @@ export class ChatTurns {
       if (!proc.busy && !this.live.holding(proc.chat)) this.left.forget(proc.chat);
       proc.end(LIVE_NOTE);
     });
-    log.info({ chat: input.chat, turn: input.id, live: this.procs.size, running: this.runningCount() }, 'chat: an agent session started for a chat');
+    if (!ephemeral) log.info({ chat: input.chat, turn: input.id, live: this.procs.size, running: this.runningCount() }, 'chat: an agent session started for a chat');
   }
 
   private pump(): void {
@@ -254,44 +256,43 @@ export class ChatTurns {
     try {
       this.launch(first, more);
     } catch (err) {
-      log.warn({ err: errMsg(err), chat, messages: more.length + 1 }, 'chat: the messages waiting in this chat could not start, so Metro tries again soon');
+      log.warn({ err: errMsg(err), chat: this.isEphemeral(chat) ? 'private' : chat, messages: more.length + 1 }, 'chat: the messages waiting in this chat could not start, so Metro tries again soon');
       this.left.later(chat);
     }
   }
 
   private again(turn: Turn): void {
-    log.info({ chat: turn.chat, turn: turn.id, delivery: turn.delivery }, 'chat: this message was already answered here, so it is not run again');
+    if (!this.isEphemeral(turn.chat)) log.info({ chat: turn.chat, turn: turn.id, delivery: turn.delivery }, 'chat: this message was already answered here, so it is not run again');
     if (turn.delivery !== 'failed') return;
     turn.redelivering();
     this.saves.save(turn);
   }
 
   private line(proc: ChatProcess, text: string): void {
-    const value = parsedLine(proc.chat, text);
+    const value = parsedLine(proc.tag, text);
     if (!isRecord(value)) return;
     if (value.t === 'pid') proc.pids = pidsOf(value) ?? proc.pids;
-    else if (value.t === 'session' && typeof value.id === 'string') this.deps.sessions.keep(proc.chat, value.id);
     else if (value.t === 'took') this.kept.took(proc, value.r);
     else if (value.t === 'call' || value.t === 'ask') noteAsked(proc, value, this.deps.asked);
-    else if (isFieldLine(value)) fieldLine(proc, value, this.deps);
+    else if (isMetaLine(value)) metaLine(proc, value, this.deps);
     else proc.queued(() => this.apply(proc, value));
+  }
+
+  private endRetired(proc: ChatProcess): void {
+    if (proc.retiring && this.quiet(proc)) proc.end();
   }
 
   private async apply(proc: ChatProcess, value: Record<string, unknown>): Promise<void> {
     if (value.t === 'share') await this.share(proc, value);
     else if (value.t === 'file') proc.files.add(value);
-    else if (value.t === 'usage') noteUsage(proc.chat, value);
+    else if (value.t === 'usage') noteUsage(proc, value);
     else if (value.t === 'post') this.openPost(proc, value.r);
     else if (value.t === 'shells') this.live.shells(proc.chat, value.count);
     else if (value.t === 'workers') this.live.workers(proc.chat, workersOf(value.workers));
-    else if (value.t === 'revise') this.revise(proc, value);
+    else if (value.t === 'revise') revisedBy(proc, value, (turn) => { this.saves.save(turn); });
     else if (value.t === 'idle') this.idle(proc);
     else this.event(proc, value);
     this.left.working(proc.chat, this.live.holding(proc.chat) || this.jobsLive(proc));
-  }
-
-  private turnOf(proc: ChatProcess, r: unknown): Turn | undefined {
-    return typeof r === 'string' ? proc.turns.get(r) : proc.current;
   }
 
   private openPost(proc: ChatProcess, r: unknown): void {
@@ -300,21 +301,16 @@ export class ChatTurns {
     proc.turns.set(r, post);
     this.turns.set(r, post);
     this.live.post(proc.chat, post);
-    log.info({ chat: proc.chat, post: r }, 'chat: the agent posts a message by itself');
+    if (!proc.ephemeral) log.info({ chat: proc.chat, post: r }, 'chat: the agent posts a message by itself');
   }
 
   private event(proc: ChatProcess, value: Record<string, unknown>): void {
     const event = turnEventOf(value);
-    const turn = this.turnOf(proc, value.r);
+    const turn = turnOf(proc, value.r);
     if (event === null || turn === undefined || turn.done) return;
     turn.apply(event, this.deps.now());
     if (turn.kind === 'post') this.live.changed(proc.chat);
     if (turn.done) this.ended(proc, turn);
-  }
-
-  private revise(proc: ChatProcess, value: Record<string, unknown>): void {
-    const turn = revisedBy(proc, value);
-    if (turn !== undefined) this.saves.save(turn);
   }
 
   private ended(proc: ChatProcess, turn: Turn): void {
@@ -323,7 +319,7 @@ export class ChatTurns {
     if (turn.waitsOnWorkers) proc.revisable.set(turn.id, turn);
     this.clearCap(turn.id);
     if (proc.stopping === turn.id) proc.stopping = null;
-    log.info({ chat: turn.chat, turn: turn.id, kind: turn.kind, state: turn.reply().state }, 'chat: a reply ended');
+    if (!proc.ephemeral) log.info({ chat: turn.chat, turn: turn.id, kind: turn.kind, state: turn.reply().state }, 'chat: a reply ended');
     this.saves.save(turn);
     this.endRetired(proc);
     this.pump();
@@ -333,7 +329,7 @@ export class ChatTurns {
     if (this.quiet(proc) && !this.queues.waiting(proc.chat)) this.left.quiet(proc.chat);
     this.endRetired(proc);
     if (proc.turns.size > 0 || !proc.open || this.jobsLive(proc) || this.kept.keep(proc)) return;
-    log.info({ chat: proc.chat }, 'chat: nothing runs in this chat any more, so its agent session ends');
+    if (!proc.ephemeral) log.info({ chat: proc.chat }, 'chat: nothing runs in this chat any more, so its agent session ends');
     proc.end();
   }
 
@@ -346,7 +342,7 @@ export class ChatTurns {
       return;
     }
     const stopped = proc.stopping === turn.id || proc.ending || turn.kind === 'post';
-    if (!stopped) log.warn({ chat: proc.chat, turn: turn.id, said: proc.said }, 'chat: the agent session ended before this reply');
+    if (!stopped && !proc.ephemeral) log.warn({ chat: proc.chat, turn: turn.id, said: proc.said }, 'chat: the agent session ended before this reply');
     turn.finish(stopped ? 'stopped' : 'error', stopped ? null : failure, this.deps.now());
     this.left.ended(proc, turn, true);
     this.saves.save(turn);
@@ -362,24 +358,26 @@ export class ChatTurns {
     this.kept.gone(proc);
     if (this.procs.get(proc.chat) === proc) this.procs.delete(proc.chat);
     this.live.alive(proc.chat, false);
-    log.info({ chat: proc.chat, live: this.procs.size }, 'chat: an agent session ended');
+    if (this.secret.isClosed(proc.chat)) this.forgetPrivate(proc.chat);
+    this.secret.ended(proc.chat);
+    if (!proc.ephemeral) log.info({ chat: proc.chat, live: this.procs.size }, 'chat: an agent session ended');
     this.pump();
     if (!this.procs.has(proc.chat)) this.left.later(proc.chat);
   }
 
   private clearCap(id: string): void {
-    const timer = this.caps.get(id);
-    if (timer !== undefined) clearTimeout(timer);
+    clearTimeout(this.caps.get(id));
     this.caps.delete(id);
   }
 
   private async share(proc: ChatProcess, value: Record<string, unknown>): Promise<void> {
-    const turn = this.turnOf(proc, value.r);
-    if (turn !== undefined) await applyShare(turn, value, shareCopyOf(value, proc.files, this.deps), this.deps.now);
+    const turn = turnOf(proc, value.r);
+    if (turn !== undefined) await applyShare(turn, value, shareCopyOf(value, proc.files, this.deps, proc.ephemeral), this.deps.now);
   }
 
   private saved(turn: Turn, { gone, limited }: { gone: boolean; limited: boolean }): void {
-    if (turn.kind === 'post') this.live.settled(turn.chat, turn);
+    if (turn.kind === 'post' && this.isEphemeral(turn.chat)) this.live.changed(turn.chat);
+    else if (turn.kind === 'post') this.live.settled(turn.chat, turn);
     if (limited && turn.kind === 'post') this.posts.hold({ chat: turn.chat, id: turn.id, after: turn.after, reply: turn.reply() });
     if (gone) this.dropGone(turn.chat);
     this.pump();

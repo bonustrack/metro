@@ -19,6 +19,7 @@ import { turnContent, type ChatRequest, type TurnRequest } from './chat-request.
 import { personLoader, skillLoader, type SkillLoader } from './chat-skill-load.js';
 import type { RunnerConfig } from './config.js';
 import { sessionMemory } from './memory.js';
+import { PrivateHome } from './private-home.js';
 
 const START_MS = 60_000;
 const SET_MS = 15_000;
@@ -35,7 +36,7 @@ export interface AgyConfig extends RunnerConfig {
 }
 
 export interface AgyDeps {
-  start: (cwd: string) => ChildProcessWithoutNullStreams;
+  start: (cwd: string, secret: PrivateHome | null) => ChildProcessWithoutNullStreams;
   memory?: (cfg: RunnerConfig) => Promise<string>;
   loader?: SkillLoader;
   openMetro?: OpenMetro;
@@ -57,6 +58,8 @@ export class AgySession {
   private asking: AgyReply | null = null;
   private closed = false;
   private ending = false;
+  private ephemeral = false;
+  private secret: PrivateHome | null = null;
   private stream: string | undefined;
   private metro: Promise<ChatMetro> | null = null;
   private load: SkillLoader = () => Promise.resolve(null);
@@ -73,18 +76,25 @@ export class AgySession {
     this.history = history;
     this.missed = missed;
     this.stream = first.stream;
+    this.ephemeral = first.ephemeral === true;
     this.pending.push({ ...first, id: first.id ?? '' });
     this.load = this.deps.loader ?? skillLoader(this.cfg.mcpUrl, this.cfg.key);
     try {
-      const folder = chatFolder(this.cfg.home, first.chat);
-      const [memory] = await Promise.all([(this.deps.memory ?? sessionMemory)(this.cfg), this.open(folder, first.resume)]);
-      this.rules = rulesText(this.cfg.prompt, memory);
+      if (this.ephemeral) this.secret = new PrivateHome();
+      const folder = chatFolder(this.home, first.chat);
+      const [memory] = await Promise.all([(this.deps.memory ?? sessionMemory)(this.cfg), this.open(folder, this.ephemeral ? null : first.resume)]);
+      this.rules = rulesText(this.cfg.prompt, memory, this.ephemeral);
     } catch (err) {
       log.warn({ err: errMsg(err) }, 'agy: the chat session could not start');
       this.shutdown(clip(`agy could not start this chat: ${errMsg(err)}`, CHAT_ERROR_MAX));
     }
     this.next();
     await this.over;
+    await this.secret?.close(this.acp);
+  }
+
+  private get home(): string {
+    return this.secret?.path ?? this.cfg.home;
   }
 
   turn(request: TurnRequest): boolean {
@@ -108,19 +118,19 @@ export class AgySession {
   }
 
   private async open(folder: string, resume: string | null): Promise<void> {
-    const acp = new Acp(this.deps.start(folder), {
+    const acp = new Acp(this.deps.start(folder, this.secret), {
       update: (params) => { this.update(params); },
       request: (method, params) => this.request(method, params),
       exited: (code, said) => { this.exited(code, said); },
     });
     this.acp = acp;
     await acp.call('initialize', { protocolVersion: 1, clientCapabilities: CLIENT }, START_MS);
-    const servers = [metroServer(this.cfg.mcpUrl, this.cfg.key, this.stream)];
+    const servers = [metroServer(this.cfg.mcpUrl, this.cfg.key, this.stream, this.ephemeral)];
     const known = resume === null ? null : agySessionOf(resume);
     const loaded = known !== null && (await this.loaded(acp, known, folder, servers));
     this.id = loaded ? known : await this.made(acp, folder, servers);
     this.fresh = !loaded;
-    this.out({ t: 'session', id: `${AGY_SESSION}${this.id}` });
+    if (!this.ephemeral) this.out({ t: 'session', id: `${AGY_SESSION}${this.id}` });
   }
 
   private async loaded(acp: Acp, id: string, cwd: string, mcpServers: McpServer[]): Promise<boolean> {
@@ -217,7 +227,7 @@ export class AgySession {
   }
 
   private metroCall(name: string, args: Record<string, unknown>): Promise<CallToolResult> {
-    this.metro ??= (this.deps.openMetro ?? chatMetro)(this.cfg, this.stream);
+    this.metro ??= (this.deps.openMetro ?? chatMetro)(this.cfg, this.stream, undefined, this.ephemeral);
     return this.metro.then((metro) => metro.call(name, args));
   }
 
@@ -253,7 +263,7 @@ export class AgySession {
 
   private shareImage(reply: AgyReply, call: AgyTool, since: number): void {
     if (this.id === null) return;
-    const image = generatedImage(brainFolder(this.cfg.home, this.id), call.args.ImageName, since, this.shared);
+    const image = generatedImage(brainFolder(this.home, this.id), call.args.ImageName, since, this.shared);
     if (image === null) {
       log.warn({}, 'agy: generate_image ended but Metro found no new image to show in the chat');
       return;

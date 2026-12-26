@@ -71,7 +71,10 @@ export class ChatProcess {
   private queue: Promise<void> = Promise.resolve();
   private held: Record<string, unknown>[] | null = null;
 
-  constructor(readonly chat: string, readonly child: ChatChild, private readonly hooks: ProcessHooks, private readonly grace: number, readonly side: ChatSide = 'box', readonly runtime: ChatRuntime = 'claude', readonly bound: string | null = null) {
+  readonly tag: string;
+
+  constructor(readonly chat: string, readonly child: ChatChild, private readonly hooks: ProcessHooks, private readonly grace: number, readonly side: ChatSide = 'box', readonly runtime: ChatRuntime = 'claude', readonly bound: string | null = null, readonly ephemeral = false) {
+    this.tag = ephemeral ? 'private' : chat;
     this.wire();
   }
 
@@ -115,7 +118,7 @@ export class ChatProcess {
         for (const value of [first, ...rest]) this.send(value);
       },
       (err: unknown) => {
-        log.warn({ err: errMsg(err), chat: this.chat }, 'chat: the first message of this session could not be sent, so its messages are refused and the session ends');
+        log.warn({ err: errMsg(err), chat: this.tag }, 'chat: the first message of this session could not be sent, so its messages are refused and the session ends');
         refused(err);
         this.close();
       },
@@ -124,7 +127,7 @@ export class ChatProcess {
 
   retire(): void {
     this.retiring = true;
-    log.info({ chat: this.chat, runtime: this.runtime }, 'chat: the next message of this chat runs in another runtime or on another Gemini model, so this session ends once nothing runs in it');
+    if (!this.ephemeral) log.info({ chat: this.tag, runtime: this.runtime }, 'chat: the next message of this chat runs in another runtime or on another Gemini model, so this session ends once nothing runs in it');
   }
 
   later(ms: number, step: () => void): void {
@@ -133,7 +136,7 @@ export class ChatProcess {
 
   queued(step: () => Promise<void> | void): void {
     this.queue = this.queue.then(step).catch((err: unknown) => {
-      log.warn({ err: errMsg(err), chat: this.chat }, 'chat: a line from the agent could not be applied');
+      log.warn({ err: errMsg(err), chat: this.tag }, 'chat: a line from the agent could not be applied');
     });
   }
 
@@ -143,7 +146,7 @@ export class ChatProcess {
     this.send({ t: 'stop' });
     this.later(this.grace, () => {
       if (turn.done) return;
-      log.warn({ chat: this.chat, turn: turn.id }, 'chat: a stopped reply did not end, so its agent session is ended');
+      log.warn({ chat: this.tag, turn: turn.id }, 'chat: a stopped reply did not end, so its agent session is ended');
       this.terminate();
     });
   }
@@ -165,12 +168,12 @@ export class ChatProcess {
   terminate(): void {
     if (this.exited || this.killing) return;
     this.killing = true;
-    log.info({ chat: this.chat, known: this.pids !== null }, 'chat: the agent process did not end by itself, so it is asked to end');
+    if (!this.ephemeral) log.info({ chat: this.tag, known: this.pids !== null }, 'chat: the agent process did not end by itself, so it is asked to end');
     this.signal('SIGTERM');
     this.timers.push(
       setInterval(() => {
         if (this.exited) return;
-        log.warn({ chat: this.chat }, 'chat: the agent process did not end after SIGTERM, so it is killed');
+        log.warn({ chat: this.tag }, 'chat: the agent process did not end after SIGTERM, so it is killed');
         this.signal('SIGKILL');
       }, this.grace),
     );
@@ -184,13 +187,13 @@ export class ChatProcess {
     try {
       this.hooks.signal(this.child, this.side === 'box' ? this.pids : null, signal);
     } catch (err) {
-      log.warn({ err: errMsg(err), chat: this.chat, signal }, 'chat: a signal could not reach the agent process, it is still running');
+      log.warn({ err: errMsg(err), chat: this.tag, signal }, 'chat: a signal could not reach the agent process, it is still running');
     }
   }
 
   private wire(): void {
     const reader = new CappedLines(LINE_MAX, (line) => { this.hooks.line(this, line); }, (bytes) => {
-      log.warn({ chat: this.chat, bytes }, 'chat: a line from the agent was over the limit, so it was dropped');
+      log.warn({ chat: this.tag, bytes }, 'chat: a line from the agent was over the limit, so it was dropped');
     });
     this.child.stdout.on('data', (chunk: Buffer) => { reader.push(chunk); });
     this.child.stdout.on('end', () => {
@@ -198,14 +201,14 @@ export class ChatProcess {
       this.flushed();
     });
     this.child.stdout.on('error', (err) => {
-      log.warn({ err: errMsg(err), chat: this.chat }, 'chat: the agent output failed');
+      log.warn({ err: errMsg(err), chat: this.tag }, 'chat: the agent output failed');
       this.flushed();
     });
     this.child.stderr.on('data', (chunk: Buffer) => {
       this.stderr = (this.stderr + chunk.toString('utf8')).slice(-STDERR_KEPT);
     });
     this.child.stdin.on('error', (err) => {
-      log.debug({ err: errMsg(err), chat: this.chat }, 'chat: the agent input closed');
+      log.debug({ err: errMsg(err), chat: this.tag }, 'chat: the agent input closed');
     });
     this.child.on('error', (err) => { this.failed(err); });
     this.child.on('exit', (code) => { this.exit(code); });
@@ -213,10 +216,10 @@ export class ChatProcess {
 
   private failed(err: Error): void {
     if (this.child.pid !== undefined) {
-      log.warn({ err: errMsg(err), chat: this.chat }, 'chat: a signal could not reach the agent process, it is still running');
+      log.warn({ err: errMsg(err), chat: this.tag }, 'chat: a signal could not reach the agent process, it is still running');
       return;
     }
-    log.warn({ err: errMsg(err), chat: this.chat }, 'chat: the agent process could not start');
+    log.warn({ err: errMsg(err), chat: this.tag }, 'chat: the agent process could not start');
     this.exited = true;
     this.drained = true;
     this.hooks.failed(this);
@@ -227,7 +230,7 @@ export class ChatProcess {
     this.code = code;
     if (!this.drained) {
       this.later(this.grace, () => {
-        log.warn({ chat: this.chat }, 'chat: the agent process exited but its output is still held open, so what is left of it is killed');
+        log.warn({ chat: this.tag }, 'chat: the agent process exited but its output is still held open, so what is left of it is killed');
         this.signal('SIGKILL');
         this.flushed();
       });
@@ -251,12 +254,14 @@ export class ChatProcess {
   }
 }
 
-export function revisedBy(proc: ChatProcess, value: Record<string, unknown>): Turn | undefined {
+export function revisedBy(proc: ChatProcess, value: Record<string, unknown>, save: (turn: Turn) => void): void {
   const turn = typeof value.r === 'string' ? proc.revisable.get(value.r) : undefined;
   const part = chatPartOf(value.part);
-  if (turn === undefined || part?.type !== 'tool' || typeof value.n !== 'number' || !turn.revise(value.n, part)) return undefined;
+  if (turn === undefined || part?.type !== 'tool' || typeof value.n !== 'number' || !turn.revise(value.n, part)) return;
   if (!turn.waitsOnWorkers) proc.revisable.delete(turn.id);
-  log.info({ chat: proc.chat, turn: turn.id }, 'chat: a worker ended, so the reply that started it is saved again with its result');
+  log.info({ chat: proc.tag, turn: turn.id }, 'chat: a worker ended, so the reply that started it is saved again with its result');
   turn.redelivering();
-  return turn;
+  save(turn);
 }
+
+export const turnOf = (proc: ChatProcess, r: unknown): Turn | undefined => (typeof r === 'string' ? proc.turns.get(r) : proc.current);

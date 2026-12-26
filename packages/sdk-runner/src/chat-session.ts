@@ -17,12 +17,13 @@ import { CallMeter, covers, NO_ANSWER, outcomeOf, Reply, writtenIn, type Outcome
 import { settled, turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
 import { personLoader, skillLoader, type SkillLoader } from './chat-skill-load.js';
 import { chatMetro, type ChatMetro, type OpenMetro } from './chat-metro.js';
-import { chatOptions, kept } from './chat-turn.js';
+import { chatOptions, resolvedResume } from './chat-turn.js';
 import { SessionTimers, type SessionTiming } from './chat-timers.js';
 import { WorkBook, type WorkerEnd } from './chat-work.js';
 import type { RunnerConfig } from './config.js';
 import { stageFor } from './stage-file.js';
 import { sessionMemory } from './memory.js';
+import { openClaude } from './private-home.js';
 import type { OpenSession } from './runner.js';
 import { chatWorkers, WorkerModels } from './worker-models.js';
 import { startedCommand } from './session-watch.js';
@@ -59,6 +60,7 @@ export class ChatSession {
   private post: Reply | null = null;
   private turning = false;
   private sessionId: string | null = null;
+  private ephemeral = false;
   private closed = false;
   private ending = false;
   private shownWorkers = '[]';
@@ -75,32 +77,31 @@ export class ChatSession {
   }
 
   async run(cfg: RunnerConfig, request: ChatRequest, live = true): Promise<void> {
+    this.ephemeral = request.ephemeral === true;
     const first = this.turnReply(request.id ?? '');
     this.input = new TurnInput();
     this.asking = first;
     this.headers = new ChatHeaders(process.env.ANTHROPIC_CUSTOM_HEADERS, request);
     this.load = this.loader ?? skillLoader(cfg.mcpUrl, cfg.key);
     const { search, choices } = chatWorkers(cfg, request.chat);
-    const [memory, staged, metro, models] = await Promise.all([this.memory(cfg), this.stage(cfg, request.resume), this.openMetro(cfg, request.stream, search), choices]);
+    const [memory, staged, metro, models] = await Promise.all([this.memory(cfg), this.stage(cfg, request.resume), this.openMetro(cfg, request.stream, search, this.ephemeral), choices]);
     this.metro = metro;
     this.images = imagesIn(cfg.computer, (name, args) => metro.call(name, args));
-    if (this.closed || first.stopping) {
-      this.shutdown(ENDED_EARLY);
-      return;
-    }
-    const resume = kept(cfg.claudeDir, cfg.cwd, request.resume);
-    if (request.resume !== null && resume === null && staged === 'failed') {
+    if (this.closed || first.stopping) { this.shutdown(ENDED_EARLY); return; }
+    const res = resolvedResume(cfg, request.resume, staged, this.ephemeral);
+    if (!res.ok) {
       log.warn({}, "chat: Metro could not give back the chat's session, so the message was refused rather than answered in a fresh session");
       this.shutdown(NO_SESSION);
       return;
     }
-    const options = chatOptions(cfg, metro.tools.config, resume, this.canUseTool, this.headers.env(process.env), chatServer(this.share, cfg.agentHome, (title) => { this.out({ t: 'title', title }); }, undefined, this.tags.when(live), cfg.computer === null), live, live ? this.askers : null, memory);
+    const options = chatOptions(cfg, metro.tools.config, res.resume, this.canUseTool, this.headers.env(process.env), chatServer(this.share, cfg.agentHome, (title) => { this.out({ t: 'title', title }); }, undefined, this.ephemeral ? null : this.tags.when(live), cfg.computer === null, this.ephemeral), live, live ? this.askers : null, memory, this.ephemeral);
     const workers = new WorkerModels();
-    const session = this.open({ prompt: this.input, options: workers.register(options, models, search) });
+    const { session, clean } = openClaude(this.open, this.input, workers.register(options, models, search), this.ephemeral ? cfg.claudeDir : null);
     this.session = session;
     workers.apply(session, cfg.model, cfg.routeModels).catch((err: unknown) => { log.warn({ err: errMsg(err) }, 'chat: the session could not be held to the Gateway page model'); });
-    this.sendFirst(settled(request, resume !== null), first);
+    this.sendFirst(settled(request, res.resume !== null), first);
     await this.consume(session);
+    await clean();
   }
 
   private async consume(session: Query): Promise<void> {
@@ -375,7 +376,7 @@ export class ChatSession {
   }
 
   private noteSession(message: SDKMessage): void {
-    if (this.sessionId !== null || !('session_id' in message) || typeof message.session_id !== 'string' || message.session_id === '') return;
+    if (this.ephemeral || this.sessionId !== null || !('session_id' in message) || typeof message.session_id !== 'string' || message.session_id === '') return;
     this.sessionId = message.session_id;
     this.out({ t: 'session', id: message.session_id });
   }

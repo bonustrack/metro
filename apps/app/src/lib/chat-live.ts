@@ -168,7 +168,7 @@ export class LiveFollow {
   }
 }
 
-export function useChatLive(host: string | null, chat: string, ticket: string, enabled: boolean, streams = false, reads = false): ChatLive {
+export function useChatLive(host: string | null, chat: string, ticket: string, enabled: boolean, streams = false, reads = false, ephemeral?: () => Promise<string>): ChatLive {
   const client = useQueryClient();
   const [view, setView] = useState<LiveView | null>(null);
   const [post, setPost] = useState<LivePost | null>(null);
@@ -177,14 +177,17 @@ export function useChatLive(host: string | null, chat: string, ticket: string, e
   current.current = ticket;
   const streaming = useRef(streams);
   streaming.current = streams;
+  const renewRef = useRef(ephemeral);
+  renewRef.current = ephemeral;
   const shown = useRef<LiveView | null>(null);
+  const isEphemeral = ephemeral !== undefined;
   useEffect(() => {
     setView(null);
     setPost(null);
     if (host === null || !enabled) return undefined;
     const control = new AbortController();
     const apply = (last: LiveView | null, next: LiveView): LiveView => {
-      if (shouldReread(last, next)) refreshChat(client, chat).then(() => refreshChats(client)).catch(logError('chat live'));
+      if (!isEphemeral && shouldReread(last, next)) refreshChat(client, chat).then(() => refreshChats(client)).catch(logError('chat live'));
       setStop((asked) => (asked !== null && asked.busy && stopDone(asked, next) ? { ...asked, busy: false } : asked));
       const kept = keptView(last, next);
       shown.current = kept;
@@ -192,10 +195,14 @@ export function useChatLive(host: string | null, chat: string, ticket: string, e
       setPost((previous) => keptPost(previous, kept));
       return kept;
     };
-    const watch = reads ? { watch: { renew: () => watchTicket(chat), refused: () => { refuseWatch(host); } } } : {};
+    const watch = isEphemeral
+      ? { watch: { renew: () => renewRef.current?.() ?? Promise.resolve(current.current), refused: () => undefined } }
+      : reads
+        ? { watch: { renew: () => watchTicket(chat), refused: () => { refuseWatch(host); } } }
+        : {};
     new LiveFollow({ poll: pollLive, stream: streamLive, host, ticket: () => current.current, streams: () => streaming.current, signal: control.signal, apply, ...watch }).run().catch(logError('chat live'));
     return () => { control.abort(); };
-  }, [client, host, chat, enabled, reads]);
+  }, [client, host, chat, enabled, reads, isEphemeral]);
   const stopWorker = (worker: string, all: boolean): void => {
     if (host === null || reads) return;
     const asked: WorkerStopState = { worker, all, busy: true, error: null };

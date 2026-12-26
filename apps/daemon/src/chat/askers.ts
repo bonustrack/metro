@@ -38,7 +38,7 @@ export function noteAsked(proc: ChatProcess, value: Record<string, unknown>, not
 }
 
 export function videoTurnOf(proc: ChatProcess | undefined) {
-  return proc?.current === undefined ? null : { chat: proc.chat, after: proc.current.id, users: turnAsker(proc) };
+  return proc?.current === undefined || proc.ephemeral ? null : { chat: proc.chat, after: proc.current.id, users: turnAsker(proc) };
 }
 
 export async function pollIn(proc: ChatProcess | undefined, questions: ChatQuestion[], now: () => number): Promise<ChatAnswers | null> {

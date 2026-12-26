@@ -26,12 +26,12 @@ const within = <T>(work: Promise<T>, ms: number): Promise<T> => {
   });
 };
 
-export function shareCopyOf(value: Record<string, unknown>, sent: SentFiles, deps: ShareDeps): ShareCopy | undefined {
+export function shareCopyOf(value: Record<string, unknown>, sent: SentFiles, deps: ShareDeps, ephemeral = false): ShareCopy | undefined {
   const { store, share } = deps;
   const file = sent.take(value);
-  if (file !== null) return store === undefined ? undefined : (chat, message) => store({ ...file, chat, message });
+  if (file !== null) return store === undefined ? undefined : (chat, message) => store({ ...file, chat, message, ...(ephemeral ? { ephemeral: true } : {}) });
   const shared = shareOf(value);
-  return shared === null || share === undefined ? undefined : (chat, message) => share({ ...shared, chat, message });
+  return shared === null || share === undefined ? undefined : (chat, message) => share({ ...shared, chat, message, ...(ephemeral ? { ephemeral: true } : {}) });
 }
 
 export async function applyShare(turn: Turn, value: Record<string, unknown>, copy: ShareCopy | undefined, now: () => number): Promise<void> {

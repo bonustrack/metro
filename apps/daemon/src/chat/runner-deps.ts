@@ -37,6 +37,8 @@ export interface ChatRunnerDeps extends DeliveryDeps, KeptDeps, ShareDeps {
   liveJobs?: (stream: string) => number;
   unfinished?: string;
   goOnMs?: number;
+  removeEphemeral?: (chat: string) => void;
+  privateAwayMs?: number;
   graceMs?: number;
   turnMaxMs?: number;
   liveMaxMs?: number;

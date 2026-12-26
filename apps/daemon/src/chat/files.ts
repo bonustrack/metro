@@ -11,6 +11,7 @@ import { checkHomeFile, copyIntoHome, moveHome, receiveHomeFile, removeHome, swe
 import { capFolder } from './files-cap.js';
 
 export const CHAT_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+const EPHEMERAL_DIR = '_ephemeral';
 const SIDECAR_MAX = 4096;
 const PATH_MAX = 4096;
 const DRAIN_MAX = 2 * CHAT_FILE_MAX;
@@ -57,6 +58,7 @@ interface Shared {
 export interface ShareInput extends Shared {
   chat: string;
   message: string;
+  ephemeral?: boolean;
 }
 
 export interface StoreInput {
@@ -65,6 +67,7 @@ export interface StoreInput {
   name: string;
   type: string;
   bytes: Buffer;
+  ephemeral?: boolean;
 }
 
 const idOf = (value: unknown): string | null => (typeof value === 'string' && CHAT_ID_RE.test(value) ? value : null);
@@ -122,32 +125,36 @@ export class ChatFiles {
     return root;
   }
 
-  private nameIn(chat: string, name: string): string {
+  private folderOf(chat: string, ephemeral = false): string {
     if (!CHAT_ID_RE.test(chat)) throw new ApiError('No such file.', 404);
-    return join(this.base(), chat, name);
+    return ephemeral ? join(this.base(), EPHEMERAL_DIR, chat) : join(this.base(), chat);
   }
 
-  private pathOf(chat: string, id: string, name: string): string {
+  private nameIn(chat: string, name: string, ephemeral = false): string {
+    return join(this.folderOf(chat, ephemeral), name);
+  }
+
+  private pathOf(chat: string, id: string, name: string, ephemeral = false): string {
     if (!CHAT_ID_RE.test(id)) throw new ApiError('No such file.', 404);
     const ext = extOf(name);
-    return this.nameIn(chat, ext === '' ? id : `${id}.${ext}`);
+    return this.nameIn(chat, ext === '' ? id : `${id}.${ext}`, ephemeral);
   }
 
-  private sidecarOf(chat: string, id: string): string {
+  private sidecarOf(chat: string, id: string, ephemeral = false): string {
     if (!CHAT_ID_RE.test(id)) throw new ApiError('No such file.', 404);
-    return this.nameIn(chat, `${id}${SIDECAR}`);
+    return this.nameIn(chat, `${id}${SIDECAR}`, ephemeral);
   }
 
-  private keep(chat: string, id: string, meta: Sidecar): void {
-    writeHomeText(this.sidecarOf(chat, id), JSON.stringify(meta), 0o600);
+  private keep(chat: string, id: string, meta: Sidecar, ephemeral = false): void {
+    writeHomeText(this.sidecarOf(chat, id, ephemeral), JSON.stringify(meta), 0o600);
   }
 
   private inPlace(path: string): boolean {
     return realpathSync(path) === join(realpathSync(this.base()), relative(this.base(), path));
   }
 
-  async receive(chat: string, message: string, file: ChatFile, body: Readable): Promise<void> {
-    const path = this.pathOf(chat, file.id, file.name);
+  async receive(chat: string, message: string, file: ChatFile, body: Readable, ephemeral = false): Promise<void> {
+    const path = this.pathOf(chat, file.id, file.name, ephemeral);
     const part = `${path}.up-${randomBytes(6).toString('hex')}`;
     try {
       await receiveHomeFile(part, exactly(body, file.size), 0o600);
@@ -156,7 +163,7 @@ export class ChatFiles {
       throw err;
     }
     moveHome(part, path);
-    this.keep(chat, file.id, { name: file.name, type: file.type, size: file.size, chat, message, at: this.now() });
+    this.keep(chat, file.id, { name: file.name, type: file.type, size: file.size, chat, message, at: this.now() }, ephemeral);
   }
 
   private metaOf(chat: string, side: string): Sidecar | null {
@@ -165,12 +172,12 @@ export class ChatFiles {
     return meta?.chat === chat ? meta : null;
   }
 
-  find(chat: string, id: string): StoredFile | null {
-    const side = this.sidecarOf(chat, id);
+  find(chat: string, id: string, ephemeral = false): StoredFile | null {
+    const side = this.sidecarOf(chat, id, ephemeral);
     try {
       const meta = this.metaOf(chat, side);
       if (meta === null) return null;
-      const path = this.pathOf(chat, id, meta.name);
+      const path = this.pathOf(chat, id, meta.name, ephemeral);
       const stat = statSync(path);
       return this.inPlace(path) && stat.isFile() ? { ...meta, size: stat.size, path } : null;
     } catch {
@@ -178,13 +185,13 @@ export class ChatFiles {
     }
   }
 
-  ready(chat: string, message: string, files: readonly ChatFile[]): { files: TurnFile[]; missing: MissingFile[] } {
+  ready(chat: string, message: string, files: readonly ChatFile[], ephemeral = false): { files: TurnFile[]; missing: MissingFile[] } {
     const arrived: TurnFile[] = [];
     const missing: MissingFile[] = [];
     for (const file of files) {
-      const stored = this.find(chat, file.id);
+      const stored = this.find(chat, file.id, ephemeral);
       const { name, type, size } = file;
-      if (stored?.message === message && stored.size === size && stored.path === this.pathOf(chat, file.id, name)) arrived.push({ path: stored.path, name, type, size });
+      if (stored?.message === message && stored.size === size && stored.path === this.pathOf(chat, file.id, name, ephemeral)) arrived.push({ path: stored.path, name, type, size });
       else missing.push({ name, type, size });
     }
     return { files: arrived, missing };
@@ -197,16 +204,37 @@ export class ChatFiles {
   async share(input: ShareInput): Promise<ChatFile> {
     const root = this.base();
     const id = newId();
-    const path = this.pathOf(input.chat, id, input.name);
+    const ephemeral = input.ephemeral === true;
+    const path = this.pathOf(input.chat, id, input.name, ephemeral);
     const size = await copyIntoHome(input.path, path, realpathSync(dirname(root)), CHAT_FILE_MAX);
-    this.keep(input.chat, id, { name: input.name, type: input.type, size, chat: input.chat, message: input.message, at: this.now() });
+    this.keep(input.chat, id, { name: input.name, type: input.type, size, chat: input.chat, message: input.message, at: this.now() }, ephemeral);
     return { id, name: input.name, type: input.type, size };
   }
 
   async store(input: StoreInput): Promise<ChatFile> {
     const file: ChatFile = { id: newId(), name: input.name, type: input.type, size: input.bytes.length };
-    await this.receive(input.chat, input.message, file, Readable.from([input.bytes]));
+    await this.receive(input.chat, input.message, file, Readable.from([input.bytes]), input.ephemeral === true);
     return file;
+  }
+
+  removeEphemeral(chat: string): void {
+    const root = this.root();
+    if (root === null || !CHAT_ID_RE.test(chat)) return;
+    try {
+      removeHome(join(root, EPHEMERAL_DIR, chat), true);
+    } catch (err) {
+      log.warn({ err: errMsg(err) }, 'chat: private chat files could not be removed');
+    }
+  }
+
+  clearEphemeral(): void {
+    const root = this.root();
+    if (root === null) return;
+    try {
+      removeHome(join(root, EPHEMERAL_DIR), true);
+    } catch (err) {
+      log.warn({ err: errMsg(err) }, 'chat: leftover private chat files could not be removed');
+    }
   }
 
   async sweep(ttlMs: number, maxBytes: number): Promise<number> {
@@ -218,6 +246,7 @@ export class ChatFiles {
 }
 
 export function startChatFileReaper(files: ChatFiles, ttlMs: () => number, maxBytes: () => number, everyMs: number): void {
+  files.clearEphemeral();
   const run = (): void => {
     files
       .sweep(ttlMs(), maxBytes())

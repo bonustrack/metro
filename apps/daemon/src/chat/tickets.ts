@@ -1,5 +1,6 @@
 import type { IncomingMessage } from 'node:http';
-import type { ChatFile } from '@metro-labs/core/chat';
+import { chatFilesOf, type ChatFile } from '@metro-labs/core/chat';
+import { parseId } from '@metro-labs/core/ids';
 import { ApiError } from '@metro-labs/http/api-error';
 import { apiSession } from '@metro-labs/http/api-http';
 import { textDigest, verifyChatTicket, type ChatTicket } from '@metro-labs/http/chat-ticket';
@@ -49,36 +50,57 @@ export class ChatGate {
     return ticket;
   }
 
-  async read(token: unknown, caller: ChatCaller): Promise<ChatTicket> {
-    const now = this.facts.now();
-    const ticket = await verifyChatTicket(token, this.facts.keys, now);
+  private async signed(token: unknown): Promise<ChatTicket> {
+    const ticket = await verifyChatTicket(token, this.facts.keys, this.facts.now());
     if (ticket === null) throw refused('This chat needs a fresh ticket from metro.box. Reload the chat.');
     if (ticket.organization !== this.facts.owner()) throw refused('This chat belongs to another organization.');
     if (ticket.agent !== this.facts.server()) throw refused('This chat is for another agent.');
+    return ticket;
+  }
+
+  async read(token: unknown, caller: ChatCaller): Promise<ChatTicket> {
+    const ticket = await this.signed(token);
     if (ticket.user !== caller.userId) throw refused('This chat ticket was made for someone else.');
     if (caller.outside !== undefined && !ticket.guest) throw caller.outside;
     return ticket;
   }
 
-  async send(token: unknown, caller: ChatCaller, text: string): Promise<ChatTicket & { message: string }> {
+  async closing(token: unknown): Promise<ChatTicket> {
+    const ticket = await this.signed(token);
+    if (ticket.act !== 'ephemeral' || ticket.guest) throw refused('This ticket is not for a private chat.');
+    return ticket;
+  }
+
+  async send(token: unknown, caller: ChatCaller, text: string, rawMessage?: unknown, rawFiles?: unknown): Promise<ChatTicket & { message: string }> {
     const ticket = await this.check(token, caller);
+    if (ticket.act === 'ephemeral') {
+      const message = parseId(rawMessage);
+      const files = rawFiles === undefined ? [] : chatFilesOf(rawFiles);
+      if (message === null || files === null) throw new ApiError('message id and valid files are required', 400);
+      return { ...ticket, message, files };
+    }
     const message = ticket.message;
     if (ticket.act !== 'send' || message === null || ticket.digest !== textDigest(text)) throw refused('This ticket does not send this message.');
     return { ...ticket, message };
   }
 
-  async fileOf(token: unknown, caller: ChatCaller, message: string, id: string): Promise<{ ticket: ChatTicket; file: ChatFile }> {
+  async fileOf(token: unknown, caller: ChatCaller, message: string, id: string, ephemeralFile?: () => ChatFile): Promise<{ ticket: ChatTicket; file: ChatFile }> {
     const ticket = await this.check(token, caller);
+    if (ticket.act === 'ephemeral') {
+      if (parseId(message) === null || ephemeralFile === undefined) throw new ApiError('No such file.', 404);
+      return { ticket, file: ephemeralFile() };
+    }
     const file = ticket.act === 'send' && ticket.message === message ? ticket.files.find((f) => f.id === id) : undefined;
     if (file === undefined) throw new ApiError('No such file.', 404);
     return { ticket, file };
   }
 
-  spend<T>(ticket: ChatTicket, use: () => T): T {
+  spend<T>(ticket: ChatTicket & { message?: string | null }, use: () => T): T {
     this.sweep();
-    if (this.spent.has(ticket.id)) throw refused('This message was already sent to the agent.');
+    const key = ticket.act === 'ephemeral' ? `ephemeral:${ticket.chat}:${ticket.message ?? ''}` : ticket.id;
+    if (this.spent.has(key)) throw refused('This message was already sent to the agent.');
     const used = use();
-    this.spent.set(ticket.id, ticket.expiresAt);
+    this.spent.set(key, ticket.expiresAt);
     return used;
   }
 

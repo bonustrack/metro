@@ -1,6 +1,7 @@
 import { CHAT_QUEUE_MAX, type ChatEffort, type ChatModel, type ChatSender } from '@metro-labs/core/chat';
 import type { ChatAside } from '@metro-labs/core/chat-mentions';
 import { ApiError } from '@metro-labs/http/api-error';
+import type { EphemeralHistory } from './ephemeral.js';
 import type { MissingFile, TurnFile } from './files.js';
 
 export interface GoOnInput {
@@ -24,6 +25,8 @@ export interface TurnInput {
   effort?: ChatEffort | null;
   model?: ChatModel | null;
   goOn?: GoOnInput;
+  ephemeral?: boolean;
+  history?: EphemeralHistory | null;
 }
 
 const FULL = `The agent already has ${String(CHAT_QUEUE_MAX)} messages waiting in this chat. Wait for its reply, or stop it.`;
@@ -44,7 +47,7 @@ const choiceOf = ({ effort, model }: TurnInput): Record<string, unknown> => ({
 });
 
 export function turnLine(input: TurnInput, resume?: string | null): Record<string, unknown> {
-  return { t: 'turn', id: input.id, ...saidOf(input), ...(resume === undefined ? {} : { chat: input.chat, resume }), ...choiceOf(input) };
+  return { t: 'turn', id: input.id, ...saidOf(input), ...(resume === undefined ? {} : { chat: input.chat, resume }), ...(input.ephemeral === true ? { ephemeral: true } : {}), ...choiceOf(input) };
 }
 
 export class ChatQueues {

@@ -56,9 +56,7 @@ export class CodexRpc {
     child.on('close', (code, signal) => { this.end(`Codex stopped (${signal ?? `exit ${String(code)}`})`); });
   }
 
-  get alive(): boolean {
-    return this.ended === null;
-  }
+  readonly alive = (): boolean => this.ended === null;
 
   request(method: string, params: Record<string, unknown>, answered?: (result: Record<string, unknown>) => void): Promise<Record<string, unknown>> {
     if (this.ended !== null) return Promise.reject(new CodexError(this.ended, null));
@@ -85,8 +83,8 @@ export class CodexRpc {
     }, KILL_MS).unref();
   }
 
-  kill(): void {
-    if (this.ended === null) this.child.kill('SIGKILL');
+  kill(signal: NodeJS.Signals = 'SIGKILL'): void {
+    if (this.ended === null) this.child.kill(signal);
   }
 
   private write(value: Record<string, unknown>): void {

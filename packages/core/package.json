@@ -5,6 +5,7 @@
   "description": "What every metro process shares: the logger, the event bus and its types, ids, secure file writes, the train protocol, station types and attachment handling. No HTTP, no policy.",
   "type": "module",
   "exports": {
+    "./chat-upload": "./src/chat-upload.ts",
     "./model-family": "./src/model-family.ts",
     "./worker-choice": "./src/worker-choice.ts",
     "./log": "./src/log.ts",

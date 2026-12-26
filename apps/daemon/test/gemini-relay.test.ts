@@ -9,6 +9,7 @@ const TOKEN = `mcp_${'T'.repeat(43)}`;
 const RUNNER_KEY = `mrk_${'R'.repeat(43)}`;
 const AGENT_KEY = `mk_${'A'.repeat(43)}`;
 const CHAT = 'chat0000001';
+const SECRET = 'chatPriv001';
 const GEMINI = 'connGemini1';
 const MODEL = 'gemini-4-neon-low';
 const BODY = '{"contents":[{"parts":[{"text":"hi"}]}],"labels":{"a":"b"}}';
@@ -38,7 +39,7 @@ beforeAll(async () => {
       res.writeHead(status, { 'content-type': 'text/event-stream' }).end(STREAM);
     });
   });
-  const deps = (): RelayDeps => ({ url: upstream.base, identify: (key) => agentIdForKey(key) !== undefined, token: () => TOKEN, reregister: () => { reregistered += 1; }, chatAskers: (chat) => (chat === CHAT ? ['user_01ALICE'] : []) });
+  const deps = (): RelayDeps => ({ url: upstream.base, identify: (key) => agentIdForKey(key) !== undefined, token: () => TOKEN, reregister: () => { reregistered += 1; }, chatAskers: (chat) => (chat === CHAT || chat === SECRET ? ['user_01ALICE'] : []), privateChat: (chat) => chat === SECRET });
   box = await serveApi((req, res) => handleGatewayRelay(req, res, deps()));
 });
 
@@ -99,6 +100,12 @@ describe("the daemon relays agy's Gemini API calls from the runner", () => {
     } finally {
       for (const spy of spies) spy.mockRestore();
     }
+  });
+
+  test('a private chat never tells the gateway its id', async () => {
+    expect((await fetch(address('models', SECRET), { headers: { authorization: `Bearer ${RUNNER_KEY}` } })).status).toBe(200);
+    expect(seen[0]?.headers['x-metro-chat-users']).toBe('user_01ALICE');
+    expect(JSON.stringify(seen)).not.toContain(SECRET);
   });
 
   test('the agent or runner key opens it only in Authorization and only on this machine, and a bad address is refused', async () => {

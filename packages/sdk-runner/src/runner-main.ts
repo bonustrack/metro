@@ -6,6 +6,7 @@ import { errMsg, log } from '@metro-labs/core/log';
 import { RUNNER_PORT, type RunnerRuntime, type RunnerSetup } from '@metro-labs/core/runner-link';
 import { projectFolder } from './session-store.js';
 import { writeAgentFile } from './runner-agent-file.js';
+import { sweepPrivateHomes } from './private-home.js';
 import { setupEnv, startRunnerService } from './runner-service.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -42,6 +43,7 @@ function startChat(setup: RunnerSetup): ChildProcessWithoutNullStreams {
   }
 }
 const claudeDir = process.env.CLAUDE_CONFIG_DIR ?? join(home, '.claude');
+sweepPrivateHomes();
 const service = startRunnerService({
   port: Number(process.env.METRO_RUNNER_PORT) || RUNNER_PORT,
   hostname: process.env.METRO_RUNNER_HOST ?? '0.0.0.0',

@@ -1,6 +1,7 @@
 import { homedir } from 'node:os';
 import type { ChatModel } from '@metro-labs/core/chat';
 import { parseId } from '@metro-labs/core/ids';
+import type { PrivateHome } from './private-home.js';
 
 const KEPT_VARS: readonly string[] = ['PATH', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'TMPDIR', 'TZ', 'TERM', 'SHELL'];
 const GEMINI_ROUTE = '/gateway/gemini';
@@ -26,7 +27,7 @@ export function geminiGatewayUrl(env: NodeJS.ProcessEnv, chat: string | null, pi
   return `${daemonUrl(env).origin}${GEMINI_ROUTE}/${id}/${pick.connection}/${encodeURIComponent(pick.model)}`;
 }
 
-export function agyChatEnv(base: NodeJS.ProcessEnv, key: string, gateway: string): NodeJS.ProcessEnv {
+export function agyChatEnv(base: NodeJS.ProcessEnv, key: string, gateway: string, secret: PrivateHome | null = null): NodeJS.ProcessEnv {
   const kept = Object.fromEntries(KEPT_VARS.flatMap((name) => (base[name] === undefined ? [] : [[name, base[name]]])));
-  return { ...kept, HOME: base.HOME ?? homedir(), AGY_LLM_GATEWAY_URL: gateway, AGY_LLM_GATEWAY_API_KEY: key, AGY_CLI_DISABLE_AUTO_UPDATE: '1' };
+  return { ...kept, ...(secret === null ? {} : { TMPDIR: secret.tmp }), HOME: secret?.path ?? base.HOME ?? homedir(), AGY_LLM_GATEWAY_URL: gateway, AGY_LLM_GATEWAY_API_KEY: key, AGY_CLI_DISABLE_AUTO_UPDATE: '1' };
 }

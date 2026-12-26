@@ -29,6 +29,7 @@ export interface RelayDeps {
   token: () => string | null;
   reregister: () => void;
   chatAskers?: (chat: string) => string[];
+  privateChat?: (chat: string) => boolean;
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
@@ -47,12 +48,17 @@ export function gatewayUrl(env: NodeJS.ProcessEnv = process.env): string | null 
 
 const keyOf = (req: IncomingMessage): string => headerText(req, 'x-metro-key');
 
+function knownChatHeaders(chat: string, users: readonly string[], secret: boolean): Record<string, string> {
+  const asked: Record<string, string> = users.length === 0 ? {} : { [CHAT_USERS_HEADER]: users.join(',') };
+  if (!secret) return { [CHAT_MCP_HEADER]: chat, ...asked };
+  return users.length === 0 ? { [WORKER_SCOPE_HEADER]: 'unknown' } : asked;
+}
+
 function chatHeaders(req: IncomingMessage, deps: RelayDeps): Record<string, string> {
   const raw = req.headers[CHAT_MCP_HEADER];
   const chat = parseId(Array.isArray(raw) ? raw[0] : raw);
   if (chat === null) return { [WORKER_SCOPE_HEADER]: raw === undefined && !isRunnerKey(keyOf(req)) ? 'agent' : 'unknown' };
-  const users = deps.chatAskers?.(chat) ?? [];
-  return { [CHAT_MCP_HEADER]: chat, ...(users.length === 0 ? {} : { [CHAT_USERS_HEADER]: users.join(',') }) };
+  return knownChatHeaders(chat, deps.chatAskers?.(chat) ?? [], deps.privateChat?.(chat) === true);
 }
 
 function upstreamHeaders(req: IncomingMessage, token: string, deps: RelayDeps): Record<string, string> {
@@ -135,10 +141,10 @@ export function handleGatewayRelay(req: IncomingMessage, res: ServerResponse, de
   return true;
 }
 
-export function boxGatewayHandler(chatAskers?: (chat: string) => string[]): (req: IncomingMessage, res: ServerResponse) => boolean {
+export function boxGatewayHandler(chatAskers?: (chat: string) => string[], privateChat?: (chat: string) => boolean): (req: IncomingMessage, res: ServerResponse) => boolean {
   const url = gatewayUrl();
   if (url === null) log.warn('gateway: METRO_GATEWAY_URL is empty, so model requests are refused');
   else log.info({ url }, 'gateway: model requests go through gateway.metro.box');
-  const deps: RelayDeps = { url, identify: (key) => agentIdForKey(key) !== undefined, token: () => readMcpToken(agentsDir()), reregister: reregisterMcpToken, chatAskers };
+  const deps: RelayDeps = { url, identify: (key) => agentIdForKey(key) !== undefined, token: () => readMcpToken(agentsDir()), reregister: reregisterMcpToken, chatAskers, privateChat };
   return (req, res) => handleGatewayRelay(req, res, deps);
 }

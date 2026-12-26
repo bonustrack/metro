@@ -54,9 +54,9 @@ function start(request: ChatRequest): void {
   const live = request.id !== null;
   let loop: Loopback | null = null;
   const made: AgySession = new AgySession(live ? writeOut : singleReply(writeOut, () => { made.end(); }), cfg, {
-    start: (cwd) => {
+    start: (cwd, secret) => {
       loop ??= openLoopback(geminiGatewayUrl(process.env, request.chat, cfg.pick));
-      return spawn(agyBin(process.env), AGY_ARGS, { cwd, env: agyChatEnv(process.env, cfg.key, loop.url) });
+      return spawn(agyBin(process.env), AGY_ARGS, { cwd, env: agyChatEnv(process.env, cfg.key, loop.url, secret) });
     },
   });
   session = made;

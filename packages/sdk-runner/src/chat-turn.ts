@@ -12,7 +12,7 @@ import { appended, AUTO_MEMORY_OFF } from './memory.js';
 import { METRO_TOOLS, STARTERS, type ChatAskers } from './chat-askers.js';
 import { BUNDLED_SKILLS_OFF, NATIVE_SKILLS_OFF, SKILL_TOOL_OFF, UNUSED_TOOLS_OFF } from './skills-off.js';
 import { WORKER_MODEL_RULE } from './rules.js';
-import { CHAT_APPROVAL_RULE, CHAT_INTRO, CHAT_PEOPLE_RULES, MEMORY_RULE, WORK_THROUGH_RULE, WORKER_UPDATES } from './chat-rules.js';
+import { CHAT_APPROVAL_RULE, CHAT_INTRO, CHAT_PEOPLE_RULES, EPHEMERAL_CHAT_RULE, MEMORY_RULE, WORK_THROUGH_RULE, WORKER_UPDATES } from './chat-rules.js';
 import { needFor } from './stage-file.js';
 import { METRO_SERVER } from './tool-proxy.js';
 
@@ -61,21 +61,28 @@ function workerOptions(cfg: RunnerConfig, live: boolean, askers: ChatAskers | nu
   };
 }
 
-function chatServers(metro: McpSdkServerConfigWithInstance, chat: McpSdkServerConfigWithInstance | null): Pick<Options, 'mcpServers' | 'allowedTools'> {
-  return chat === null ? { mcpServers: { [METRO_SERVER]: metro } } : { mcpServers: { [METRO_SERVER]: metro, [CHAT_SERVER]: chat }, allowedTools: [SHARE_TOOL, RENAME_TOOL, TAGS_TOOL, MEMORY_ROUTINE_TOOL] };
+function chatServers(metro: McpSdkServerConfigWithInstance, chat: McpSdkServerConfigWithInstance | null, ephemeral = false): Pick<Options, 'mcpServers' | 'allowedTools'> {
+  if (chat === null) return { mcpServers: { [METRO_SERVER]: metro } };
+  return { mcpServers: { [METRO_SERVER]: metro, [CHAT_SERVER]: chat }, allowedTools: ephemeral ? [SHARE_TOOL] : [SHARE_TOOL, RENAME_TOOL, TAGS_TOOL, MEMORY_ROUTINE_TOOL] };
 }
 
 const agentsOption = (cfg: RunnerConfig): Pick<Options, 'agents'> => (cfg.agents.length === 0 ? {} : { agents: agentDefinitions(cfg.agents, cfg.computer !== null) });
 
-export function chatOptions(cfg: RunnerConfig, metro: McpSdkServerConfigWithInstance, resume: string | null, canUseTool: CanUseTool, env = process.env, chat: McpSdkServerConfigWithInstance | null = null, live = false, askers: ChatAskers | null = null, memory: string | null = null): Options {
+const sessionOption = (ephemeral: boolean, resume: string | null): Pick<Options, 'persistSession' | 'resume'> =>
+  ephemeral ? { persistSession: false } : resume === null ? {} : { resume };
+
+const promptAppend = (cfg: RunnerConfig, memory: string | null, ephemeral: boolean): string =>
+  appended([cfg.prompt, memory, CHAT_RULES, ephemeral ? EPHEMERAL_CHAT_RULE : null, computerRules(cfg)]);
+
+export function chatOptions(cfg: RunnerConfig, metro: McpSdkServerConfigWithInstance, resume: string | null, canUseTool: CanUseTool, env = process.env, chat: McpSdkServerConfigWithInstance | null = null, live = false, askers: ChatAskers | null = null, memory: string | null = null, ephemeral = false): Options {
   return {
     ...(cfg.model === null ? {} : { model: cfg.model }),
     cwd: cfg.cwd,
     env: { ...chatEnv(env), ...AUTO_MEMORY_OFF },
     ...(cfg.claude === null ? {} : { pathToClaudeCodeExecutable: cfg.claude }),
     settingSources: ['user', 'project', 'local'],
-    systemPrompt: { type: 'preset', preset: 'claude_code', append: appended([cfg.prompt, memory, CHAT_RULES, computerRules(cfg)]) },
-    ...chatServers(metro, chat),
+    systemPrompt: { type: 'preset', preset: 'claude_code', append: promptAppend(cfg, memory, ephemeral) },
+    ...chatServers(metro, chat, ephemeral),
     disallowedTools: [...BLOCKING_TOOLS, ...(live ? [] : [QUESTION_TOOL]), ...SKILL_TOOL_OFF, ...UNUSED_TOOLS_OFF, ...machineOff(cfg)],
     ...NATIVE_SKILLS_OFF,
     permissionMode: cfg.permissionMode,
@@ -85,9 +92,16 @@ export function chatOptions(cfg: RunnerConfig, metro: McpSdkServerConfigWithInst
     ...agentsOption(cfg),
     extraArgs: { 'append-subagent-system-prompt': WORKER_UPDATES },
     includePartialMessages: true,
-    ...(resume === null ? {} : { resume }),
+    ...sessionOption(ephemeral, resume),
   };
 }
 
 export const kept = (claudeDir: string, cwd: string, session: string | null): string | null =>
   session !== null && existsSync(join(claudeDir, 'projects', projectFolder(cwd), `${session}.jsonl`)) ? session : null;
+
+export function resolvedResume(cfg: RunnerConfig, requested: string | null, staged: string, ephemeral: boolean): { ok: true; resume: string | null } | { ok: false } {
+  if (ephemeral) return { ok: true, resume: null };
+  const resume = kept(cfg.claudeDir, cfg.cwd, requested);
+  if (requested !== null && resume === null && staged === 'failed') return { ok: false };
+  return { ok: true, resume };
+}

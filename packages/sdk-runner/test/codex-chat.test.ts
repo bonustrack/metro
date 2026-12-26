@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { codexConfig, codexEnv, codexPlaces } from '../src/codex-config.ts';
@@ -33,7 +33,7 @@ interface Run {
 
 let homes = 0;
 
-function startChat(first: Line): Run {
+function startChat(first: Line, more: Record<string, string> = {}): Run {
   homes += 1;
   const home = join(ROOT, `home-${String(homes)}`);
   const env = {
@@ -46,6 +46,7 @@ function startChat(first: Line): Run {
     METRO_RUNNER_EFFORT: 'low',
     METRO_CODEX_BIN: BIN,
     METRO_RUNNER_COMPUTER: 'base',
+    ...more,
   };
   const child = spawn(process.execPath, [MAIN], { env, stdio: ['pipe', 'pipe', 'pipe'] });
   const lines: Line[] = [];
@@ -95,6 +96,20 @@ async function ended(run: Run): Promise<void> {
 }
 
 describe('a Codex chat process', () => {
+  test('a private chat works from a temporary home and leaves no file, even when it is stopped by a closed pipe', async () => {
+    const tmp = join(ROOT, 'private-tmp');
+    mkdirSync(tmp);
+    const run = startChat(turn('msg00000001', 'Hi', { ephemeral: true }), { TMPDIR: tmp });
+    await until(() => run.lines.some((line) => line.t === 'idle'), 'idle');
+    expect(textOf(run, 'msg00000001')).toBe('Hello there');
+    const [home = ''] = readdirSync(tmp).filter((name) => name.startsWith('metro-private-'));
+    expect(home).not.toBe('');
+    expect(existsSync(run.home)).toBe(false);
+    await ended(run);
+    expect(readdirSync(tmp)).toEqual([]);
+    expect(existsSync(join(run.home, 'fake.jsonl'))).toBe(false);
+  });
+
   test('answers a message: the session, the streamed text, done with tokens, then idle', async () => {
     const run = startChat(turn('msg00000001', 'Hi'));
     await until(() => run.lines.some((line) => line.t === 'idle'), 'idle');

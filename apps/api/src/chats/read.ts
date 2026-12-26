@@ -231,7 +231,7 @@ export async function listChatTitles(deps: ChatsDeps, caller: Caller): Promise<{
   return { chats: rows.map((row) => ({ id: row.id, agent: row.agent, title: openTitle(keys, row), project: tags.get(row.id)?.project ?? null, updatedAt: row.updatedAt })) };
 }
 
-async function boxAgent(deps: ChatsDeps, owner: string, body: unknown): Promise<string> {
+export async function boxAgent(deps: ChatsDeps, owner: string, body: unknown): Promise<string> {
   const agent = parseId(isRecord(body) ? body.agent : undefined);
   const row = agent === null ? null : await chatAgentOf(deps.db(), owner, agent);
   if (row === null) throw new ApiError('no such agent', 404);

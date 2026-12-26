@@ -1,6 +1,7 @@
 import { chatTagOptionsOf, chatTagsChangeOf, chatTagsOf, type ChatTagsChange } from '@metro-labs/core/chat-tags';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
+import type { ChatProcess } from './process.js';
 import { renameFromLine, type RenameChat } from './rename.js';
 
 export type ChatTagsCall = (chat: string, change: ChatTagsChange) => Promise<Record<string, unknown>>;
@@ -32,9 +33,17 @@ export function tagsFromLine(proc: Asking, value: Record<string, unknown>, call:
     });
 }
 
-export const isFieldLine = (value: Record<string, unknown>): boolean => value.t === 'title' || value.t === 'tags';
+const isFieldLine = (value: Record<string, unknown>): boolean => value.t === 'title' || value.t === 'tags';
 
 export function fieldLine(proc: Asking, value: Record<string, unknown>, deps: { rename?: RenameChat; tags?: ChatTagsCall }): void {
   if (value.t === 'title') renameFromLine(proc.chat, value.title, deps.rename);
   else tagsFromLine(proc, value, deps.tags);
+}
+
+export const isMetaLine = (value: Record<string, unknown>): boolean => value.t === 'session' || isFieldLine(value);
+
+export function metaLine(proc: ChatProcess, value: Record<string, unknown>, deps: { sessions: { keep: (chat: string, id: string) => void }; rename?: RenameChat; tags?: ChatTagsCall }): void {
+  if (proc.ephemeral) return;
+  if (value.t === 'session' && typeof value.id === 'string') deps.sessions.keep(proc.chat, value.id);
+  else if (isFieldLine(value)) fieldLine(proc, value, deps);
 }

@@ -25,6 +25,8 @@ export async function guardChatPick(req: IncomingMessage, caller: Caller, mayPic
   return false;
 }
 
+const namesChat = (chat: string | string[] | undefined): boolean => chat === undefined || parseId(chat) !== null;
+
 export function workerPermission(req: IncomingMessage, caller: Caller, mayPick: AskersMayPick) {
   const scope = req.headers[WORKER_SCOPE_HEADER];
   Reflect.deleteProperty(req.headers, WORKER_SCOPE_HEADER);
@@ -34,7 +36,7 @@ export function workerPermission(req: IncomingMessage, caller: Caller, mayPick: 
   return (kind: 'catalog' | 'route' = 'catalog') => {
     if (caller.origin !== 'box') return Promise.resolve(false);
     if (chat === undefined && raw === undefined) return Promise.resolve(scope === 'agent' || (scope === undefined && kind === 'route'));
-    if (scope !== undefined || parseId(chat) === null || users.length === 0) return Promise.resolve(false);
+    if (scope !== undefined || !namesChat(chat) || users.length === 0) return Promise.resolve(false);
     return allowed(caller, users, mayPick);
   };
 }

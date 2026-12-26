@@ -37,8 +37,10 @@ export class Acp {
     child.on('close', (code) => { this.end(code, this.lastSaid()); });
   }
 
-  get running(): boolean {
-    return !this.gone;
+  readonly alive = (): boolean => !this.gone;
+
+  kill(signal: NodeJS.Signals): void {
+    if (!this.gone) this.child.kill(signal);
   }
 
   call(method: string, params: Params, ms?: number): Promise<unknown> {
@@ -60,7 +62,7 @@ export class Acp {
   }
 
   stop(): void {
-    if (!this.gone) this.child.kill('SIGTERM');
+    this.kill('SIGTERM');
   }
 
   private write(value: Params): void {

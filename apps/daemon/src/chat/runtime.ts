@@ -3,6 +3,7 @@ import { errMsg, log } from '@metro-labs/core/log';
 import { AGY_RUNTIME, type RuntimeSetup } from '@metro-labs/core/runner-link';
 import { sessionRuntimeOf } from '@metro-labs/core/session-paths';
 import { ApiError } from '@metro-labs/http/api-error';
+import type { ChatProcess } from './process.js';
 import type { ChatRuntime, ChatSide } from './process.js';
 import { turnLine, type TurnInput } from './queue.js';
 import type { ChatHistory, ChatRunnerSide } from './runner-deps.js';
@@ -43,6 +44,14 @@ function withEarlier(input: TurnInput, start: ChatStart, stream: string, found: 
 export const beforeOf = (input: TurnInput): string => input.goOn?.after ?? input.id;
 
 export function firstLine(history: ChatHistory | undefined, input: TurnInput, start: ChatStart, runtime: ChatRuntime, stream: string): Line | Promise<Line> {
+  if (input.ephemeral === true) {
+    const earlier = input.history;
+    return {
+      ...turnLine(input, null),
+      stream,
+      ...(earlier === undefined || earlier === null ? {} : { history: earlier.entries, older: earlier.older }),
+    };
+  }
   const line = { ...turnLine(input, start.resume), stream };
   if (start.current === null || history === undefined) return line;
   const ask = { chat: input.chat, before: beforeOf(input) };
@@ -69,7 +78,8 @@ const USAGE_TEXT_MAX = 100;
 
 const count = (value: unknown): number => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0);
 
-export function noteUsage(chat: string, value: Line): void {
+export function noteUsage({ chat, ephemeral }: Pick<ChatProcess, 'chat' | 'ephemeral'>, value: Line): void {
+  if (ephemeral) return;
   const model = typeof value.model === 'string' ? value.model.slice(0, USAGE_TEXT_MAX) : null;
   const turn = typeof value.r === 'string' ? value.r.slice(0, USAGE_TEXT_MAX) : null;
   log.info({ chat, turn, model, input: count(value.input), output: count(value.output), cached: count(value.cached), thought: count(value.thought), total: count(value.total) }, 'chat: agy answered a turn');

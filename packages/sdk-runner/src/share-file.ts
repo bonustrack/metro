@@ -71,7 +71,7 @@ export function shareAnswer(args: { path: string; name?: string }, share: (file:
   return said(sharedText(file.name));
 }
 
-export function chatServer(share: (file: SharedFile) => boolean, home: string, rename: (title: string) => void = () => undefined, cwd: () => string = () => process.cwd(), tags: AskTags | null = null, local = true): McpSdkServerConfigWithInstance {
+export function chatServer(share: (file: SharedFile) => boolean, home: string, rename: (title: string) => void = () => undefined, cwd: () => string = () => process.cwd(), tags: AskTags | null = null, local = true, ephemeral = false): McpSdkServerConfigWithInstance {
   const shareFile = tool(
     SHARE_FILE_TOOL,
     SHARE_FILE_DESCRIPTION,
@@ -85,5 +85,6 @@ export function chatServer(share: (file: SharedFile) => boolean, home: string, r
         .catch(() => said(SHARE_REFUSED.failed, true)),
     { annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false } },
   );
-  return createSdkMcpServer({ name: CHAT_SERVER, version: '0.1.0', alwaysLoad: true, tools: [shareFile, renameChatTool(rename), memoryRoutineTool(home), ...(tags === null ? [] : [chatTagsTool(tags)])] });
+  const tools = ephemeral ? [shareFile] : [shareFile, renameChatTool(rename), memoryRoutineTool(home), ...(tags === null ? [] : [chatTagsTool(tags)])];
+  return createSdkMcpServer({ name: CHAT_SERVER, version: '0.1.0', alwaysLoad: true, tools });
 }

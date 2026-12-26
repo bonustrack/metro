@@ -40,9 +40,11 @@ export interface ChatToolsHost {
 
 const text = (description: string): Record<string, unknown> => ({ type: 'string', description });
 
+const CHAT_POLL_TOOL = 'chat_poll';
+
 export const CHAT_TOOL_DEFS: ToolDef[] = [
   {
-    name: 'chat_poll',
+    name: CHAT_POLL_TOOL,
     description: 'Show an interactive poll in this Metro chat and wait for the answer. Ask 1 to 4 distinct questions with 2 to 4 distinct choices each. Main thread only, never for guests.',
     group: 'write',
     inputSchema: {
@@ -85,6 +87,7 @@ export const CHAT_TOOL_DEFS: ToolDef[] = [
   },
 ];
 
+export const PRIVATE_CHAT_TOOLS: ReadonlySet<string> = new Set([SHARE_FILE_TOOL, CHAT_POLL_TOOL]);
 export const CHAT_TOOLS: ReadonlySet<string> = new Set(CHAT_TOOL_DEFS.map((def) => def.name));
 
 const NO_CHAT = 'This chat is not open on this server any more, so nothing changed.';
@@ -140,11 +143,11 @@ export async function runChatTool(name: string, args: Record<string, unknown>, s
   const chat = using.chatOf(stream);
   if (chat === null) return errResult(NO_CHAT);
   try {
-    if (name === 'chat_poll') return await poll(args, stream, using);
+    if (name === CHAT_POLL_TOOL) return await poll(args, stream, using);
     const said = await answerOf(name, args, chat, using);
     return said.isError ? errResult(said.text) : ok(said.text);
   } catch (err) {
-    log.warn({ tool: name, chat, err: errMsg(err) }, 'chat: a chat tool of a Codex or agy chat failed');
+    log.warn({ tool: name, err: errMsg(err) }, 'chat: a chat tool of a Codex or agy chat failed');
     if (err instanceof ApiError) return errResult(err.message);
     return errResult(name === SHARE_FILE_TOOL ? SHARE_REFUSED.failed : NOT_TAKEN);
   }

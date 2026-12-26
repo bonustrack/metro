@@ -49,7 +49,7 @@ import { COMPUTER_TOOLS, runComputerTool } from '../computer/tools.js';
 import type { ComputerResult } from '../computer/media.js';
 import type { ComputerMode } from '../computer/session.js';
 import { generateVideo } from './video-tool.js';
-import { CHAT_TOOLS, runChatTool } from './chat-tools.js';
+import { CHAT_TOOLS, PRIVATE_CHAT_TOOLS, runChatTool } from './chat-tools.js';
 
 interface CallRequest {
   params: { name: string; arguments?: Record<string, unknown>; _meta?: unknown };
@@ -77,7 +77,7 @@ const CORE_DISPATCH: Record<
   get_profile: dispatchGetProfile,
 };
 
-export const toolList = (chat = false, computer?: ComputerMode, chatTools = false): { tools: PublishedTool[] } => ({ tools: listedTools(chat, computer, chatTools) });
+export const toolList = (chat = false, computer?: ComputerMode, chatTools = false, ephemeral = false): { tools: PublishedTool[] } => ({ tools: listedTools(chat, computer, chatTools, ephemeral) });
 
 let schemaSignature: { version: string; value: string } | undefined;
 
@@ -140,7 +140,12 @@ function logToolFailure(
   name: string,
   a: Record<string, unknown>,
   result: ToolResult,
+  secret: boolean,
 ): void {
+  if (secret) {
+    log.warn({ tool: name }, 'mcp: tool call failed in a private chat');
+    return;
+  }
   log.warn(
     {
       tool: name,
@@ -225,6 +230,7 @@ export async function callToolHandler(
   hooks: ToolHooks = {},
 ): Promise<ToolResult> {
   if (req.params.name === 'generate_video') {
+    if (hooks.ephemeral === true) return errResult('Private chats cannot make videos, because Metro keeps every video job.');
     if (hooks.chat !== true || hooks.stream === undefined || currentIdentity() === undefined) return errResult('Video generation needs a metro.box chat.');
     const args = req.params.arguments ?? {};
     settlePromptsFor(req.params.name, args);
@@ -232,15 +238,23 @@ export async function callToolHandler(
   }
   const result = await runTool(req, hooks);
   if (result.isError === true)
-    logToolFailure(req.params.name, req.params.arguments ?? {}, result);
+    logToolFailure(req.params.name, req.params.arguments ?? {}, result, hooks.ephemeral === true);
   return result;
 }
 
 const forwardAskers = (req: CallRequest, hooks: ToolHooks): Promise<string[] | null> =>
   hooks.chat === true ? callAskers(req.params._meta, hooks.stream) : Promise.resolve(null);
 
+const EPHEMERAL_MEMORY_READ = new Set(['view', 'search']);
+const EPHEMERAL_MEMORY_DENIED = 'This is a private chat, so memory is read-only here.';
+const EPHEMERAL_CHAT_TOOL_DENIED = 'Private chats cannot be renamed or tagged.';
+
+const memoryWriteBlocked = (name: string, args: Record<string, unknown>, hooks: ToolHooks): boolean =>
+  hooks.ephemeral === true && name === 'memory' && (typeof args.command !== 'string' || !EPHEMERAL_MEMORY_READ.has(args.command));
+
 async function forwardedToolHandler(req: CallRequest, hooks: ToolHooks): Promise<ConnectorResult> {
   const args = req.params.arguments ?? {};
+  if (memoryWriteBlocked(req.params.name, args, hooks)) return errorResult(EPHEMERAL_MEMORY_DENIED);
   settlePromptsFor(req.params.name, args);
   return forwardCall(req.params.name, args, { thread: callThread(req.params, hooks.chat === true), askers: await forwardAskers(req, hooks) });
 }
@@ -289,8 +303,11 @@ function computerToolHandler(req: CallRequest, hooks: ToolHooks): Promise<Comput
   return runComputerTool(name, args, session);
 }
 
-const chatToolHandler = (req: CallRequest, hooks: ToolHooks): Promise<ToolResult> =>
-  hooks.chatTools === true ? runChatTool(req.params.name, req.params.arguments ?? {}, hooks.stream) : Promise.resolve(errResult(`unknown tool: ${req.params.name}`));
+const chatToolHandler = (req: CallRequest, hooks: ToolHooks): Promise<ToolResult> => {
+  if (hooks.chatTools !== true) return Promise.resolve(errResult(`unknown tool: ${req.params.name}`));
+  if (hooks.ephemeral === true && !PRIVATE_CHAT_TOOLS.has(req.params.name)) return Promise.resolve(errResult(EPHEMERAL_CHAT_TOOL_DENIED));
+  return runChatTool(req.params.name, req.params.arguments ?? {}, hooks.stream);
+};
 
 const TOOL_LIST_CHANGED = 'notifications/tools/list_changed';
 
@@ -310,7 +327,7 @@ export function registerToolHandlers(
 ): void {
   server.setRequestHandler(ListToolsRequestSchema, () => {
     notice?.markCurrent();
-    return toolList(hooks.chat === true, hooks.computer?.mode, hooks.chatTools === true);
+    return toolList(hooks.chat === true, hooks.computer?.mode, hooks.chatTools === true, hooks.ephemeral === true);
   });
   server.setRequestHandler(
     CallToolRequestSchema,

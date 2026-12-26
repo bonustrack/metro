@@ -2,6 +2,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { type Server } from 'node:http';
 import { userSelf } from '@metro-labs/core/events';
+import { ApiError } from '@metro-labs/http/api-error';
 import { setTrainCallBackend } from '../stations/train-call.js';
 import { errMsg, log, logFatalSync } from '@metro-labs/core/log';
 import { acquireLock, STATE_DIR, trainsDir } from './paths.js';
@@ -154,7 +155,7 @@ const chatFiles = new ChatFiles(() => (agentUserMissing() ? null : join(claudeHo
 const chatWorkers = new WorkersReport((chat, running) => postChatWorkers(chat, running));
 let liveJobs: (stream: string) => number = () => 0;
 const runner = runnerSpawner(() => sessionPlaces.root());
-const chatTurns = new ChatTurns({ unfinished: join(agentsDir(), 'chat-unfinished.json'), spawn: () => spawnChatTurn(), signal: signalChatTurn, runner: { spawn: (runtime) => runner.spawn({ runtime }), takes: (input) => (runner.configured() ? runtimeSetupFor(input) : null) }, history: chatSessionCalls.history, liveJobs: (stream) => liveJobs(stream), sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), store: (input) => chatFiles.store(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, setup: viewStamp, now: () => Date.now() });
+const chatTurns = new ChatTurns({ unfinished: join(agentsDir(), 'chat-unfinished.json'), spawn: () => spawnChatTurn(), signal: signalChatTurn, runner: { spawn: (runtime) => runner.spawn({ runtime }), takes: (input) => (runner.configured() ? runtimeSetupFor(input) : null) }, history: chatSessionCalls.history, liveJobs: (stream) => liveJobs(stream), removeEphemeral: (chat) => { chatFiles.removeEphemeral(chat); }, sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), store: (input) => chatFiles.store(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, setup: viewStamp, now: () => Date.now() });
 const videos = new VideoJobs({
   dir: join(STATE_DIR, 'video-jobs'), now: Date.now, current: currentVideoTarget, request: videoRequest, save: saveVideo,
   share: (input) => chatFiles.share(input), post: (post) => postChatFollowUp(post), refused: replyRefused,
@@ -169,7 +170,13 @@ setVideoHost({
   enqueue: (target, key, ticket) => videos.enqueue(target, key, ticket),
 });
 setStreamAskers(chatTurns.askersOfStream);
-setChatToolsHost({ chatOf: chatTurns.chatOfStream, poll: chatTurns.poll, rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), check: (path) => chatFiles.check(path) });
+setChatToolsHost({
+  chatOf: chatTurns.chatOfStream,
+  poll: chatTurns.poll,
+  rename: (chat, title) => (chatTurns.isEphemeral(chat) ? Promise.reject(new ApiError('Private chats cannot be renamed.', 403)) : postChatTitle(chat, title)),
+  tags: (chat, change) => (chatTurns.isEphemeral(chat) ? Promise.reject(new ApiError('Private chats cannot be tagged.', 403)) : postChatTags(chat, change)),
+  check: (path) => chatFiles.check(path),
+});
 
 function chatApi(keys: KeySource): ChatApiDeps {
   return {
@@ -191,6 +198,7 @@ function sessionApis(setLiveEvents: (on: boolean) => void, chat: ChatApiDeps): S
       },
       chatsWorking: () => chatTurns.workingCount() > 0,
       chatAskers: chatTurns.askersOf,
+      privateChat: chatTurns.isEphemeral,
       runner: () => runner.configured(),
       stop: () => {
         exitCode = HOLD_EXIT;

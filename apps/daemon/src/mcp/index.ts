@@ -16,7 +16,7 @@ import {
 } from './raw-get-stream.js';
 import { errMsg } from '@metro-labs/core/log';
 import { isRecord } from '@metro-labs/core/is-record';
-import { CHAT_MCP_HEADER, COMPUTER_MCP_HEADER, TURN_STREAM_HEADER, turnStreamOf } from '@metro-labs/core/chat';
+import { CHAT_MCP_HEADER, COMPUTER_MCP_HEADER, EPHEMERAL_MCP_HEADER, TURN_STREAM_HEADER, turnStreamOf } from '@metro-labs/core/chat';
 import { servesChatTools } from '@metro-labs/core/chat-tools';
 import { computerModeOf, type ComputerMode } from '../computer/session.js';
 import type { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -83,7 +83,7 @@ async function resolveSession(
   const presented = headerValue(req, 'mcp-session-id');
   const computerHeader = headerValue(req, COMPUTER_MCP_HEADER);
   const computer = computerModeOf(computerHeader);
-  if (headerValue(req, CHAT_MCP_HEADER) !== undefined) return { side: await chatSide(sides, isInitialize(body) ? undefined : presented, { chat: true, computer, stream: turnStreamOf(headerValue(req, TURN_STREAM_HEADER)), tools: servesChatTools(computerHeader) }) };
+  if (headerValue(req, CHAT_MCP_HEADER) !== undefined) return { side: await chatSide(sides, isInitialize(body) ? undefined : presented, { chat: true, computer, stream: turnStreamOf(headerValue(req, TURN_STREAM_HEADER)), tools: servesChatTools(computerHeader), ephemeral: headerValue(req, EPHEMERAL_MCP_HEADER) !== undefined }) };
   if (isInitialize(body)) {
     if (held && clientName(body) !== RUNNER_CLIENT) return { side: await sides.start(undefined, { computer }) };
     return { main: await slot.open(identity, undefined, computer) };

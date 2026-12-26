@@ -34,6 +34,7 @@ export interface LocalModeDeps {
   restart: () => void;
   chatsWorking?: () => boolean;
   chatAskers?: (chat: string) => string[];
+  privateChat?: (chat: string) => boolean;
   stop: () => void;
   gatherAccounts: AgentApiDeps['gatherAccounts'];
   capabilities: AgentApiDeps['capabilities'];
@@ -151,7 +152,7 @@ export function localSessionApis(deps: LocalModeDeps): SessionApis {
     ownerApi: { setOwner: setLocalOwner },
     machineApi: {},
     modelApi: deps.runner === undefined ? {} : { runner: deps.runner },
-    gateway: boxGatewayHandler(deps.chatAskers),
+    gateway: boxGatewayHandler(deps.chatAskers, deps.privateChat),
     terminalApi: {},
     mode: (): ModeInfo => ({ mode: 'local', owner: localOwner(), version: METRO_VERSION }),
   };

@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { CallToolResultSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { CHAT_MCP_HEADER, COMPUTER_MCP_HEADER, TURN_STREAM_HEADER } from '@metro-labs/core/chat';
+import { CHAT_MCP_HEADER, COMPUTER_MCP_HEADER, EPHEMERAL_MCP_HEADER, TURN_STREAM_HEADER } from '@metro-labs/core/chat';
 import { CODEX_COMPUTER } from '@metro-labs/core/chat-tools';
 import { errMsg, log } from '@metro-labs/core/log';
 
@@ -18,8 +18,8 @@ async function closed(client: Client, transport: StreamableHTTPClientTransport):
   }
 }
 
-export function metroOnce(url: string, key: string, stream: string | null, timeoutMs = CALL_MS): CallTool {
-  const headers = { authorization: `Bearer ${key}`, [CHAT_MCP_HEADER]: '1', [COMPUTER_MCP_HEADER]: CODEX_COMPUTER, ...(stream === null ? {} : { [TURN_STREAM_HEADER]: stream }) };
+export function metroOnce(url: string, key: string, stream: string | null, timeoutMs = CALL_MS, ephemeral = false): CallTool {
+  const headers = { authorization: `Bearer ${key}`, [CHAT_MCP_HEADER]: '1', [COMPUTER_MCP_HEADER]: CODEX_COMPUTER, ...(ephemeral ? { [EPHEMERAL_MCP_HEADER]: '1' } : {}), ...(stream === null ? {} : { [TURN_STREAM_HEADER]: stream }) };
   return async (name, args) => {
     const client = new Client({ name: 'metro-chat-codex', version: '0.1.0' });
     const transport = new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers } });

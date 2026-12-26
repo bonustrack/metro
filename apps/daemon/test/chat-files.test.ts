@@ -33,7 +33,7 @@ const viewOf = (chat = CHAT): string => ticketOf({ act: 'view', message: null, d
 const home = mkdtempSync(join(tmpdir(), 'metro-chat-home-'));
 const root = join(home, 'chat-files');
 const files = new ChatFiles(() => root);
-const made = rig({ share: (input) => files.share(input) });
+const made = rig({ share: (input) => files.share(input), removeEphemeral: (chat) => { files.removeEphemeral(chat); } });
 let server: Served;
 let base = '';
 
@@ -280,5 +280,28 @@ describe('cleaning up chat files', () => {
     expect(readFileSync(join(outside, 'big.bin'), 'utf8')).toHaveLength(5000);
     expect(await new ChatFiles(() => dir).sweep(7 * 24 * 60 * 60_000, 500)).toBe(0);
     rmSync(sweep, { recursive: true, force: true });
+  });
+});
+
+describe('a private chat over HTTP', () => {
+  const SECRET = 'chatPriv001';
+  const secret = (over: Partial<ChatTicketClaims> = {}): string => ticketOf({ act: 'ephemeral', chat: SECRET, message: null, digest: null, files: [], ...over });
+  const close = (ticket: string, chat = SECRET): Promise<Response> => fetch(`${base}/api/chat/ephemeral/${chat}/close`, { method: 'POST', body: JSON.stringify({ ticket }) });
+
+  test('its file and its turn are gone once the page closes it, with a plain request that needs no sign-in header', async () => {
+    const up = await fetch(`${base}/api/chat/files/msgPriv0001/file0000001`, { method: 'PUT', headers: { ...headers('alice', secret()), 'x-metro-file-name': 'secret.txt', 'x-metro-file-type': 'text/plain', 'content-type': 'application/octet-stream' }, body: 'hello' });
+    expect(up.status).toBe(200);
+    expect(existsSync(join(root, '_ephemeral', SECRET))).toBe(true);
+    made.children.length = 0;
+    expect((await startTurn({ ticket: secret(), message: 'msgPriv0001', text: 'hi', files: [{ id: 'file0000001', name: 'secret.txt', type: 'text/plain', size: 5 }] })).status).toBe(200);
+    expect((await close(viewOf(SECRET))).status).toBe(403);
+    expect((await close(secret({ agent: 'agent000009' }))).status).toBe(403);
+    expect((await close(secret({ chat: CHAT }))).status).toBe(403);
+    expect((await close('forged')).status).toBe(403);
+    expect(made.turns.chatOf('msgPriv0001')).toBe(SECRET);
+    expect((await close(secret())).status).toBe(200);
+    only(made.children).exit(0);
+    await until(() => !existsSync(join(root, '_ephemeral', SECRET)));
+    expect((await startTurn({ ticket: secret(), message: 'msgPriv0002', text: 'hi' })).status).toBe(410);
   });
 });

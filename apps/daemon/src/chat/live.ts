@@ -135,6 +135,17 @@ export class ChatLive {
     this.changed(chat);
   }
 
+  drop(chat: string): void {
+    const live = this.chats.get(chat);
+    if (live === undefined) return;
+    live.alive = false;
+    live.workers = [];
+    live.post = null;
+    live.seq += 1;
+    for (const wake of [...live.waiters]) wake();
+    this.chats.delete(chat);
+  }
+
   changed(chat: string): void {
     const live = this.chats.get(chat);
     if (live === undefined) return;
@@ -158,12 +169,12 @@ export class ChatLive {
 export function stopWorkersIn(proc: ChatProcess | undefined, live: ChatLive, worker: string | null): boolean {
   if (proc === undefined || !proc.open || !live.working(proc.chat)) return false;
   if (worker === null) {
-    log.info({ chat: proc.chat }, 'chat: a person stopped the workers of this chat');
+    log.info({ chat: proc.tag }, 'chat: a person stopped the workers of this chat');
     proc.send({ t: 'stop-workers' });
     return true;
   }
   if (!live.view(proc.chat).workers.some((one) => one.id === worker)) return false;
-  log.info({ chat: proc.chat }, 'chat: a person stopped one worker of this chat');
+  log.info({ chat: proc.tag }, 'chat: a person stopped one worker of this chat');
   proc.send({ t: 'stop-worker', id: worker });
   return true;
 }

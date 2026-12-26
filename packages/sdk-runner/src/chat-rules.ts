@@ -38,4 +38,7 @@ const AGY_COMPUTER_RULES = "- This session runs apart from your computer. Your m
 
 export const AGY_CHAT_RULES = [CHAT_INTRO, AGY_WORK_RULES, CHAT_PEOPLE_RULES, AGY_FILE_RULES, WORK_THROUGH_RULE, MEMORY_RULE, CHAT_APPROVAL_RULE, AGY_COMPUTER_RULES].join('\n');
 
+export const EPHEMERAL_CHAT_RULE =
+  '- This is a private (temporary) chat. It is not saved on metro.box and disappears when closed. You may read memory, but memory writes are blocked here. Do not save notes, transcripts, or sensitive details from this conversation to memory or persistent files on disk unless the user explicitly asks you to.';
+
 export const WORKER_UPDATES = 'A person follows your work live in the chat that started it. They cannot answer you, but they see your short updates. At key moments, when you find something that matters or decide what to do next, write a one-sentence update saying what you found or what you will do next. Never send it with a tool or a message; your final report stays as your instructions describe.';

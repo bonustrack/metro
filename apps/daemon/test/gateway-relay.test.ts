@@ -6,7 +6,7 @@ import { serve, serveApi, type Served } from './serve.ts';
 
 const TOKEN = `mcp_${'T'.repeat(43)}`;
 const AGENT_KEY = 'mk_ok';
-const CHAT_ASKERS: Record<string, string[]> = { chat0000001: ['user_01ALICE', 'user_01BOB'] };
+const CHAT_ASKERS: Record<string, string[]> = { chat0000001: ['user_01ALICE', 'user_01BOB'], chatPriv001: ['user_01ALICE'] };
 
 interface Seen {
   method: string;
@@ -34,7 +34,7 @@ beforeAll(async () => {
     });
   });
   upstreamBase = upstream.base;
-  const deps = (): RelayDeps => ({ url: upstreamBase, identify: (key) => key === AGENT_KEY, token: () => token, reregister: () => { reregistered += 1; }, chatAskers: (chat) => CHAT_ASKERS[chat] ?? [] });
+  const deps = (): RelayDeps => ({ url: upstreamBase, identify: (key) => key === AGENT_KEY, token: () => token, reregister: () => { reregistered += 1; }, chatAskers: (chat) => CHAT_ASKERS[chat] ?? [], privateChat: (chat) => chat.startsWith('chatPriv') });
   box = await serveApi((req, res) => handleGatewayRelay(req, res, deps()));
   boxBase = box.base;
 });
@@ -84,6 +84,14 @@ describe('the box relays its model requests to gateway.metro.box', () => {
     expect(seen.map((up) => up.headers['x-metro-chat-users'] ?? null)).toEqual(['user_01ALICE,user_01BOB', null, null, null]);
     expect(seen.map((up) => up.headers['x-metro-chat'] ?? null)).toEqual(['chat0000001', null, 'chat0000002', null]);
     expect(seen[0]?.headers['x-metro-model']).toBe('connAAAAAAA/gpt-6.3');
+  });
+
+  test('a private chat never tells the gateway its id, only the people it works for', async () => {
+    await ask('/v1/messages', { 'x-metro-chat': 'chatPriv001' });
+    await ask('/v1/messages', { 'x-metro-chat': 'chatPriv002' });
+    expect(seen.map((up) => up.headers['x-metro-chat-users'] ?? null)).toEqual(['user_01ALICE', null]);
+    expect(seen.map((up) => up.headers['x-metro-worker-scope'] ?? null)).toEqual([null, 'unknown']);
+    expect(JSON.stringify(seen)).not.toContain('chatPriv');
   });
 
   test('worker lookup ignores client scopes, uses the daemon askers, and never treats a runner or malformed chat as the persistent agent', async () => {

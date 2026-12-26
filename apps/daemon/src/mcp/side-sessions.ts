@@ -17,6 +17,7 @@ export interface SideMark {
   computer?: ComputerMode | null;
   stream?: string | null;
   tools?: boolean;
+  ephemeral?: boolean;
 }
 
 export type JobEnded = (stream: string, job: JobEnd) => void;
@@ -26,12 +27,14 @@ interface Settled {
   computer: ComputerMode | null;
   stream: string | null;
   chatTools: boolean;
+  ephemeral: boolean;
 }
 
 function settled(mark: SideMark): Settled {
   const chat = mark.chat === true;
   const stream = mark.stream ?? null;
-  return { chat, computer: mark.computer ?? null, stream, chatTools: chat && mark.tools === true && stream !== null };
+  const ephemeral = chat && mark.ephemeral === true;
+  return { chat, computer: mark.computer ?? null, stream, chatTools: chat && mark.tools === true && stream !== null, ephemeral };
 }
 
 interface Side {
@@ -99,12 +102,12 @@ export class SideSessions {
   }
 
   private async create(id: string, adopted: boolean, mark: SideMark): Promise<StreamableHTTPServerTransport> {
-    const { chat, computer, stream, chatTools } = settled(mark);
+    const { chat, computer, stream, chatTools, ephemeral } = settled(mark);
     this.sweep();
     await Promise.all(this.leastRecent(this.open.size - SIDE_MAX + 1).map((old) => this.drop(old)));
     const server = new Server({ name: 'metro', version: '0.1.0' }, { capabilities: { tools: {} }, instructions: chat ? CHAT_MCP_INSTRUCTIONS : MCP_INSTRUCTIONS });
     const machine = computerFor(computer, stream === null ? undefined : (job) => { this.jobEnded(stream, job); });
-    registerToolHandlers(server, undefined, { onSent: this.onSent, chat, ...(chat && stream !== null ? { stream } : {}), ...(machine === undefined ? {} : { computer: machine }), ...(chatTools ? { chatTools } : {}) });
+    registerToolHandlers(server, undefined, { onSent: this.onSent, chat, ...(chat && stream !== null ? { stream } : {}), ...(machine === undefined ? {} : { computer: machine }), ...(chatTools ? { chatTools } : {}), ...(ephemeral ? { ephemeral } : {}) });
     const transport = sessionTransport(id, undefined, adopted);
     await server.connect(transport);
     server.onclose = (): void => {

@@ -16,6 +16,23 @@ afterEach(() => {
   for (const made of rigs.splice(0)) rmSync(made.dir, { recursive: true, force: true });
 });
 
+test('private replies are available locally without delivery and disappear on close', async () => {
+  const made = fresh();
+  const chat = 'chat0000001';
+  const id = 'msg00000001';
+  made.turns.start({ chat, id, author: ALICE_ID, prompt: 'hello', from: { name: 'Alice', email: 'alice@example.com' }, ephemeral: true });
+  const child = only(made.children);
+  child.say({ t: 'part', r: id, n: 0, part: { type: 'text', text: 'private' } });
+  child.say({ t: 'done', r: id, state: 'done', error: null });
+  await tick(40);
+  expect(child.sent[0]).toMatchObject({ ephemeral: true, resume: null });
+  expect(made.turns.find(id)?.done).toBe(true);
+  expect(made.posted).toEqual([]);
+  expect(made.followed).toEqual([]);
+  made.turns.closeEphemeral(chat);
+  expect(made.turns.find(id)).toBeUndefined();
+});
+
 describe('a chat permission prompt', () => {
   test('is answered only by a person the prompt works for, and a prompt Metro cannot tie to people by anyone with a ticket of the chat, as before', async () => {
     const made = fresh();

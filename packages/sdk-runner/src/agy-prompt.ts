@@ -1,8 +1,8 @@
-import { CHAT_MCP_HEADER, COMPUTER_MCP_HEADER, TURN_STREAM_HEADER, type ChatEffort } from '@metro-labs/core/chat';
+import { CHAT_MCP_HEADER, COMPUTER_MCP_HEADER, EPHEMERAL_MCP_HEADER, TURN_STREAM_HEADER, type ChatEffort } from '@metro-labs/core/chat';
 import { AGY_COMPUTER } from '@metro-labs/core/chat-tools';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { UserContent } from './chat-files.js';
-import { AGY_CHAT_RULES } from './chat-rules.js';
+import { AGY_CHAT_RULES, EPHEMERAL_CHAT_RULE } from './chat-rules.js';
 import type { UsageLine } from './chat-lines.js';
 import { appended } from './memory.js';
 import { METRO_SERVER } from './tool-proxy.js';
@@ -25,7 +25,8 @@ export interface McpServer {
   headers: McpHeader[];
 }
 
-export const rulesText = (prompt: string | null, memory: string | null): string => `${RULES_HEAD}\n\n${appended([prompt, memory, AGY_CHAT_RULES])}`;
+export const rulesText = (prompt: string | null, memory: string | null, ephemeral = false): string =>
+  `${RULES_HEAD}\n\n${appended([prompt, memory, AGY_CHAT_RULES, ephemeral ? EPHEMERAL_CHAT_RULE : null])}`;
 
 export const levelOf = (effort: ChatEffort | null): string | null => (effort === null ? null : LEVELS[effort]);
 
@@ -34,10 +35,11 @@ export function acpBlocks(content: UserContent): AcpBlock[] {
   return content.map((block) => (block.type === 'text' ? { type: 'text', text: block.text } : { type: 'image', mimeType: block.source.media_type, data: block.source.data }));
 }
 
-export function metroServer(url: string, key: string, stream: string | undefined): McpServer {
+export function metroServer(url: string, key: string, stream: string | undefined, ephemeral = false): McpServer {
   const headers: McpHeader[] = [
     { name: 'authorization', value: `Bearer ${key}` },
     { name: CHAT_MCP_HEADER, value: '1' },
+    ...(ephemeral ? [{ name: EPHEMERAL_MCP_HEADER, value: '1' }] : []),
     ...(stream === undefined ? [] : [{ name: TURN_STREAM_HEADER, value: stream }]),
     { name: COMPUTER_MCP_HEADER, value: AGY_COMPUTER },
   ];

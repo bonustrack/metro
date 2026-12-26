@@ -310,6 +310,8 @@ guest who writes, below).
     that writes refuses it with 403 `You can read this chat, not write in it.`; a box before beta.402
     refuses it like any ticket it cannot read. A reader gets one instead of a view ticket with every
     read of the chat (see A person who only reads watches).
+  - **ephemeral** (15 minutes, 2026-12-26): sends, reads, stops and closes one private chat (see Private
+    chats that leave no history).
 - Refusals are 403, never 401, so a stale ticket never signs the page out.
 
 ## The turn on the box (`apps/daemon/src/chat/`)
@@ -2171,7 +2173,38 @@ its timers (an open chat every 10 s, the chat list and approvals every 30 s, rou
   for the open chat, the chat list, approvals of agents without a server, access approvals and
   routines while a stream is open (`useLivePoll`, `SAFETY_POLL_MS`), their old pace when none is.
 
+## Private chats that leave no history (2026-12-26)
+
+Less asked for a chat that works like Claude.ai's incognito chat: not stored on the server, no trace,
+usable like a normal one. The Private toggle on a new chat needs a box on beta.423 or later
+(`PRIVATE_CHAT_SINCE` in `apps/app/src/lib/private-chat.ts`) and is for members, never guests.
+
+- **Metro keeps no row**. `POST /api/chats/ephemeral` (`apps/api/src/chats/ephemeral.ts`) only signs a
+  ticket (`act: ephemeral`, 15 minutes) and a `renewal` proof that lets the same person renew it for the
+  same chat. The chat is in no list, and has no title, tags, unread mark or push.
+- **The page holds the chat in memory** and sends what was said again with each message, the newest
+  200,000 bytes (`packages/client/src/api/chat-ephemeral.ts`). Leaving, closing or refreshing clears it;
+  a page the browser brings back from its back/forward cache reloads.
+- **The box closes it**: the page posts `/api/chat/ephemeral/<chat>/close` with the ticket alone, a plain
+  request with no sign-in header, so no preflight can lose it while the page goes away. The ticket is
+  signed and names the chat, and closing is all it can do without a sign-in. A chat nobody watches for
+  10 minutes is closed too (`chat/private-chats.ts`). A closed chat answers 410.
+- **Each runtime works in a temporary home** (`private-home.ts` in the SDK runner,
+  `<tmp>/metro-private-<pid>-<id>`) deleted when the process ends; one left by a crash is deleted when the
+  next private chat starts. Files sent or shared are in `_ephemeral/<chat>` of the chat files, deleted at
+  close and at daemon start.
+- **Tools**: memory is read only, and rename, tags and videos are refused. Everything else works.
+- **Logs and usage**: the daemon logs `private` in place of the chat id, and the gateway gets the people
+  but no chat id (`knownChatHeaders` in `gateway/relay.ts`), so a usage row says model and tokens only.
+
+What stays: what the agent was asked to do outside the chat (a file it wrote, a message it sent, a saved
+skill), a connector approval with its preview, the connector call log (tool and outcome, no content), and
+whatever the model provider or a connected service keeps under its own terms.
+
 ## What private does not cover
+
+This section is about a normal chat that is not shared.
+
 
 A chat runs as the agent, with the agent's tools, on the agent's box. Its transcript is a file in the
 agent's home: an admin with the Terminal or Files can read it, the agent can read it when someone asks

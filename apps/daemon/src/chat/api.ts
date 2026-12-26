@@ -9,6 +9,7 @@ import { APPROVAL_ID_RE } from '@metro-labs/http/approval-rules';
 import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-http';
 import { textDigest, type ChatTicket } from '@metro-labs/http/chat-ticket';
 import type { ChatFiles } from './files.js';
+import { ephemeralHistoryOf } from './ephemeral.js';
 import type { ChatGate } from './tickets.js';
 import type { LiveView } from './live.js';
 import { ChatStreams, type Feed } from './stream.js';
@@ -17,9 +18,10 @@ import type { ChatTurns, ChatTurnView } from './turns.js';
 const START = '/api/chat/turns';
 const TURN = /^\/api\/chat\/turns\/([^/]+)\/(events|stop|answer)$/;
 const LIVE = /^\/api\/chat\/live(?:\/(stop|answer))?$/;
+const EPHEMERAL_CLOSE = /^\/api\/chat\/ephemeral\/([A-Za-z0-9_-]{11})\/close$/;
 const STREAM = /^\/api\/chat\/(?:turns\/([^/]+)|live)\/stream$/;
 const WAIT_MS = 25_000;
-const BODY_MAX = 128 * 1024;
+const BODY_MAX = 512 * 1024;
 
 export interface ChatApiDeps {
   gate: ChatGate;
@@ -53,13 +55,22 @@ async function start(req: IncomingMessage, deps: ChatApiDeps): Promise<{ turn: s
   const body = await readJsonBody(req, BODY_MAX);
   const text = field(body, 'text');
   if (typeof text !== 'string' || text.length > CHAT_TEXT_MAX) throw new ApiError(NO_TEXT, 400);
-  const ticket = await deps.gate.send(field(body, 'ticket'), caller, text);
+  const ticket = await deps.gate.send(field(body, 'ticket'), caller, text, field(body, 'message'), field(body, 'files'));
+  const ephemeral = ticket.act === 'ephemeral';
   if (text.trim() === '' && ticket.files.length === 0) throw new ApiError(NO_TEXT, 400);
-  await deps.turns.ready(ticket.chat);
-  const { files, missing } = deps.files.ready(ticket.chat, ticket.message, ticket.files);
+  await deps.turns.ready(ticket.chat, ephemeral);
+  const { files, missing } = deps.files.ready(ticket.chat, ticket.message, ticket.files, ephemeral);
   const choice = ticket.guest ? {} : { effort: effortOf(body), model: chatModelOf(field(body, 'model')) };
-  const { queued } = deps.gate.spend(ticket, () => deps.turns.start({ id: ticket.message, chat: ticket.chat, author: ticket.author, prompt: text, from: senderOf(ticket), files, missing, asides: asidesOf(body, ticket), ...choice }));
+  const history = ephemeral ? ephemeralHistoryOf(field(body, 'history')) : null;
+  const { queued } = deps.gate.spend(ticket, () => deps.turns.start({ id: ticket.message, chat: ticket.chat, author: ticket.author, prompt: text, from: senderOf(ticket), files, missing, asides: ephemeral ? [] : asidesOf(body, ticket), ...(ephemeral ? { ephemeral: true, history } : {}), ...choice }));
   return { turn: ticket.message, ...(queued ? { queued: true as const } : {}) };
+}
+
+async function closeEphemeral(req: IncomingMessage, deps: ChatApiDeps, chat: string): Promise<{ closed: true }> {
+  const ticket = await deps.gate.closing(field(await readJsonBody(req), 'ticket'));
+  if (ticket.chat !== chat) throw new ApiError('This ticket is for another chat.', 403);
+  deps.turns.closeEphemeral(chat);
+  return { closed: true };
 }
 
 function senderOf(ticket: ChatTicket): ChatSender {
@@ -182,6 +193,8 @@ function liveHandler(path: string): Handler | null | undefined {
 
 function handlerOf(path: string): Handler | null {
   if (path === START) return start;
+  const closed = EPHEMERAL_CLOSE.exec(path);
+  if (closed?.[1] !== undefined) return (req, deps) => closeEphemeral(req, deps, closed[1] ?? '');
   const live = liveHandler(path);
   if (live !== undefined) return live;
   const [, id = '', action] = TURN.exec(path) ?? [];

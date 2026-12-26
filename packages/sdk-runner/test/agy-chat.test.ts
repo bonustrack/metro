@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -163,6 +163,21 @@ const doneOf = (lines: Line[], r: string): Line | undefined => lines.find((line)
 const prompts = (log: Line[]): string[] => log.filter((m) => m.method === 'session/prompt').map((m) => ((m.params as { prompt: { type: string; text?: string }[] }).prompt).map((b) => b.text ?? `[${b.type}]`).join('\n---\n'));
 
 describe('the agy chat process', () => {
+  test('a private chat works from a temporary home and leaves no file', async () => {
+    const tmp = join(DIR, 'private-tmp');
+    mkdirSync(tmp);
+    const run = start({ TMPDIR: tmp });
+    run.send(first('turn0000001', 'Say hello', { ephemeral: true }));
+    await run.until((lines) => lines.some((line) => line.t === 'idle'));
+    expect(doneOf(run.lines, 'turn0000001')?.state).toBe('done');
+    expect(readdirSync(tmp).filter((name) => name.startsWith('metro-private-'))).toHaveLength(1);
+    run.send({ t: 'end' });
+    expect(await run.exited).toBe(0);
+    expect(readdirSync(tmp)).toEqual([]);
+    expect(run.log()).toEqual([]);
+    expect(existsSync(join(run.home, 'agy-chats'))).toBe(false);
+  });
+
   test('a new chat starts a session with the rules first, streams the reply and keeps the conversation for the next message', async () => {
     const run = start();
     run.send(first('turn0000001', 'Say hello'));

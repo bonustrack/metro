@@ -169,6 +169,14 @@ const run = (headers: HeadersIn, content: unknown = `Metro model: ${CHOICE}\nDo 
 const addExtra = (): Promise<void> => addConnection(held.db, EXTRA, 'anthropic', { kind: 'key', apiKey: 'standin-extra' });
 
 describe('choosing an exact worker model on the gateway', () => {
+  test('a private chat names its people but no chat, and is allowed by the same rule', async () => {
+    const only = (user: string): HeadersIn => ({ 'x-metro-chat-users': user });
+    expect((await browse(only(BOSS))).status).toBe(200);
+    expect((await browse(only(PLAIN))).status).toBe(403);
+    expect((await browse({ ...only(BOSS), 'x-metro-chat': 'bad' })).status).toBe(403);
+    expect((await browse({ ...AGENT, ...only(BOSS) })).status).toBe(403);
+  });
+
   test('refuses missing, malformed, mixed and revoked identities before listing or starting, including direct messages without preflight', async () => {
     const key = await addKey(held.db, REMOTE, ['gateway']);
     for (const headers of [{}, { ...AGENT, authorization: `Bearer ${key.key}` }, forChat(), forChat(PLAIN), forChat(GONE), forChat(BOSS, PLAIN), forChat(GATED, 'invalid'), { ...AGENT, ...forChat(PLAIN) }]) {

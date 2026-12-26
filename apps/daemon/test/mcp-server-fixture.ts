@@ -127,9 +127,9 @@ export function eventLinkTo(fake: FakeMcpServer, dir: string, take: TakeEvent, t
   return new McpEventLink({ url: fake.base, owner: () => owner, key: () => readAgentKey(dir), take, timing });
 }
 
-export async function toolSession(chat = false): Promise<{ client: Client; close: () => Promise<void> }> {
+export async function toolSession(chat = false, ephemeral = false): Promise<{ client: Client; close: () => Promise<void> }> {
   const server = new McpServer({ name: 'metro-test', version: '0' }, { capabilities: { tools: {} } });
-  registerToolHandlers(server, undefined, { chat });
+  registerToolHandlers(server, undefined, { chat, ephemeral });
   const client = new Client({ name: chat ? 'chat' : 'runner', version: '0' });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(a), client.connect(b)]);

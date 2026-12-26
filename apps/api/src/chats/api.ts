@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readJsonBody } from '@metro-labs/http/api-http';
 import type { KeySource } from '@metro-labs/http/user-token';
 import { handleTable, ID, type TableRoute } from '../server-route.js';
+import { ephemeralTicket } from './ephemeral.js';
 import { createChat, listChats, listChatTitles, readChatWindow, type ChatsDeps } from './read.js';
 import { answerRead, readAskOf } from './since.js';
 import { changeChatTags, listChatTags } from './tags.js';
@@ -22,6 +23,12 @@ const ROUTES: TableRoute<ChatsApiDeps>[] = [
     methods: {
       GET: (deps, caller, _p, req) => listChats(deps, caller, /[?&]preview=1(?:&|$)/.test(req.url ?? '')),
       POST: async (deps, caller, _p, req) => createChat(deps, caller, await body(req)),
+    },
+  },
+  {
+    path: /^\/api\/chats\/ephemeral$/,
+    methods: {
+      POST: async (deps, caller, _p, req) => ephemeralTicket(deps, caller, await body(req)),
     },
   },
   {

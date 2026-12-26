@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { CHAT_MCP_HEADER, COMPUTER_MCP_HEADER, TURN_STREAM_HEADER } from '@metro-labs/core/chat';
+import { CHAT_MCP_HEADER, COMPUTER_MCP_HEADER, EPHEMERAL_MCP_HEADER, TURN_STREAM_HEADER } from '@metro-labs/core/chat';
 import type { ChatTagsChange } from '@metro-labs/core/chat-tags';
 import { SHARE_REFUSED } from '@metro-labs/core/chat-tools';
 import { ApiError } from '@metro-labs/http/api-error';
@@ -165,5 +165,18 @@ describe('the chat tools on /mcp', () => {
     expect(await call(gone, 'rename_chat', { title: 'New' })).toEqual({ text: 'This chat is not open on this server any more, so nothing changed.', isError: true });
     expect(await call(gone, 'share_file', { path: '/home/agent/chart.png' })).toMatchObject({ isError: true });
     expect([renamed, checked]).toEqual([[], []]);
+  });
+});
+
+describe('the tools of a private chat', () => {
+  const secret = { ...chatHeaders('codex'), [EPHEMERAL_MCP_HEADER]: '1' };
+
+  test('keep polls and files, without rename, tags or videos', async () => {
+    const session = await open(secret);
+    expect(await chatToolsIn(session)).toEqual(['chat_poll', 'share_file']);
+    expect((await listed(session)).map((tool) => tool.name)).not.toContain('generate_video');
+    for (const [name, args] of [['rename_chat', { title: 'x' }], ['chat_tags', { status: 'Todo' }], ['generate_video', { prompt: 'x' }]] as const) expect((await call(session, name, args)).isError).toBe(true);
+    expect(renamed).toEqual([]);
+    expect(tagged).toEqual([]);
   });
 });

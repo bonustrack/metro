@@ -55,6 +55,19 @@ const listed = async (who: string): Promise<string[]> => field<{ id: string }[]>
 const reply = (agent: SignedAgent, chat: string, message: string, body = REPLY, extra: Record<string, unknown> = {}): Promise<Response> =>
   agentCall({ base, host } as never, agent, '/api/agents/chats/reply', { chat, message, reply: body, ...extra }, now);
 
+test('private tickets create no listed chat and renew only for the original member', async () => {
+  const path = '/api/chats/ephemeral';
+  const before = await listed(ALICE);
+  const opened = await api('POST', path, { agent: AGENT });
+  expect(opened.status).toBe(200);
+  const { chat, ticket, renewal } = opened.body;
+  expect(await verifyChatTicket(ticket, ticketKeys, now)).toMatchObject({ act: 'ephemeral', chat, user: ALICE });
+  expect((await api('POST', path, { agent: AGENT, chat })).status).toBe(403);
+  expect((await api('POST', path, { agent: AGENT, chat, renewal }, BOB)).status).toBe(403);
+  expect((await api('POST', path, { agent: AGENT, chat, renewal })).status).toBe(200);
+  expect(await listed(ALICE)).toEqual(before);
+}, PGLITE_STEP_MS);
+
 beforeAll(async () => {
   held = await testDb();
   const keys = await testKeys();

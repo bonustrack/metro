@@ -25,6 +25,7 @@ export interface GeminiRelayDeps {
   token: () => string | null;
   reregister: () => void;
   chatAskers?: (chat: string) => string[];
+  privateChat?: (chat: string) => boolean;
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
@@ -60,7 +61,7 @@ function refusalOf(req: IncomingMessage, target: Target | null, deps: GeminiRela
 function upstreamHeaders(req: IncomingMessage, target: Target, token: string, deps: GeminiRelayDeps): Record<string, string> {
   const own = Object.fromEntries(PASSED.flatMap((name) => (headerText(req, name) === '' ? [] : [[name, headerText(req, name)]])));
   const users = deps.chatAskers?.(target.chat) ?? [];
-  return { ...own, [CHAT_MCP_HEADER]: target.chat, ...(users.length === 0 ? {} : { [CHAT_USERS_HEADER]: users.join(',') }), authorization: `Bearer ${token}` };
+  return { ...own, ...(deps.privateChat?.(target.chat) === true ? {} : { [CHAT_MCP_HEADER]: target.chat }), ...(users.length === 0 ? {} : { [CHAT_USERS_HEADER]: users.join(',') }), authorization: `Bearer ${token}` };
 }
 
 function gatewayOf(deps: GeminiRelayDeps): { url: string; token: string } | string {

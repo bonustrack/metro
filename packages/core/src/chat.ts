@@ -91,8 +91,8 @@ const NAME_RE = /^[A-Za-z0-9_:.-]{1,128}$/;
 const NAME_MAX = 128;
 
 export const WORKER_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-
 export const CHAT_MCP_HEADER = 'x-metro-chat';
+export const EPHEMERAL_MCP_HEADER = 'x-metro-ephemeral';
 export const COMPUTER_MCP_HEADER = 'x-metro-computer';
 export const TURN_STREAM_HEADER = 'x-metro-turn-stream';
 export const turnStreamOf = (raw: unknown): string | null => (typeof raw === 'string' && /^[A-Za-z0-9_-]{11}$/.test(raw) ? raw : null);

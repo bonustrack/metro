@@ -82,7 +82,7 @@ export class KeptChats {
     this.release(held);
     held.keptAt = this.deps.now();
     held.timer = setTimeout(() => { this.expire(proc); }, keepMs);
-    log.info({ chat: proc.chat, side: proc.side }, "chat: nothing runs in this chat any more, so its agent session is kept for the chat's next message");
+    if (!proc.ephemeral) log.info({ chat: proc.tag, side: proc.side }, "chat: nothing runs in this chat any more, so its agent session is kept for the chat's next message");
     while (this.kept(proc.side).length > (proc.side === 'runner' ? RUNNER_KEPT_MAX : KEPT_MAX)) this.evict(proc.side);
     return true;
   }
@@ -115,7 +115,7 @@ export class KeptChats {
     this.takes.delete(id);
     const turn = proc.turns.get(id);
     if (turn === undefined || turn.done) return;
-    log.warn({ chat: proc.chat, turn: id }, 'chat: the agent session did not take this message, so its reply ends with an error and the session is ended');
+    log.warn({ chat: proc.tag, turn: id }, 'chat: the agent session did not take this message, so its reply ends with an error and the session is ended');
     this.hooks.untaken(proc, turn);
     proc.terminate();
   }
@@ -142,7 +142,7 @@ export class KeptChats {
   private retire(proc: ChatProcess, held: Held, why: string): void {
     this.release(held);
     held.retired = true;
-    log.info({ chat: proc.chat }, why);
+    if (!proc.ephemeral) log.info({ chat: proc.tag }, why);
     proc.end();
   }
 

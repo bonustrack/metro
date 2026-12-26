@@ -215,6 +215,7 @@ export interface ToolHooks {
   stream?: string;
   computer?: ComputerSession;
   chatTools?: boolean;
+  ephemeral?: boolean;
 }
 
 export async function dispatchMessageTool(

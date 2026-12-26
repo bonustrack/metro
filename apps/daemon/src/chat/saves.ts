@@ -13,13 +13,18 @@ export class ReplySaves {
   private running = 0;
   private readonly order = new Map<string, Promise<void>>();
 
-  constructor(private readonly deps: DeliveryDeps, private readonly settled: (turn: Turn, saved: Pick<Saved, 'gone' | 'limited'>) => void) {}
+  constructor(private readonly deps: DeliveryDeps, private readonly settled: (turn: Turn, saved: Pick<Saved, 'gone' | 'limited'>) => void, private readonly inMemory: (chat: string) => boolean = () => false) {}
 
   get waiting(): number {
     return this.running;
   }
 
   save(turn: Turn): void {
+    if (this.inMemory(turn.chat)) {
+      turn.delivered(true, this.deps.now());
+      this.settled(turn, { gone: false, limited: false });
+      return;
+    }
     this.running += 1;
     inOrder(this.order, turn.id, () => deliverReply(turn, this.deps)
       .catch((err: unknown) => {
