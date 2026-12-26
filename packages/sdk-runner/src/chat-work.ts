@@ -6,6 +6,7 @@ import type { ChatParts, ToolHooks } from './chat-parts.js';
 import { SAID, THOUGHT } from './chat-text.js';
 
 const WORK_TYPES: ReadonlySet<string> = new Set(['local_agent', 'local_workflow', 'remote_agent', 'mcp_task']);
+const SHELL_TYPES: ReadonlySet<string> = new Set(['local_bash', 'monitor_mcp', 'monitor_ws']);
 const WORKER_TOOLS: ReadonlySet<string> = new Set(['Agent', 'Task']);
 const STARTING_TOOLS: ReadonlySet<string> = new Set([...WORKER_TOOLS, 'SendMessage']);
 
@@ -96,6 +97,7 @@ export class WorkBook implements ToolHooks {
   private readonly reports = new Map<string, string>();
   private readonly background = new Set<string>();
   private readonly live = new Set<string>();
+  private commands: string[] = [];
   private readonly spent = new Map<string, number>();
   private readonly startedBy = new Map<string, string>();
   private readonly woken = new Map<string, Progress>();
@@ -104,6 +106,10 @@ export class WorkBook implements ToolHooks {
 
   get running(): string[] {
     return [...this.live];
+  }
+
+  get shells(): readonly string[] {
+    return this.commands;
   }
 
   taskOf(tool: string): string | null {
@@ -215,6 +221,7 @@ export class WorkBook implements ToolHooks {
 
   private level(tasks: Extract<System, { subtype: 'background_tasks_changed' }>['tasks']): void {
     this.live.clear();
+    this.commands = tasks.filter((task) => task.ambient !== true && SHELL_TYPES.has(task.task_type)).map((task) => task.task_id);
     for (const task of tasks) if (task.ambient !== true && WORK_TYPES.has(task.task_type)) this.live.add(task.task_id);
     this.changed();
   }

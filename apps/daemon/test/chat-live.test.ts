@@ -239,7 +239,7 @@ describe('a chat answers at once, keeps its workers running and posts their resu
     const made = fresh({ liveMaxMs: 20 });
     startTurn(made, 1);
     await tick(40);
-    expect(only(made.children).sent.at(-1)).toMatchObject({ t: 'end', note: expect.stringContaining('after 8 hours') });
+    expect(only(made.children).sent.at(-1)).toMatchObject({ t: 'end', note: expect.stringContaining('after 24 hours') });
     await tick(60);
     expect(made.signals.map((s) => s.signal)).toContain('SIGTERM');
   });

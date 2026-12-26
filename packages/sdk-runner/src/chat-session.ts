@@ -71,7 +71,7 @@ export class ChatSession {
     this.book = new WorkBook(() => { this.workersChanged(); });
     this.askers = new ChatAskers(() => (this.claimed ?? this.asking)?.owners ?? [], (line) => { this.out(line); });
     this.tags = new TagAsks((line) => { this.out(line); });
-    this.timers = new SessionTimers(timing, { quiet: () => { this.quietCheck(); }, overtime: (task, note) => { this.overtime(task, note); } });
+    this.timers = new SessionTimers(timing, { quiet: () => { this.quietCheck(); }, overtime: (task, note) => { this.overtime(task, note); }, shells: (count) => { this.out({ t: 'shells', count }); } });
   }
 
   async run(cfg: RunnerConfig, request: ChatRequest, live = true): Promise<void> {
@@ -346,6 +346,7 @@ export class ChatSession {
   }
 
   private workersChanged(): void {
+    this.timers.hold(this.book.shells);
     this.timers.track(this.book.running, (task) => this.book.descriptionOf(task));
     const workers = this.book.workers();
     const shown = JSON.stringify(workers);
@@ -355,16 +356,13 @@ export class ChatSession {
   }
 
   private overtime(task: string, note: string): void {
-    const session = this.session;
-    if (session === null || !this.book.running.includes(task)) return;
+    if (this.session === null || !this.book.running.includes(task)) return;
     this.openPost().parts.note(note);
-    session.stopTask(task).catch((err: unknown) => {
-      log.warn({ err: errMsg(err) }, 'chat: a worker past its limit could not be stopped');
-    });
+    this.stopTask(task);
   }
 
   private quietCheck(): void {
-    if (this.closed || this.asking !== null || this.turning || this.pending.length > 0 || this.book.running.length > 0 || this.asks.size > 0) return;
+    if (this.timers.hold(this.book.shells) || this.closed || this.asking !== null || this.turning || this.pending.length > 0 || this.book.running.length > 0 || this.asks.size > 0) return;
     this.closePost(DONE);
     if (this.post === null) this.out({ t: 'idle' });
   }

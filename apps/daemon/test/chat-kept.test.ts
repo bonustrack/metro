@@ -142,7 +142,8 @@ describe("a chat's session is kept after its reply, for the next message of the 
     child.exit(null);
     await until(() => made.turns.liveCount() === 0);
     made.turns.start(input(3));
-    expect(last(made).sent[0]).toMatchObject({ id: 'msg00000003', resume: SESSION });
+    expect(last(made).sent[0]).toMatchObject({ resume: SESSION, messages: [{ prompt: expect.stringContaining('Metro: ') }, { prompt: 'prompt 2', from: ALICE }] });
+    expect(last(made).sent[1]).toMatchObject({ id: 'msg00000003' });
   });
 
   test('a kept session that crashes is gone without an error, and the next message starts a new one', async () => {

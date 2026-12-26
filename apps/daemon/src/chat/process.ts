@@ -1,9 +1,10 @@
 import type { Readable, Writable } from 'node:stream';
-import { chatLine } from '@metro-labs/core/chat';
+import { chatLine, chatPartOf } from '@metro-labs/core/chat';
 import { newId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
 import type { RunnerRuntime } from '@metro-labs/core/runner-link';
 import { CappedLines } from './lines.js';
+import type { TurnInput } from './queue.js';
 import { SentFiles } from './sent-files.js';
 import type { Turn } from './turn.js';
 
@@ -74,10 +75,10 @@ export class ChatProcess {
     this.wire();
   }
 
-  wrote(message: string, author: string, guest: boolean): void {
-    this.authors.set(message, author);
-    if (guest) this.outsiders.add(author);
-    this.lastAsked = message;
+  wrote({ id, author, from, goOn }: TurnInput): void {
+    for (const message of [id, ...(goOn === undefined ? [] : [goOn.after, ...goOn.answers])]) this.authors.set(message, author);
+    if (from.guest === true) this.outsiders.add(author);
+    this.lastAsked = goOn?.after ?? id;
   }
 
   get open(): boolean {
@@ -85,11 +86,11 @@ export class ChatProcess {
   }
 
   get busy(): boolean {
-    return [...this.turns.values()].some((turn) => turn.kind === 'reply' && !turn.done);
+    return [...this.turns.values()].some((turn) => turn.asked && !turn.done);
   }
 
   get current(): Turn | undefined {
-    return [...this.turns.values()].find((turn) => turn.kind === 'reply' && !turn.done);
+    return [...this.turns.values()].find((turn) => turn.asked && !turn.done);
   }
 
   get said(): string[] {
@@ -248,4 +249,14 @@ export class ChatProcess {
       this.hooks.gone(this, this.code);
     });
   }
+}
+
+export function revisedBy(proc: ChatProcess, value: Record<string, unknown>): Turn | undefined {
+  const turn = typeof value.r === 'string' ? proc.revisable.get(value.r) : undefined;
+  const part = chatPartOf(value.part);
+  if (turn === undefined || part?.type !== 'tool' || typeof value.n !== 'number' || !turn.revise(value.n, part)) return undefined;
+  if (!turn.waitsOnWorkers) proc.revisable.delete(turn.id);
+  log.info({ chat: proc.chat, turn: turn.id }, 'chat: a worker ended, so the reply that started it is saved again with its result');
+  turn.redelivering();
+  return turn;
 }

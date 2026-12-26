@@ -1,0 +1,35 @@
+import { errMsg, log } from '@metro-labs/core/log';
+import { deliverReply, inOrder, type DeliveryDeps, type Saved } from './delivery.js';
+import type { Turn } from './turn.js';
+
+export async function closed(left: () => { unsaved: number; sessions: number }, waitMs: number): Promise<void> {
+  const until = Date.now() + waitMs;
+  const open = (): boolean => left().unsaved > 0 || left().sessions > 0;
+  while (open() && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 100));
+  if (open()) log.warn(left(), 'chat: Metro stops before metro.box took every reply and note of its chats, so those are lost');
+}
+
+export class ReplySaves {
+  private running = 0;
+  private readonly order = new Map<string, Promise<void>>();
+
+  constructor(private readonly deps: DeliveryDeps, private readonly settled: (turn: Turn, saved: Pick<Saved, 'gone' | 'limited'>) => void) {}
+
+  get waiting(): number {
+    return this.running;
+  }
+
+  save(turn: Turn): void {
+    this.running += 1;
+    inOrder(this.order, turn.id, () => deliverReply(turn, this.deps)
+      .catch((err: unknown) => {
+        log.warn({ err: errMsg(err), turn: turn.id }, 'chat: the reply could not be saved');
+        turn.delivered(false, this.deps.now());
+        return { gone: false, limited: false };
+      })
+      .then((saved) => {
+        this.running -= 1;
+        this.settled(turn, saved);
+      }));
+  }
+}
