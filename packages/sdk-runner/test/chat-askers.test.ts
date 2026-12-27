@@ -5,7 +5,7 @@ import { ChatAskers, type CallLine } from '../src/chat-askers.ts';
 const CALL = 'mcp__metro__tool_call';
 const ids = { uuid: 'u', session_id: 's' };
 const signal = new AbortController().signal;
-const started = (task: string, tool?: string): SDKMessage => ({ type: 'system', subtype: 'task_started', task_id: task, ...(tool === undefined ? {} : { tool_use_id: tool }), description: 'd', ...ids }) as never;
+const started = (task: string, tool?: string, type = 'local_agent'): SDKMessage => ({ type: 'system', subtype: 'task_started', task_type: type, task_id: task, ...(tool === undefined ? {} : { tool_use_id: tool }), description: 'd', ...ids }) as never;
 const ended = (task: string, tool?: string): SDKMessage => ({ type: 'system', subtype: 'task_notification', task_id: task, ...(tool === undefined ? {} : { tool_use_id: tool }), status: 'completed', output_file: '', summary: 's', ...ids }) as never;
 const pre = (tool: string, id: string, agent?: string) => ({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: {}, tool_use_id: id, session_id: 's', transcript_path: '', cwd: '', ...(agent === undefined ? {} : { agent_id: agent }) }) as never;
 
@@ -47,6 +47,22 @@ describe('who a chat call works for', () => {
     await waiting;
     expect(lines).toEqual([{ t: 'call', id: 'call_1', of: ['m1'] }]);
   });
+
+  test('a worker that runs for hours keeps its person, however many commands the workers ran since', async () => {
+    const { askers, lines } = made();
+    await call(askers, 'Agent', 'tool_w');
+    askers.observe(started('w1', 'tool_w'));
+    await call(askers, 'Bash', 'tool_main');
+    askers.observe(started('s_main', 'tool_main', 'local_bash'));
+    for (let i = 0; i < 2_100; i += 1) {
+      await call(askers, 'Bash', `tool_${String(i)}`, 'w1');
+      askers.observe(started(`s${String(i)}`, `tool_${String(i)}`, 'local_bash'));
+    }
+    await call(askers, CALL, 'call_1', 'w1');
+    expect(lines).toEqual([{ t: 'call', id: 'call_1', of: ['m1'] }]);
+    expect(askers.observe(ended('s_main', 'tool_main'))).toEqual(['m1']);
+    expect(askers.observe(ended('w1', 'tool_w'))).toEqual(['m1']);
+  }, 20_000);
 
   test('only a worker the main thread started reports to a post; a worker inside a worker never does', async () => {
     const main = { now: ['mA'] };

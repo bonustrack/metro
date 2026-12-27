@@ -889,6 +889,11 @@ networks.
   A reply that ended with an error goes on once after a minute and once more after two, unless the
   person writes first. Never after a person's stop, nor after Metro is stopped from the page. Three
   tries in an hour, or ten in all, and Metro posts that it stopped trying. `test/chat-go-on.test.ts`.
+- **A post that a worker's approval opened ends with the answer** (2026-12-27), unless a turn is
+  writing in it: before, it stayed open at the bottom of the chat until every worker had ended.
+- **Whose message a worker works for is kept apart from commands** (2026-12-27, `chat-askers.ts`,
+  2,000 of each): in one list, the commands of a long chat pushed out workers that still ran, and
+  their results came back with no person, so connectors were refused.
 - **A background command holds the session** (2026-12-27): the runner says `{t: 'shells', count}`
   for the shells and monitors Claude Code runs in the background, 4 hours each at most
   (`shellMaxMs`). Until then the session was idle while a test or a render ran, so it was closed
