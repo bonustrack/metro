@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useContext, useEffect } from 'react';
+import { Beside } from './beside.js';
 
 const SITE = 'Metro';
 
@@ -10,7 +11,8 @@ export function noteTitle(page: string | null): string {
 }
 
 export function useDocumentTitle(page: string | null): void {
+  const beside = useContext(Beside);
   useEffect(() => {
-    noteTitle(page);
-  }, [page]);
+    if (!beside) noteTitle(page);
+  }, [beside, page]);
 }

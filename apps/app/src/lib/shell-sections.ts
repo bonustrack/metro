@@ -75,6 +75,10 @@ const MENU: Selection = { kind: 'menu' };
 
 export type PhoneTab = 'chats' | 'agents' | 'settings' | 'account';
 
+export const PHONE_TAB_ORDER: readonly PhoneTab[] = ['chats', 'agents', 'settings', 'account'];
+
+export const PHONE_TAB_TARGETS: Readonly<Record<PhoneTab, Selection>> = { chats: { kind: 'chat-home' }, agents: { kind: 'servers' }, settings: MENU, account: { kind: 'settings' } };
+
 const PHONE_TABS: Partial<Record<Kind, PhoneTab>> = { none: 'chats', 'chat-home': 'chats', servers: 'agents', menu: 'settings', settings: 'account' };
 
 export function shellSectionOf(selection: Selection): ShellSectionId | null {

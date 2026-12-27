@@ -22,4 +22,23 @@ export function useIsTouch(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
 }
 
+const ZOOMED = 1.01;
+
+const watchZoom = (listener: () => void): (() => void) => {
+  const view = Platform.OS === 'web' ? window.visualViewport : null;
+  view?.addEventListener('resize', listener);
+  return () => {
+    view?.removeEventListener('resize', listener);
+  };
+};
+
+const zoomedNow = (): boolean => Platform.OS === 'web' && (window.visualViewport?.scale ?? 1) > ZOOMED;
+
+export function useSwipesTabs(): boolean {
+  const narrow = useIsNarrow();
+  const touch = useIsTouch();
+  const zoomed = useSyncExternalStore(watchZoom, zoomedNow, zoomedNow);
+  return narrow && touch && !zoomed;
+}
+
 export const useIsStacked = (): boolean => useSyncExternalStore(watchWindow, stackedNow, stackedNow);

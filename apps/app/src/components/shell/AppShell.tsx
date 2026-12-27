@@ -15,8 +15,9 @@ import { PhoneFooter } from './PhoneFooter.js';
 import { SettingsPane } from './SettingsPane.js';
 import { RailTipLayer } from './RailTipLayer.js';
 import { SwipeBack } from './SwipeBack.js';
+import { SwipeTabs } from './SwipeTabs.js';
 import { TopBarFrame } from './TopBar.js';
-import { isAdminSelection, isPhonePane, phoneBackLabel, phoneBackOf, phoneTabOf, shellSectionOf } from '../../lib/shell-sections.js';
+import { PHONE_TAB_TARGETS, type PhoneTab, isAdminSelection, isPhonePane, phoneBackLabel, phoneBackOf, phoneTabOf, shellSectionOf } from '../../lib/shell-sections.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { go } from '../../lib/nav.js';
 import { useServersQuery } from '../../lib/queries.js';
@@ -45,6 +46,7 @@ interface AppShellProps {
   fluid?: boolean;
   dock?: boolean;
   bare?: boolean;
+  tabPage?: (selection: Selection) => ReactNode;
   children: ReactNode;
 }
 
@@ -121,17 +123,37 @@ function PhonePage({ selection, dock, fill = false, children }: { selection: Sel
   );
 }
 
-function PhonePane({ selection, list }: Pick<AppShellProps, 'selection' | 'list'>): ReactNode {
-  const palette = useKitPalette();
+function PaneBody({ menu, list }: { menu: boolean; list: ReactNode }): ReactNode {
   const insets = useSafeAreaInsets();
+  return (
+    <Column weight={1} minHeight={0} padding={{ top: insets.top }}>
+      {menu ? <SettingsPane section={null} admin={false} /> : list}
+    </Column>
+  );
+}
+
+function BesidePage({ tab, tabPage }: { tab: PhoneTab; tabPage: (selection: Selection) => ReactNode }): ReactNode {
+  const selection = PHONE_TAB_TARGETS[tab];
+  if (isPhonePane(selection)) return <PaneBody menu={tab === 'settings'} list={tabPage(selection)} />;
+  return <PhonePage selection={selection} dock={false}>{tabPage(selection)}</PhonePage>;
+}
+
+function TabSlide({ tab, off, tabPage, children }: { tab: PhoneTab | null; off?: boolean; tabPage: AppShellProps['tabPage']; children: ReactNode }): ReactNode {
+  if (tab === null || tabPage === undefined) return children;
+  return <SwipeTabs key={tab} tab={tab} off={off} beside={(at) => <BesidePage tab={at} tabPage={tabPage} />}>{children}</SwipeTabs>;
+}
+
+function PhonePane({ selection, list, tabPage }: Pick<AppShellProps, 'selection' | 'list' | 'tabPage'>): ReactNode {
+  const palette = useKitPalette();
   const menu = selection.kind === 'menu';
+  const tab = menu ? 'settings' : 'chats';
   useDocumentTitle(menu ? 'Settings' : 'Chats');
   return (
-    <Column weight={1} padding={{ top: insets.top }} background={palette.bg} style={FULL_PANE}>
-      <Column weight={1} minHeight={0}>
-        {menu ? <SettingsPane section={null} admin={false} /> : list}
-      </Column>
-      <PhoneFooter tab={menu ? 'settings' : 'chats'} />
+    <Column weight={1} background={palette.bg} style={FULL_PANE}>
+      <TabSlide tab={tab} off={phoneTabOf(selection) === null} tabPage={tabPage}>
+        <PaneBody menu={menu} list={list} />
+      </TabSlide>
+      <PhoneFooter tab={tab} />
       <RailTipLayer />
     </Column>
   );
@@ -151,14 +173,16 @@ function PhoneChat({ selection, swipes, children }: { selection: Selection; swip
   return <SwipeBack page={selection.id} off={selection.worker !== undefined} onBack={backToChats}>{page}</SwipeBack>;
 }
 
-function PhoneDetail({ selection, dock, swipes, bare, children }: { selection: Selection; dock: boolean; swipes: boolean; bare: boolean; children: ReactNode }): ReactNode {
+function PhoneDetail({ selection, dock, swipes, bare, tabPage, children }: Pick<AppShellProps, 'selection' | 'tabPage' | 'children'> & { dock: boolean; swipes: boolean; bare: boolean }): ReactNode {
   if (dock && !WEB && (selection.kind === 'chat' || selection.kind === 'chat-new')) return <PhoneChat selection={selection} swipes={swipes}>{children}</PhoneChat>;
   const tab = bare ? null : phoneTabOf(selection);
   return (
     <Column weight={1}>
-      <PageScroll>
-        <PhonePage selection={selection} dock={dock}>{children}</PhonePage>
-      </PageScroll>
+      <TabSlide tab={tab} tabPage={tabPage}>
+        <PageScroll>
+          <PhonePage selection={selection} dock={dock}>{children}</PhonePage>
+        </PageScroll>
+      </TabSlide>
       {tab === null ? null : <PhoneFooter tab={tab} />}
     </Column>
   );
@@ -179,19 +203,19 @@ const swipesBack = (selection: Selection, list: ReactNode): boolean => keepsPane
 
 const peeksUnder = (swipes: boolean, selection: Selection): boolean => swipes && selection.kind === 'chat' && selection.worker === undefined;
 
-function PhoneShell({ selection, list, dock = false, bare = false, children }: AppShellProps): ReactNode {
+function PhoneShell({ selection, list, dock = false, bare = false, tabPage, children }: AppShellProps): ReactNode {
   const shown = isPhonePane(selection) && !bare;
   const swipes = !shown && swipesBack(selection, list);
   const peeks = peeksUnder(swipes, selection);
-  if (WEB && shown) return <PhonePane selection={selection} list={list} />;
+  if (WEB && shown) return <PhonePane selection={selection} list={list} tabPage={tabPage} />;
   return (
     <>
       {shown || keepsPane(list) ? (
         <KeptPane key="pane" shown={shown} under={peeks}>
-          <PhonePane selection={selection} list={list} />
+          <PhonePane selection={selection} list={list} tabPage={tabPage} />
         </KeptPane>
       ) : null}
-      {shown ? null : <PhoneDetail key="detail" selection={selection} dock={dock} swipes={swipes} bare={bare}>{children}</PhoneDetail>}
+      {shown ? null : <PhoneDetail key="detail" selection={selection} dock={dock} swipes={swipes} bare={bare} tabPage={tabPage}>{children}</PhoneDetail>}
     </>
   );
 }

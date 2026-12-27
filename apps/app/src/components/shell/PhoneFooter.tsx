@@ -13,11 +13,11 @@ import { side } from '../ui/edges.js';
 import { useHover } from '../ui/hover.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { faceOf } from './OrgSwitch.js';
-import { type PhoneTab } from '../../lib/shell-sections.js';
+import { PHONE_TAB_TARGETS, type PhoneTab } from '../../lib/shell-sections.js';
 import { useUnreadChats } from '../../lib/shown-chats.js';
 import { webOnly } from '../../lib/style.js';
 
-const HEIGHT = 60;
+export const FOOTER_HEIGHT = 60;
 const PICTURE = 26;
 
 const styles = StyleSheet.create({
@@ -54,17 +54,17 @@ export function PhoneFooter({ tab }: { tab: PhoneTab }): ReactNode {
   const unread = useUnreadChats();
   const { seed, src } = faceOf();
   return (
-    <Row height={HEIGHT + bottom} padding={{ bottom }} surface="toolbar" border={{ top: side(palette.border) }} style={AT_BOTTOM}>
-      <Tab label="Chats" to={{ kind: tab === 'chats' ? 'chat-new' : 'chat-home' }} active={tab === 'chats'}>
+    <Row height={FOOTER_HEIGHT + bottom} padding={{ bottom }} surface="toolbar" border={{ top: side(palette.border) }} style={AT_BOTTOM}>
+      <Tab label="Chats" to={tab === 'chats' ? { kind: 'chat-new' } : PHONE_TAB_TARGETS.chats} active={tab === 'chats'}>
         <TabIcon icon="chat" active={tab === 'chats'} count={unread} />
       </Tab>
-      <Tab label="Agents" to={{ kind: 'servers' }} active={tab === 'agents'}>
+      <Tab label="Agents" to={PHONE_TAB_TARGETS.agents} active={tab === 'agents'}>
         <TabIcon icon="users" active={tab === 'agents'} />
       </Tab>
-      <Tab label="Settings" to={{ kind: 'menu' }} active={tab === 'settings'}>
+      <Tab label="Settings" to={PHONE_TAB_TARGETS.settings} active={tab === 'settings'}>
         <TabIcon icon="cog" active={tab === 'settings'} />
       </Tab>
-      <Tab label="Account" to={{ kind: 'settings' }} active={tab === 'account'}>
+      <Tab label="Account" to={PHONE_TAB_TARGETS.account} active={tab === 'account'}>
         <AgentAvatar seed={seed} src={src} size={PICTURE} />
       </Tab>
     </Row>

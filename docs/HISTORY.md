@@ -1,5 +1,9 @@
 # Metro history
 
+## 2026-12-27: a swipe changes tab on a phone
+
+Less, a day after the footer menu: "Also can you make it possible to slide from left to right and right to left to switch tab?" Stage's own phone app does this with a pager, but its web app does not. Metro took the pager's distances, speeds and spring, and has the swipe in the phone's browser as well as in the app, with nothing new to install. Three things differ. A swipe that starts at the very edge of the screen is left to the browser and to Android, which go back with it. The page does not bounce when it lands. And the next page is made when the finger starts to move, not kept ready, so its first showing takes a moment longer.
+
 ## 2026-12-27: requests that stopped midway
 
 Less had to write again and again to make agents go on, and many workers showed a red cross. Two days of logs on Emma gave the causes. Her sandbox (12 GB) ran out of memory 4 times in 28 hours and the host killed all of it each time: the limit set on Claude's session is recorded in gVisor but not enforced. Six restarts in 4 days cut 20 chats, and nothing took up their work or said a word; only 3 replies ended with an error of their own. And a command left running in the background did not count as work, so a chat that said "tests are running" was closed 10 minutes later (105 sessions closed that way, how many with a command running is not known). Now unfinished work goes on by itself, the daemon frees memory before the host does, a background command keeps its session, the limits are longer (8 hours a reply or a worker, 24 hours a session) and every chat is told to carry its work through.

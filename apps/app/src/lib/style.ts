@@ -22,3 +22,5 @@ type WebStyle = Record<string, string | number | undefined>;
 export const css = (style: WebStyle): ViewStyle => style;
 
 export const webOnly = (style: WebStyle): ViewStyle => (WEB ? css(style) : {});
+
+export const SWIPED = webOnly({ touchAction: 'pan-y pinch-zoom' });

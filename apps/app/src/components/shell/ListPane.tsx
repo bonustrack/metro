@@ -11,7 +11,8 @@ import { side } from '../ui/edges.js';
 import { RoundLink } from '../ui/RoundButton.js';
 import { CHAT_TOP_BAR, GHOST_BUTTON_WIDTH, ICON_SIZE, PANE_AXIS, PANE_GUTTER } from '../ui/sizes.js';
 import { PaneToggle } from './PaneToggle.js';
-import { SHRINK, webOnly } from '../../lib/style.js';
+import { useSwipesTabs } from '../../lib/media.js';
+import { SHRINK, SWIPED, webOnly } from '../../lib/style.js';
 
 const HEAD_GAP = 20;
 
@@ -23,13 +24,16 @@ const styles = StyleSheet.create({ scroll: { flex: 1 }, content: { paddingTop: H
 
 const SELF_SCROLL = StyleSheet.flatten([styles.scroll, styles.content, webOnly({ overflowY: 'auto', minHeight: 0 })]);
 
+const SWIPED_SCROLL = StyleSheet.flatten([SELF_SCROLL, SWIPED]);
+
 export interface PaneLink {
   label: string;
   to: string;
 }
 
 function PaneScroll({ children }: { children: ReactNode }): ReactNode {
-  if (Platform.OS === 'web') return <View style={SELF_SCROLL}>{children}</View>;
+  const swipes = useSwipesTabs();
+  if (Platform.OS === 'web') return <View style={swipes ? SWIPED_SCROLL : SELF_SCROLL}>{children}</View>;
   return (
     <List style={styles.scroll} contentContainerStyle={styles.content}>
       {children}
