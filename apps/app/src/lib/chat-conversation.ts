@@ -11,11 +11,11 @@ import { refreshApprovals } from './agent-status.js';
 import type { SentModel } from '@metro-labs/core/chat';
 import type { ChatAnswers, ChatDecision } from '@metro-labs/core/chat-question';
 import type { PickedFile } from './chat-files.js';
-import { handAside, TURN_API, useHandOver, withFreshTicket } from './chat-handover.js';
-import { firstAnchor, liveAnchor, pendingRun, queueAllowed, retryList, threadOrder } from './chat-order.js';
+import { beingHanded, handSent, useHandOver, withFreshTicket } from './chat-handover.js';
+import { answeredIds, firstAnchor, liveAnchor, pendingRun, queueAllowed, retryList, threadOrder } from './chat-order.js';
 import { outboxView, outgoingMessage, sendOutgoing, settleOutgoing, useOutgoing, type OutboxView } from './chat-outbox.js';
 import { refreshChat, sendChatMessage, useBoxStatus } from './chat-queries.js';
-import { hasSend, holdGoOn, rememberSend } from './chat-sends.js';
+import { holdGoOn, rememberSend, takeSend } from './chat-sends.js';
 import { replyEnded, replyGoing, replyHolds, useLiveTurn, type LiveReply, type LiveTurn, type Pending } from './chat-turn.js';
 import { decidedWords } from './chat-words.js';
 import { liveAllowed, pendingPost, streamAllowed, useChatLive, type ChatLive } from './chat-live.js';
@@ -53,11 +53,7 @@ function useChatActions(page: ChatPage, host: string | null, waiting: Waiting, l
   const send = async (text: string, files: readonly PickedFile[] = [], model: SentModel | null = null): Promise<void> => {
     if (host === null) throw new Error('This agent cannot chat yet.');
     const shown = outgoingMessage(activeAccount()?.user.id ?? null, text, files, Date.now(), model);
-    await sendOutgoing(chat.id, shown, files, async () => {
-      const sent = await sendChatMessage(client, chat.id, text, files, model);
-      if (sent.aside === true) handAside({ api: TURN_API, host, chat: chat.id, message: sent.id }).catch(logError('chat files'));
-      return sent;
-    });
+    await sendOutgoing(chat.id, shown, files, () => sendChatMessage(client, host, chat.id, text, files, model));
   };
   const decide = async (approval: string, allow: boolean, quote?: string): Promise<string> => {
     if (host === null) throw new Error('This agent cannot chat yet.');
@@ -82,6 +78,7 @@ function useChatActions(page: ChatPage, host: string | null, waiting: Waiting, l
     try {
       const { ticket, context } = await retrySend(chat.id, message.id);
       rememberSend(message.id, ticket, message.text ?? '', message.files, context);
+      if (host !== null) handSent(host, chat.id, message.id);
     } catch (err) {
       if (err instanceof HttpError && err.status === 409) await refreshChat(client, chat.id);
       throw err;
@@ -176,11 +173,14 @@ export function useConversation(page: ChatPage, host: string | null, reads: bool
   const reply = useLiveTurn(host, page.chat.id, pendingOf(target), ticket, attempt, streams, reads);
   useHandOver(queue && !reads, host, page.chat.id, later);
   usePassOn(target, later.length > 0, reply.live, pass);
-  const guess = useFirstSeen(`${target?.id ?? ''}:${String(attempt)}`, firstAnchor(run, target, target !== null && hasSend(target.id)));
+  const guess = useFirstSeen(`${target?.id ?? ''}:${String(attempt)}`, firstAnchor(run, target, target !== null && beingHanded(target.id)));
   const watched = isWatched(target, host, reads, reply.live);
   const actions = useChatActions(page, host, { target, run, queue }, reply.live, restart, reads);
   const outgoing = useOutgoing(page.chat.id);
-  useEffect(() => { settleOutgoing(page.chat.id, page.messages); }, [page.chat.id, page.messages]);
+  useEffect(() => {
+    settleOutgoing(page.chat.id, page.messages);
+    for (const answered of answeredIds(page.messages)) takeSend(answered);
+  }, [page.chat.id, page.messages]);
   const ordered = threadOrder(page.messages);
   const live = useChatLive(host, page.chat.id, ticket, liveAllowed(status), streams, reads);
   const asked = target?.at ?? null;

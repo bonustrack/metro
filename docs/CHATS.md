@@ -993,12 +993,16 @@ networks.
     failed, or a reply that could not be saved) is passed over while a later message exists, so the
     watch follows what runs. An older message left unanswered before an answered one is no longer
     pending.
-  - **Hand-over** (`useHandOver`, `handQueued`): every later message this page sent is handed to the
-    box at once, one at a time per chat and in order (`inOrder`; a hand-over still running after 2
+  - **Hand-over** (`handSent`, `useHandOver`): every message this page sent is handed to the box as
+    soon as metro.box accepts it, whichever screen is open (2026-12-27; before, the first one waited
+    for its chat to be on screen), one at a time per chat and in order (`inOrder`; a hand-over still running after 2
     minutes no longer holds the next one), its files first, since the box refuses an upload (409) for a
     message it already holds and starts a waiting message with the files that arrived. The answer
-    `{turn, queued: true}` counts as accepted. A hand-over that fails is left for the watch, which hands
-    it over itself when that message comes up, and nothing after it is handed meanwhile.
+    `{turn, queued: true}` counts as accepted. A watch that starts meanwhile follows that hand-over
+    (`handingOf`) and sends nothing itself. One that fails with no watch on it is left for the watch,
+    which hands it over itself, with a fresh send ticket if the first is refused, when that message
+    comes up, and nothing after it is handed meanwhile. It lives in memory: a page closed before the
+    box took the message leaves it unanswered, with Try again.
   - **A message that waits** shows as a plain sent message, with no label: it sits below the live
     reply, which says enough. Only when the watched message itself waits (the box already answers 3
     chats) does the reply row read "Waiting for the agent to finish another chat.", with Stop.
@@ -1444,8 +1448,8 @@ networks.
   failure. Try again after a failed watch only watches again; after a failed send, or when the box
   no longer knows the reply, it asks metro.box for a new send ticket. Its error shows under it. A
   Stop pressed while the message is still being handed to the box is sent as soon as the box has it.
-  When a read brings the new message in before its post answered, the watch hands it to the box as
-  soon as the send ticket arrives.
+  When a read brings the new message in before its post answered, it is handed to the box as soon as
+  the send ticket arrives.
 - A chat page is left-aligned with Stage's 18 px gutter from the middle pane's edge, header included
   (2026-12-01), 12 px between messages, Stage's
   messenger numbers measured on stage.box. Replies render with the app's `MarkdownBlock`, like transcripts, except
@@ -1490,8 +1494,10 @@ networks.
   is the runner's own "The agent could not finish this reply.". There is no technical details
   switch since 2026-12-03: `useTechnicalDetails` always answers true.
 - Each message shows only its time (24-hour, `3xs`, Stage's `bubbleTimestamp`; on the person's own message it is the first line inside the bubble, like Stage's, and reads Sending until the message is saved, so the bubble never changes size; Less, 2026-12-12), and a thin line names the day where the day changes and before the first message (Today, Yesterday, else the weekday and date, the year only when it is not this year), like Discord (2026-12-02). Under an agent reply: Copy (its text,
-  never its tool calls) and how long the reply ran (`ms`, measured on the box from start to end and
-  saved with the reply; older replies show none), 6 px under the reply, and a reply leaves 8 px more
+  never its tool calls) and how long the reply took, counted like the live timer from the first
+  message it answers to when metro.box saved it (`replyWaits`, 2026-12-27), and never less than `ms`,
+  which the box measures from start to end and saves with the reply (shown alone when that message is
+  not on the page; older replies show none), 6 px under the reply, and a reply leaves 8 px more
   room before the next message (`FOOTER_TOP`, `FOOTER_BELOW`; Less, 2026-12-16). **A right click on a
   message opens a menu with Copy** (its text; `MessageMenu.tsx`, the chat list's `PointMenu`; Less,
   2026-12-16) and, on the members' chat page, Mark as unread (2026-12-18), on a person's message and on a saved reply; the browser keeps its own menu on a link,
@@ -1680,7 +1686,7 @@ networks.
   keeps 20 MB for one (`fileMaxOf`, 2026-12-21). Send works with files and no text. A send posts
   the files' name, type and size,
   keeps their bytes in memory under the ids metro.box gave (`holdSent`, paired by order and size),
-  then the watch uploads them one at a time to the box (`PUT /api/chat/files/<message>/<file>`, send
+  then the hand-over uploads them one at a time to the box (`PUT /api/chat/files/<message>/<file>`, send
   ticket in `x-metro-chat-ticket`, never in a url) before it starts the turn; an expired send ticket
   is renewed once per call (`…/messages/<id>/ticket`). Each file in the bubble shows its state (a
   spinner while it goes, dimmed while it waits, a red mark when it failed), the reply shows its

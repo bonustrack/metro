@@ -5,7 +5,7 @@ import { ForbiddenError, HttpError } from '@metro-labs/client/api/client';
 import { pollTurn, sendTurn, stopTurn, streamTurn, type TurnChoice, type TurnStart } from '@metro-labs/client/api/chat-turns';
 import { retryTicket, viewTicket } from '@metro-labs/client/api/chats';
 import { chatChoiceOf } from './chat-choice.js';
-import { hasSend, leaveForWatch, leftForWatch, takeSend, useSendsVersion, type Send } from './chat-sends.js';
+import { hasSend, leaveForWatch, leftForWatch, leftInChat, takeSend, useSendsVersion, type Send } from './chat-sends.js';
 import { settleUploads, uploadAll } from './chat-uploads.js';
 import { logError } from './log.js';
 
@@ -67,7 +67,7 @@ export async function withFreshTicket<T>(ticket: string, renew: () => Promise<st
 const renewing = <T>(opts: HandOptions, ticket: string, run: (ticket: string) => Promise<T>): Promise<{ ticket: string; value: T }> =>
   withFreshTicket(ticket, () => opts.api.resend(opts.chat, opts.message), run);
 
-export async function uploadFiles(opts: HandOptions, send: Send): Promise<{ ticket: string; lost: string[] }> {
+async function uploadFiles(opts: HandOptions, send: Send): Promise<{ ticket: string; lost: string[] }> {
   let ticket = send.ticket;
   const put = async (file: ChatFile, body: ChatFileBody): Promise<void> => {
     try {
@@ -80,26 +80,57 @@ export async function uploadFiles(opts: HandOptions, send: Send): Promise<{ tick
   return { ticket, lost };
 }
 
-export async function startTurn(opts: HandOptions, send: Send, ticket: string): Promise<TurnStart> {
+async function startTurn(opts: HandOptions, send: Send, ticket: string): Promise<TurnStart> {
   const choice = opts.choice?.() ?? {};
   const start = (current: string): Promise<TurnStart> => opts.api.send(opts.host, current, send.text, choice, send.context ?? null);
-  if (send.files.length === 0) return start(ticket);
+  if (send.files.length === 0 && send.tried !== true) return start(ticket);
   return (await renewing(opts, ticket, start)).value;
 }
 
-async function handNow(opts: HandOptions): Promise<void> {
-  const send = takeSend(opts.message);
-  if (send === null) return;
-  let ticket = send.ticket;
-  try {
-    const uploaded = send.files.length === 0 ? { ticket, lost: [] } : await uploadFiles(opts, send);
-    ticket = uploaded.ticket;
-    await startTurn(opts, send, ticket);
-    settleUploads(opts.message, send.files, uploaded.lost);
-  } catch (err) {
-    leaveForWatch(opts.message, { ...send, ticket });
-    throw err;
+interface Follower {
+  show: () => void;
+  keeps: () => boolean;
+}
+
+const handings = new Map<string, Handing>();
+
+export class Handing {
+  phase: 'uploading' | 'starting';
+  follower: Follower | null = null;
+  readonly done: Promise<TurnStart>;
+
+  constructor(private readonly opts: HandOptions, private readonly send: Send) {
+    this.phase = send.files.length === 0 ? 'starting' : 'uploading';
+    handings.set(opts.message, this);
+    this.done = this.run();
   }
+
+  private async run(): Promise<TurnStart> {
+    const { opts, send } = this;
+    let uploaded: { ticket: string; lost: string[] } = { ticket: send.ticket, lost: [] };
+    try {
+      if (send.files.length > 0) uploaded = await uploadFiles(opts, send);
+      this.phase = 'starting';
+      this.follower?.show();
+      const started = await startTurn(opts, send, uploaded.ticket);
+      settleUploads(opts.message, send.files, uploaded.lost);
+      return started;
+    } catch (err) {
+      if (this.follower?.keeps() !== true) leaveForWatch(opts.chat, opts.message, { ...send, ticket: uploaded.ticket });
+      throw err;
+    } finally {
+      handings.delete(opts.message);
+    }
+  }
+}
+
+export const handingOf = (message: string): Handing | null => handings.get(message) ?? null;
+
+export const beingHanded = (message: string): boolean => hasSend(message) || handings.has(message);
+
+async function handNow(opts: HandOptions): Promise<void> {
+  const send = leftInChat(opts.chat) ? null : takeSend(opts.message);
+  if (send !== null) await new Handing(opts, send).done;
 }
 
 export const handQueued = (opts: HandOptions): Promise<void> => inOrder(opts.chat, () => handNow(opts));
@@ -111,7 +142,12 @@ async function filesOnly(opts: HandOptions): Promise<void> {
   settleUploads(opts.message, send.files, lost);
 }
 
-export const handAside = (opts: HandOptions): Promise<void> => inOrder(opts.chat, () => filesOnly(opts));
+const handAside = (opts: HandOptions): Promise<void> => inOrder(opts.chat, () => filesOnly(opts));
+
+export function handSent(host: string, chat: string, message: string, aside = false): void {
+  const hand = aside ? handAside : handQueued;
+  hand({ api: TURN_API, host, chat, message, choice: () => chatChoiceOf(chat) }).catch(logError('chat hand-off'));
+}
 
 export function useHandOver(on: boolean, host: string | null, chat: string, later: readonly string[]): void {
   const version = useSendsVersion();
@@ -120,7 +156,7 @@ export function useHandOver(on: boolean, host: string | null, chat: string, late
     if (!on || host === null || waiting === '') return;
     for (const message of waiting.split(' ')) {
       if (leftForWatch(message)) return;
-      if (hasSend(message)) handQueued({ api: TURN_API, host, chat, message, choice: () => chatChoiceOf(chat) }).catch(logError('chat hand-off'));
+      if (hasSend(message)) handSent(host, chat, message);
     }
   }, [on, host, chat, waiting, version]);
 }

@@ -28,6 +28,7 @@ import type { ModelSource } from './ModelName.js';
 import { keepModel, modelFor, type ModelChoice } from '../../lib/chat-choice.js';
 import { effortFor, keepEffort, type EffortChoice } from '../../lib/chat-effort.js';
 import { fileInputOf, fileMaxOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
+import { handSent } from '../../lib/chat-handover.js';
 import { changeChatTags, changeChatView, chatGate, holdSent, putChat, skillsSourceOf, useBoxStatus, useChatsQuery, useChatViewQuery } from '../../lib/chat-queries.js';
 import { logError } from '../../lib/log.js';
 import { useKeyboardShown } from '../../lib/keyboard-shown.js';
@@ -179,6 +180,7 @@ function Start({ boxes, saved, initial, onPrivate }: StartProps): ReactNode {
     keepEffort(started.chat.id, effortFor(status, effort));
     keepModel(started.chat.id, modelFor(status, model));
     holdSent(started.message, started.ticket, text, files);
+    handSent(server.host, started.chat.id, started.message.id);
     await putChat(client, started.chat);
     if (project !== null && started.chat.tags.project === null) changeChatTags(client, started.chat, { project }).catch(logError('new chat project'));
     go({ kind: 'chat', id: started.chat.id });

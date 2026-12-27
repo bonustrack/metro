@@ -45,6 +45,26 @@ function anchorsOf(messages: readonly ChatMessage[]): Map<string, string> {
   return anchors;
 }
 
+function askedAt(messages: readonly ChatMessage[]): Map<string, number> {
+  const asked = new Map<string, number>();
+  for (const { id, role, at, answeredBy } of messages) {
+    if (role !== 'user') continue;
+    asked.set(id, at);
+    if (answeredBy !== null && !asked.has(answeredBy)) asked.set(answeredBy, at);
+  }
+  return asked;
+}
+
+export function replyWaits(messages: readonly ChatMessage[]): Map<string, number> {
+  const asked = askedAt(messages);
+  const waits = new Map<string, number>();
+  for (const { id, at, replyTo, reply } of messages) {
+    const since = asked.get(id) ?? asked.get(replyTo ?? '');
+    if (since !== undefined && reply?.ms !== undefined) waits.set(id, Math.max(reply.ms, at - since));
+  }
+  return waits;
+}
+
 export const retryList = (run: readonly ChatMessage[], target: ChatMessage, queue: boolean): readonly ChatMessage[] => (queue ? run : [target]);
 
 export function threadOrder(messages: readonly ChatMessage[]): ChatMessage[] {

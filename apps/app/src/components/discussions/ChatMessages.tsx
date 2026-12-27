@@ -22,7 +22,7 @@ import { ReplyParts, type Answer } from './ChatParts.js';
 import { MessageMenu } from './MessageMenu.js';
 import type { AnsweredBy } from '../../lib/chat-answered.js';
 import { isOutgoing } from '../../lib/chat-outbox.js';
-import { answeredIds, dayBreaks, modelSwitches } from '../../lib/chat-order.js';
+import { answeredIds, dayBreaks, modelSwitches, replyWaits } from '../../lib/chat-order.js';
 import { mentionMarkdown } from '../../lib/mention-menu.js';
 import { MentionPeopleContext } from '../../lib/mention-people.js';
 import { skillMarkdown, skillOfHref, SkillLinksContext } from '../../lib/skill-links.js';
@@ -200,6 +200,7 @@ interface RowProps {
   agent: AgentFace;
   answered: boolean;
   answeredBy: AnsweredBy | undefined;
+  waited: number | undefined;
   onAnswer: Answer;
 }
 
@@ -213,9 +214,9 @@ function ChatEvent({ message, people, me, agent }: Pick<RowProps, 'message' | 'p
   return <EventLine {...faceOf(message, people, agent)} time={timeOf(message.at)} words={eventWords(message.event, people, me)} />;
 }
 
-const MessageRow = memo(function MessageRow({ message, people, me, agent, answered, answeredBy, onAnswer }: RowProps): ReactNode {
+const MessageRow = memo(function MessageRow({ message, people, me, agent, answered, answeredBy, waited, onAnswer }: RowProps): ReactNode {
   if (message.role === 'event') return <ChatEvent message={message} people={people} me={me} agent={agent} />;
-  if (message.role !== 'user') return <StoredReply message={message} agent={agent} answeredBy={answeredBy} onAnswer={onAnswer} />;
+  if (message.role !== 'user') return <StoredReply message={message} agent={agent} answeredBy={answeredBy} waited={waited} onAnswer={onAnswer} />;
   if (me !== null && message.author === me) return <OwnMessage message={message} answered={answered} />;
   return <UserMessage message={message} author={personOf(people, message.author)} answered={answered} />;
 });
@@ -250,6 +251,7 @@ export function threadRows({ messages, keyOf, people, me, agent, live, liveAfter
   const answered = answeredIds(messages);
   const breaks = dayBreaks(messages);
   const switches = modelSwitches(messages);
+  const waits = replyWaits(messages);
   const after = placedAfter(messages, liveAfter);
   const rows: ReactElement[] = [];
   for (const message of messages) {
@@ -257,7 +259,7 @@ export function threadRows({ messages, keyOf, people, me, agent, live, liveAfter
     if (breaks.has(message.id)) rows.push(<DayLine key={`day:${key}`} at={message.at} />);
     const model = switches.get(message.id);
     if (model !== undefined) rows.push(<ModelSwitchLine key={`model:${key}`} from={model.from} to={model.to} providers={providers} author={faceOf(message, people, agent)} time={timeOf(message.at)} />);
-    rows.push(<MessageRow key={key} message={message} people={people} me={me} agent={agent} answered={answered.has(message.id)} answeredBy={answeredBy?.get(message.id)} onAnswer={onAnswer} />);
+    rows.push(<MessageRow key={key} message={message} people={people} me={me} agent={agent} answered={answered.has(message.id)} answeredBy={answeredBy?.get(message.id)} waited={waits.get(message.id)} onAnswer={onAnswer} />);
     if (live !== null && message.id === after) rows.push(live);
   }
   if (live !== null && after === null) rows.push(live);
@@ -269,10 +271,10 @@ function storedOf(message: ChatMessage): { parts: ChatPart[]; state: ReplyState 
   return { parts: reply?.parts ?? [], state: reply?.state ?? null, error: reply?.error ?? null, ms: reply?.ms ?? null };
 }
 
-function StoredReply({ message, agent, answeredBy, onAnswer }: { message: ChatMessage; agent: AgentFace; answeredBy: AnsweredBy | undefined; onAnswer: Answer }): ReactNode {
+function StoredReply({ message, agent, answeredBy, waited, onAnswer }: Pick<RowProps, 'message' | 'agent' | 'answeredBy' | 'waited' | 'onAnswer'>): ReactNode {
   const { parts, state, error, ms } = storedOf(message);
   const text = replyText(shownParts(parts, true, state, error));
-  const footer = <ReplyFooter text={text} took={ms} />;
+  const footer = <ReplyFooter text={text} took={waited ?? ms} />;
   const note = answeredBy === undefined ? undefined : <AnsweredLine answered={answeredBy} />;
   return (
     <MessageMenu text={text}>

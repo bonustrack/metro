@@ -4,7 +4,7 @@ import { HttpError, NotFoundError } from '@metro-labs/client/api/client';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { handQueued, inOrder } from '../src/lib/chat-handover.ts';
-import { composerAction, dayBreaks, firstAnchor, liveAnchor, modelSwitches, pendingRun, queueAllowed, retryList, threadOrder } from '../src/lib/chat-order.ts';
+import { composerAction, dayBreaks, firstAnchor, liveAnchor, modelSwitches, pendingRun, queueAllowed, replyWaits, retryList, threadOrder } from '../src/lib/chat-order.ts';
 import { outboxView, outgoingMessage, outgoingOf, sendOutgoing } from '../src/lib/chat-outbox.ts';
 import { hasSend, leftForWatch, rememberSend, takeSend } from '../src/lib/chat-sends.ts';
 import { dockState, noteKind, replyEnded, TurnWatch, type LiveTurn, type TurnApi } from '../src/lib/chat-turn.ts';
@@ -154,6 +154,21 @@ describe('the order of a chat with messages that waited', () => {
     const base = new Date(2026, 11, 1, 23, 0).getTime();
     const thread = [asked('m1', { at: base }), reply('r1', 'm1', { at: base + day }), asked('m2', { at: base + 60_000 }), asked('m3', { at: base + day + 60_000 })];
     expect([...dayBreaks(thread)]).toEqual(['r1']);
+  });
+});
+
+describe('the time under a saved reply', () => {
+  const ended = (ms?: number): Partial<ChatMessage> => ({ at: 60_000, reply: { parts: [], state: 'done', error: null, ...(ms === undefined ? {} : { ms }) } });
+
+  test('counts from the first message the reply answers, so the wait before the agent started is in it', () => {
+    expect([...replyWaits([asked('m1', { at: 4_000 }), reply('r1', 'm1', ended(6_000))])]).toEqual([['r1', 56_000]]);
+    const waited = [asked('m1', { at: 10_000, answeredBy: 'r1' }), asked('m2', { at: 30_000, answeredBy: 'r1' }), reply('r1', 'm2', ended(6_000))];
+    expect(replyWaits(waited).get('r1')).toBe(50_000);
+  });
+
+  test('is never under what the box measured, and a reply with no time or no message on the page gets none', () => {
+    expect(replyWaits([asked('m1', { at: 59_000 }), reply('r1', 'm1', ended(6_000))]).get('r1')).toBe(6_000);
+    expect(replyWaits([asked('m1'), reply('old', 'm1', ended()), reply('r2', 'gone', ended(6_000))]).size).toBe(0);
   });
 });
 

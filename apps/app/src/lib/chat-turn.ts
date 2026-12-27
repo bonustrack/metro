@@ -5,11 +5,11 @@ import { ForbiddenError, NotFoundError } from '@metro-labs/client/api/client';
 import type { Delivery, StreamHandlers, TurnChoice, TurnView } from '@metro-labs/client/api/chat-turns';
 import { refreshChat, refreshChats, sendChatMessage } from './chat-queries.js';
 import { chatChoiceOf } from './chat-choice.js';
-import { busyChat, inOrder, startTurn, TURN_API, uploadFiles, type HandOptions, type TurnApi } from './chat-handover.js';
+import { busyChat, Handing, handingOf, inOrder, TURN_API, type HandOptions, type TurnApi } from './chat-handover.js';
 import { bounded, pause, streamed } from './chat-live.js';
-import { takeGoOns, takeSend, type Send } from './chat-sends.js';
+import { takeGoOns, takeSend } from './chat-sends.js';
 import { refuseWatch, WATCH_API } from './chat-watch.js';
-import { settleUploads, uploadsRunning } from './chat-uploads.js';
+import { uploadsRunning } from './chat-uploads.js';
 import { logError } from './log.js';
 import { queryError } from './queries.js';
 
@@ -103,7 +103,6 @@ export class TurnWatch {
   private known = false;
   private stopWanted = false;
   private stopSent = false;
-  private lost: string[] = [];
   private noStream = false;
 
   constructor(private readonly opts: WatchOptions) {}
@@ -139,51 +138,39 @@ export class TurnWatch {
     return false;
   }
 
-  private async start(): Promise<boolean> {
-    const send = takeSend(this.opts.message);
-    return send === null ? true : this.hand(send);
-  }
-
   private handOptions(): HandOptions {
     const { api, host, chat, message, choice } = this.opts;
     return { api, host, chat, message, ...(choice === undefined ? {} : { choice }) };
   }
 
-  private hand(send: Send): Promise<boolean> {
-    return inOrder(this.opts.chat, () => this.handNow(send));
+  private hand(): Promise<boolean> | null {
+    const send = takeSend(this.opts.message);
+    if (send !== null) return inOrder(this.opts.chat, () => this.follow(new Handing(this.handOptions(), send)));
+    const handing = handingOf(this.opts.message);
+    return handing === null ? null : this.follow(handing);
   }
 
-  private async handNow(send: Send): Promise<boolean> {
+  private async follow(handing: Handing): Promise<boolean> {
+    const show = (): void => { this.show({ phase: handing.phase }); };
+    handing.follower = { show, keeps: () => this.stopWanted || !this.opts.signal.aborted };
     this.answers = [this.opts.message];
-    const ticket = send.files.length === 0 ? send.ticket : await this.upload(send);
-    if (ticket === null) return false;
-    this.show({ phase: 'starting' });
-    let queued = false;
+    show();
     try {
-      queued = (await startTurn(this.handOptions(), send, ticket)).queued;
-    } catch (err) {
-      if (!busyChat(err)) return this.failed(err, 'send');
-      this.show({ phase: 'idle' });
+      const { queued } = await handing.done;
+      this.known = true;
+      if (queued) this.answers = [];
+      this.show({ phase: queued ? 'waiting' : 'live' });
+      this.sendStop();
       return true;
+    } catch (err) {
+      return this.notHanded(err, handing.phase === 'uploading');
     }
-    settleUploads(this.opts.message, send.files, this.lost);
-    this.known = true;
-    if (queued) this.answers = [];
-    this.show({ phase: queued ? 'waiting' : 'live' });
-    this.sendStop();
-    return true;
   }
 
-  private async upload(send: Send): Promise<string | null> {
-    this.show({ phase: 'uploading' });
-    try {
-      const uploaded = await uploadFiles(this.handOptions(), send);
-      this.lost = uploaded.lost;
-      return uploaded.ticket;
-    } catch (err) {
-      this.show({ phase: 'failed', error: filesFailed(err), again: 'send' });
-      return null;
-    }
+  private notHanded(err: unknown, files: boolean): boolean {
+    if (!files && !busyChat(err)) return this.failed(err, 'send');
+    this.show(files ? { phase: 'failed', error: filesFailed(err), again: 'send' } : { phase: 'idle' });
+    return !files;
   }
 
   private async refused(err: unknown): Promise<boolean> {
@@ -197,8 +184,8 @@ export class TurnWatch {
   }
 
   private async notYet(): Promise<boolean> {
-    const send = takeSend(this.opts.message);
-    if (send !== null) return this.hand(send);
+    const handed = this.hand();
+    if (handed !== null) return handed;
     if (Date.now() - this.opts.sentAt > STARTING_MS && !uploadsRunning(this.opts.message)) {
       this.show({ phase: 'missing', again: 'send' });
       return false;
@@ -259,7 +246,7 @@ export class TurnWatch {
   }
 
   async run(): Promise<void> {
-    if (!(await this.start())) return;
+    if ((await this.hand()) === false) return;
     let going = true;
     while (going && !this.opts.signal.aborted) {
       try {
@@ -318,7 +305,7 @@ export function useLiveTurn(host: string | null, chat: string, pending: Pending 
     const onDone = (delivery: Delivery): void => {
       reread();
       if (delivery !== 'saved') return;
-      for (const text of takeGoOns(message)) sendChatMessage(client, chat, text).catch(logError('chat go on'));
+      for (const text of takeGoOns(message)) sendChatMessage(client, host, chat, text).catch(logError('chat go on'));
     };
     const onStopFailed = (error: string): void => {
       setStopping(false);

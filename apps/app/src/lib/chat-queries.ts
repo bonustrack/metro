@@ -13,6 +13,7 @@ import { CHATS_LISTED_MAX, type ChatListView, type ChatTagOptions, type ChatTags
 import { replySettling, SETTLE_POLL_MS } from './chat-answered.js';
 import { fileInputOf, pairFiles, type PickedFile } from './chat-files.js';
 import { pinOrder } from './chat-groups.js';
+import { handSent } from './chat-handover.js';
 import { rememberSend } from './chat-sends.js';
 import { holdFiles } from './chat-uploads.js';
 import { keepUnread, keptUnread, releaseUnread } from './kept-unread.js';
@@ -271,13 +272,14 @@ export function holdSent(message: ChatMessage, ticket: string, text: string, pic
   rememberSend(message.id, ticket, text, message.files, context);
 }
 
-export async function sendChatMessage(client: QueryClient, id: string, text: string, picked: readonly PickedFile[] = [], model: SentModel | null = null): Promise<ChatMessage> {
+export async function sendChatMessage(client: QueryClient, host: string, id: string, text: string, picked: readonly PickedFile[] = [], model: SentModel | null = null): Promise<ChatMessage> {
   releaseUnread(id);
   const sent = await postChatMessage(id, text, picked.map(fileInputOf), model).catch((err: unknown) => {
     if (err instanceof HttpError && err.status === 409) refreshChat(client, id).catch(logError('chat refresh'));
     throw err;
   });
   holdSent(sent.message, sent.ticket, text, picked, sent.context);
+  handSent(host, id, sent.message.id, sent.message.aside);
   await showSent(client, id, sent.message);
   refreshChats(client).catch(logError('chat list'));
   return sent.message;
