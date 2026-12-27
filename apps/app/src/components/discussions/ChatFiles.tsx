@@ -126,7 +126,7 @@ export function MessageFiles({ message, files, settled }: { message: string; fil
   const uploads = useUploads(message);
   if (files.length === 0) return null;
   return (
-    <Row wrap gap={8}>
+    <Row wrap align="start" gap={8}>
       {files.map((file, index) => <FileView key={String(index)} file={file} state={uploadStateOf(uploads, file.id)} settled={settled} />)}
     </Row>
   );
