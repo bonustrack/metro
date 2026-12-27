@@ -7,6 +7,7 @@ import { ListPane, type PaneLink } from './ListPane.js';
 import { SECTION_ICONS } from './section-icons.js';
 import { SETTINGS_SECTIONS, type ShellSectionId } from '../../lib/shell-sections.js';
 import { useWaitingTotal } from '../../lib/agent-status.js';
+import { useIsNarrow } from '../../lib/media.js';
 import { useOperator } from '../../lib/operator.js';
 
 const ADMIN = routeHash({ kind: 'admin' });
@@ -22,7 +23,7 @@ function AdminRow({ selected }: { selected: boolean }): ReactNode {
 }
 
 export function SettingsPane({ section, admin }: { section: ShellSectionId | null; admin: boolean }): ReactNode {
-  const back: PaneLink = { label: 'Back to chats', to: routeHash({ kind: 'chat-home' }) };
+  const back: PaneLink | undefined = useIsNarrow() ? undefined : { label: 'Back to chats', to: routeHash({ kind: 'chat-home' }) };
   return (
     <>
       <ListPane title="Settings" back={back}>

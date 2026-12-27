@@ -9,6 +9,7 @@ import { useHover } from './ui/hover.js';
 interface RouteLinkProps {
   to: string;
   label?: string;
+  selected?: boolean;
   style?: StyleProp<ViewStyle>;
   hoverStyle?: StyleProp<ViewStyle>;
   onPress?: (event: { preventDefault: () => void }) => void;
@@ -34,7 +35,7 @@ function LinkPress({ onClick, onPress, ...props }: LinkPressProps): ReactNode {
   return <Pressable {...props} onPress={onClick ?? onPress} />;
 }
 
-export function RouteLink({ to, label, style, hoverStyle, onPress, onHoverIn, onHoverOut, onContextMenu, children }: RouteLinkProps): ReactNode {
+export function RouteLink({ to, label, selected, style, hoverStyle, onPress, onHoverIn, onHoverOut, onContextMenu, children }: RouteLinkProps): ReactNode {
   const [hovered, hover] = useHover();
   const enter = (event: { currentTarget: unknown }): void => {
     hover.onHoverIn();
@@ -47,7 +48,7 @@ export function RouteLink({ to, label, style, hoverStyle, onPress, onHoverIn, on
   const frame = StyleSheet.flatten([style, hovered ? hoverStyle : null]);
   return (
     <Link href={pathOfHash(to)} asChild push replace={false} onPress={onPress}>
-      <LinkPress accessibilityLabel={label} onHoverIn={enter} onHoverOut={leave} style={frame} {...contextMenuProps(onContextMenu)} {...holdProps(onContextMenu)}>
+      <LinkPress accessibilityLabel={label} accessibilityState={selected === undefined ? undefined : { selected }} onHoverIn={enter} onHoverOut={leave} style={frame} {...contextMenuProps(onContextMenu)} {...holdProps(onContextMenu)}>
         {children}
       </LinkPress>
     </Link>

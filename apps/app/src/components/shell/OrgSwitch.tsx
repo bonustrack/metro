@@ -32,7 +32,7 @@ function Names({ name, organization }: { name: string; organization: string }): 
   );
 }
 
-function faceOf(): { seed: string; src: string | null; name: string } {
+export function faceOf(): { seed: string; src: string | null; name: string } {
   const user = activeAccount()?.user;
   return { seed: user?.id ?? 'account', src: user?.picture ?? null, name: user?.name ?? user?.email ?? 'Account' };
 }

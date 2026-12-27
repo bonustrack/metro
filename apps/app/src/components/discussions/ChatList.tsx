@@ -27,14 +27,13 @@ import { ViewButton, ViewOptions } from './ChatViewMenu.js';
 import { HEAD_BOTTOM, HEAD_TOP, SectionHead } from './ChatSectionHead.js';
 import { PinItem, PinList } from './PinDrag.js';
 import { SectionItem, SectionList, sectionHandle, useFailedOrder } from './SectionDrag.js';
-import { useDraftChats, useDraftMap } from '../../lib/chat-drafts.js';
+import { useDraftMap } from '../../lib/chat-drafts.js';
 import { hasChatField } from '../../lib/chat-fields.js';
-import { filteredChats } from '../../lib/chat-filters.js';
-import { useNow } from '../../lib/use-now.js';
 import { chatListSections, type ChatListSection } from '../../lib/chat-groups.js';
 import { useChatPreviews, useChatsQuery, useChatViewQuery, useTagOptionsQuery } from '../../lib/chat-queries.js';
 import { openJump } from '../../lib/jump-store.js';
 import { toggleChatSection, useCollapsedSections } from '../../lib/chat-sections.js';
+import { unreadCount, useShownChats } from '../../lib/shown-chats.js';
 import { useIsNarrow, useIsTouch } from '../../lib/media.js';
 import { queryError, useOrganizationQuery, useServersQuery } from '../../lib/queries.js';
 
@@ -108,7 +107,7 @@ function Section({ section, selected, first, movable = false, row }: { section: 
   return (
     <View onPointerEnter={hover.onHoverIn} onPointerMove={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
       <SectionHead label={section.label} pinned={section.id === 'pinned'} collapsed={collapsed} count={section.chats.length}
-        unread={collapsed ? section.chats.filter((chat) => chat.activity === 'unread').length : 0}
+        unread={collapsed ? unreadCount(section.chats) : 0}
         working={section.chats.some((chat) => chat.activity === 'working')}
         sectionHovered={hovered} onToggle={() => { toggleChatSection(section.id); }} action={touch && !first ? null : <ViewButton id={section.id} first={first} shown={touch || hovered} onClose={hover.onHoverOut} />}
         wrapToggle={movable ? sectionHandle : undefined} />
@@ -176,13 +175,12 @@ function Results({ chats, view, options, selected, clear }: ResultsProps): React
   const filters = view.filters ?? [];
   const showLastMessage = hasChatField(view.fields, 'lastMessage');
   useChatPreviews(showLastMessage);
-  const drafts = useDraftChats(filters.some((filter) => filter.field === 'has' && filter.value === 'draft'));
   const draftMap = useDraftMap(showLastMessage);
   const org = useOrganizationQuery().data;
   const servers = useServersQuery().data;
   const me = activeAccount()?.user.id ?? null;
   const row = useMemo<RowContext>(() => ({ fields: view.fields, drafts: draftMap, me, org, servers }), [view.fields, draftMap, me, org, servers]);
-  const shown = filteredChats(chats, filters, useNow(60_000), drafts);
+  const shown = useShownChats(chats, filters);
   if (shown.length === 0) return (
     <Column gap={10} padding={{ top: HEAD_TOP }}>
       <Row align="center" padding={{ left: PANE_GUTTER }}>

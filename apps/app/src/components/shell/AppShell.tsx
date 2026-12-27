@@ -11,11 +11,12 @@ import { Crumbs } from '../ui/PageHeader.js';
 import { PaneResizeHandle } from './PaneResizeHandle.js';
 import { MiniPane } from './MiniPane.js';
 import { PaneFooter } from './PaneFooter.js';
+import { PhoneFooter } from './PhoneFooter.js';
 import { SettingsPane } from './SettingsPane.js';
 import { RailTipLayer } from './RailTipLayer.js';
 import { SwipeBack } from './SwipeBack.js';
 import { TopBarFrame } from './TopBar.js';
-import { isAdminSelection, isPhonePane, phoneBackLabel, phoneBackOf, shellSectionOf } from '../../lib/shell-sections.js';
+import { isAdminSelection, isPhonePane, phoneBackLabel, phoneBackOf, phoneTabOf, shellSectionOf } from '../../lib/shell-sections.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { go } from '../../lib/nav.js';
 import { useServersQuery } from '../../lib/queries.js';
@@ -111,7 +112,7 @@ function PhonePage({ selection, dock, fill = false, children }: { selection: Sel
       </Column>
     );
   return (
-    <Column gap={24} padding={{ x: PHONE_PAD, top, bottom: insets.bottom + PHONE_BOTTOM }}>
+    <Column gap={24} padding={{ x: PHONE_PAD, top, bottom: PHONE_BOTTOM + (phoneTabOf(selection) === null ? insets.bottom : 0) }}>
       <Column>
         <PhoneBack selection={selection} />
       </Column>
@@ -120,17 +121,17 @@ function PhonePage({ selection, dock, fill = false, children }: { selection: Sel
   );
 }
 
-function PhonePane({ selection, onLock, list }: Pick<AppShellProps, 'selection' | 'onLock' | 'list'>): ReactNode {
+function PhonePane({ selection, list }: Pick<AppShellProps, 'selection' | 'list'>): ReactNode {
   const palette = useKitPalette();
   const insets = useSafeAreaInsets();
   const menu = selection.kind === 'menu';
   useDocumentTitle(menu ? 'Settings' : 'Chats');
   return (
-    <Column weight={1} padding={{ top: insets.top, bottom: insets.bottom }} background={palette.bg} style={FULL_PANE}>
+    <Column weight={1} padding={{ top: insets.top }} background={palette.bg} style={FULL_PANE}>
       <Column weight={1} minHeight={0}>
         {menu ? <SettingsPane section={null} admin={false} /> : list}
       </Column>
-      <PaneFooter onLock={onLock} />
+      <PhoneFooter tab={menu ? 'settings' : 'chats'} />
       <RailTipLayer />
     </Column>
   );
@@ -150,13 +151,15 @@ function PhoneChat({ selection, swipes, children }: { selection: Selection; swip
   return <SwipeBack page={selection.id} off={selection.worker !== undefined} onBack={backToChats}>{page}</SwipeBack>;
 }
 
-function PhoneDetail({ selection, dock, swipes, children }: { selection: Selection; dock: boolean; swipes: boolean; children: ReactNode }): ReactNode {
+function PhoneDetail({ selection, dock, swipes, bare, children }: { selection: Selection; dock: boolean; swipes: boolean; bare: boolean; children: ReactNode }): ReactNode {
   if (dock && !WEB && (selection.kind === 'chat' || selection.kind === 'chat-new')) return <PhoneChat selection={selection} swipes={swipes}>{children}</PhoneChat>;
+  const tab = bare ? null : phoneTabOf(selection);
   return (
     <Column weight={1}>
       <PageScroll>
         <PhonePage selection={selection} dock={dock}>{children}</PhonePage>
       </PageScroll>
+      {tab === null ? null : <PhoneFooter tab={tab} />}
     </Column>
   );
 }
@@ -176,19 +179,19 @@ const swipesBack = (selection: Selection, list: ReactNode): boolean => keepsPane
 
 const peeksUnder = (swipes: boolean, selection: Selection): boolean => swipes && selection.kind === 'chat' && selection.worker === undefined;
 
-function PhoneShell({ selection, onLock, list, dock = false, bare = false, children }: AppShellProps): ReactNode {
+function PhoneShell({ selection, list, dock = false, bare = false, children }: AppShellProps): ReactNode {
   const shown = isPhonePane(selection) && !bare;
   const swipes = !shown && swipesBack(selection, list);
   const peeks = peeksUnder(swipes, selection);
-  if (WEB && shown) return <PhonePane selection={selection} onLock={onLock} list={list} />;
+  if (WEB && shown) return <PhonePane selection={selection} list={list} />;
   return (
     <>
       {shown || keepsPane(list) ? (
         <KeptPane key="pane" shown={shown} under={peeks}>
-          <PhonePane selection={selection} onLock={onLock} list={list} />
+          <PhonePane selection={selection} list={list} />
         </KeptPane>
       ) : null}
-      {shown ? null : <PhoneDetail key="detail" selection={selection} dock={dock} swipes={swipes}>{children}</PhoneDetail>}
+      {shown ? null : <PhoneDetail key="detail" selection={selection} dock={dock} swipes={swipes} bare={bare}>{children}</PhoneDetail>}
     </>
   );
 }

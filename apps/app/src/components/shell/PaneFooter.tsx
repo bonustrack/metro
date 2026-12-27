@@ -8,15 +8,8 @@ import { side } from '../ui/edges.js';
 import { AVATAR_SIZE, CHAT_TOP_BAR, PANE_AXIS, PANE_GUTTER } from '../ui/sizes.js';
 import { AccountSwitch } from './OrgSwitch.js';
 import { topTip } from './RailTip.js';
-import { useIsNarrow } from '../../lib/media.js';
-import { settingsHome } from '../../lib/shell-sections.js';
 
 const ACCOUNT_PAD = 8;
-
-function SettingsLink(): ReactNode {
-  const narrow = useIsNarrow();
-  return <RoundLink to={routeHash(settingsHome(narrow))} label="Settings" icon="cog" tip={topTip('Settings')} />;
-}
 
 export function PaneFooter({ onLock }: { onLock: () => void }): ReactNode {
   const palette = useKitPalette();
@@ -25,7 +18,7 @@ export function PaneFooter({ onLock }: { onLock: () => void }): ReactNode {
       <Column weight={1} minWidth={0}>
         <AccountSwitch onLock={onLock} />
       </Column>
-      <SettingsLink />
+      <RoundLink to={routeHash({ kind: 'servers' })} label="Settings" icon="cog" tip={topTip('Settings')} />
     </Row>
   );
 }

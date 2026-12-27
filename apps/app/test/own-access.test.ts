@@ -102,7 +102,7 @@ describe('Sign in with Metro', () => {
 describe('where the pages live', () => {
   test('Your access sits with the account settings, and its approval page is full screen', () => {
     expect(shellSectionOf({ kind: 'access' })).toBeNull();
-    expect(phoneBackOf({ kind: 'access' })).toEqual({ kind: 'menu' });
+    expect(phoneBackOf({ kind: 'access' })).toEqual({ kind: 'settings' });
     expect(isFocusPage({ kind: 'access-approval', id: 'abcde' })).toBe(true);
     expect(isFocusPage({ kind: 'access' })).toBe(false);
   });

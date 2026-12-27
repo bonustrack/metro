@@ -596,8 +596,8 @@ nothing for `scripts/compat/probe.ts`. Rules: `docs/rules/APP.md` (The organizat
   so no new organization or agent takes it; one that already had it (not checked in production)
   keeps it, and the page addresses it by its id, as it does for `skills`.
 - **The page** (`memory/OrgMemory.tsx`, `memory/OrgMemoryGroups.tsx`, `lib/org-memory.ts`): Memory in
-  the Settings list after Skills (the shell has had no rail or tab bar since 2026-12-06, so a phone
-  opens it from the Settings list like every section). Reads and writes (tiles Reads, Writes, Notes
+  the Settings list after Skills (a phone opens it from the Settings list, the third tab of its
+  footer). Reads and writes (tiles Reads, Writes, Notes
   and Agents with memory, the two charts), By agent, Most read and Not read; one skeleton until the
   usage and the agent list answered; an `ErrorState` with Retry; an organization with no note says
   so, with Add an agent for an admin.

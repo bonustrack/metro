@@ -24,8 +24,6 @@ export const SHELL_SECTIONS: readonly ShellSection[] = [
 
 export const SETTINGS_SECTIONS: readonly ShellSection[] = SHELL_SECTIONS.filter((section) => section.id !== 'chats');
 
-export const settingsHome = (narrow: boolean): Selection => (narrow ? { ...MENU } : { kind: 'servers' });
-
 const SECTION_OF: Partial<Record<Kind, ShellSectionId>> = {
   servers: 'agents',
   menu: 'agents',
@@ -69,11 +67,15 @@ const ADMIN_KINDS = new Set<Kind>(['admin', 'admin-users', 'admin-organizations'
 
 export const isAdminSelection = (s: Selection): s is AdminSelection => ADMIN_KINDS.has(s.kind);
 
-const SECTION_ROOTS = new Set<Kind>(['servers', 'machines', 'org-connectors', 'org-skills', 'org-memory', 'org-models', 'organization', 'members']);
+const SECTION_ROOTS = new Set<Kind>(['machines', 'org-connectors', 'org-skills', 'org-memory', 'org-models', 'organization', 'members']);
 
 const PHONE_PANES = new Set<Kind>(['none', 'chat-home', 'menu']);
 
 const MENU: Selection = { kind: 'menu' };
+
+export type PhoneTab = 'chats' | 'agents' | 'settings' | 'account';
+
+const PHONE_TABS: Partial<Record<Kind, PhoneTab>> = { none: 'chats', 'chat-home': 'chats', servers: 'agents', menu: 'settings', settings: 'account' };
 
 export function shellSectionOf(selection: Selection): ShellSectionId | null {
   if ('project' in selection) return 'agents';
@@ -85,6 +87,8 @@ const SCHEDULED = new Set<Kind>(['org-scheduled', 'org-routine', 'org-routine-ne
 export const isScheduled = (selection: Selection): boolean => SCHEDULED.has(selection.kind);
 
 export const isPhonePane = (selection: Selection): boolean => PHONE_PANES.has(selection.kind);
+
+export const phoneTabOf = (selection: Selection): PhoneTab | null => PHONE_TABS[selection.kind] ?? null;
 
 const BACK_TO: Partial<Record<Kind, Selection>> = {
   'org-route': { kind: 'org-models' },
@@ -98,13 +102,12 @@ const BACK_TO: Partial<Record<Kind, Selection>> = {
   'org-scheduled': { kind: 'chat-home' },
   'org-routine': { kind: 'org-scheduled' },
   'org-routine-new': { kind: 'org-scheduled' },
-  settings: MENU,
-  access: MENU,
+  access: { kind: 'settings' },
 };
 
 const OWN_BACK = new Set<Kind>(['org-skill-revision', 'org-memory-store', 'org-memory-note-new', 'chat']);
 
-const drawsOwnBack = (selection: Selection): boolean => isPhonePane(selection) || isAdminSelection(selection) || OWN_BACK.has(selection.kind);
+const drawsOwnBack = (selection: Selection): boolean => phoneTabOf(selection) !== null || isAdminSelection(selection) || OWN_BACK.has(selection.kind);
 
 export function phoneBackOf(selection: Selection): Selection | null {
   if (drawsOwnBack(selection)) return null;
@@ -119,6 +122,7 @@ export function phoneBackOf(selection: Selection): Selection | null {
 
 export function phoneBackLabel(back: Selection, servers: readonly Server[] | undefined): string {
   if (back.kind === 'menu') return 'Settings';
+  if (back.kind === 'settings') return 'Account';
   const section = SHELL_SECTIONS.find((s) => s.target.kind === back.kind);
   if (section !== undefined) return section.label;
   const server = 'project' in back ? servers?.find((s) => s.id === back.project) : undefined;

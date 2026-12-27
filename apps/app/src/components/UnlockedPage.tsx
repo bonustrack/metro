@@ -112,16 +112,17 @@ function machinesPage(selection: Selection): ReactNode {
   return selection.kind === 'machine' ? <MachinePage key={selection.id} id={selection.id} tab={selection.tab} path={selection.path} /> : null;
 }
 
-function organizationHome(selection: Selection, narrow: boolean): ReactNode {
+function organizationHome({ selection, narrow, onLock }: PageProps): ReactNode {
   if (selection.kind === 'org-role') return <RolePage id={selection.id} />;
-  if (selection.kind === 'settings') return <Settings />;
+  if (selection.kind === 'settings') return <Settings onLock={onLock} />;
   if (selection.kind === 'access') return <AccessPage />;
   if (selection.kind !== 'organization' && selection.kind !== 'members') return null;
   return narrow ? <OrganizationRoot /> : <Organization />;
 }
 
-function organizationPage({ selection, narrow }: PageProps): ReactNode {
-  return chatPage(selection) ?? scheduledPage(selection) ?? skillsPage(selection) ?? memoryPage(selection) ?? connectorsPage(selection) ?? machinesPage(selection) ?? modelsPage(selection, narrow) ?? organizationHome(selection, narrow);
+function organizationPage(props: PageProps): ReactNode {
+  const { selection, narrow } = props;
+  return chatPage(selection) ?? scheduledPage(selection) ?? skillsPage(selection) ?? memoryPage(selection) ?? connectorsPage(selection) ?? machinesPage(selection) ?? modelsPage(selection, narrow) ?? organizationHome(props);
 }
 
 function SectionPage(props: PageProps): ReactNode {

@@ -1268,8 +1268,9 @@ networks.
 
 ## The page (`apps/app/src/components/discussions/`)
 
-- **The chats list is the shell's sidebar** (there is no rail and no tab bar since 2026-12-06, see
-  `docs/rules/APP.md`; a narrow screen shows the list or the chat, one at a time). It shows
+- **The chats list is the shell's sidebar** (there is no rail since 2026-12-06, see
+  `docs/rules/APP.md`; a narrow screen shows the list, with the phone footer under it, or the chat,
+  one at a time). It shows
   Pinned then Recent (14 px capitals; the pinned chats are dragged into the person's own order like
   Stage's pins, `PinDrag.tsx` with the kit's `SortableList`, saved at once in the list and then on
   api.metro.box, read again if saving fails; with the mouse a row moves after 6 px, on a touch screen

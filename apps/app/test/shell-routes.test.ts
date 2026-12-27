@@ -3,7 +3,7 @@ import { routeHash, routeSelection } from '@metro-labs/client/route';
 import type { Selection } from '@metro-labs/client/selection';
 import { configurePlatform, memoryKeyValue } from '@metro-labs/client/platform';
 import { AGENT_TABS, agentPageOf, agentTabOf, isDeepPage, isPageRoot, shallowPages, type AgentTabId } from '../src/lib/agent-tabs.ts';
-import { isPhonePane, phoneBackLabel, phoneBackOf, SETTINGS_SECTIONS, SHELL_SECTIONS, shellSectionOf } from '../src/lib/shell-sections.ts';
+import { isPhonePane, phoneBackLabel, phoneBackOf, phoneTabOf, SETTINGS_SECTIONS, SHELL_SECTIONS, shellSectionOf } from '../src/lib/shell-sections.ts';
 import { isFocusPage } from '../src/lib/focus-pages.ts';
 
 const AGENT = 'aB3-_xYz9Qw';
@@ -137,7 +137,7 @@ describe('the shell knows its section and what a phone shows', () => {
       expect(isPhonePane(pane)).toBe(true);
       expect(phoneBackOf(pane)).toBeNull();
     }
-    const roots: Selection[] = [{ kind: 'servers' }, { kind: 'machines' }, { kind: 'org-connectors' }, { kind: 'org-skills' }, { kind: 'org-memory' }, { kind: 'org-models' }, { kind: 'organization' }];
+    const roots: Selection[] = [{ kind: 'machines' }, { kind: 'org-connectors' }, { kind: 'org-skills' }, { kind: 'org-memory' }, { kind: 'org-models' }, { kind: 'organization' }];
     for (const root of roots) {
       expect(isPhonePane(root)).toBe(false);
       expect(phoneBackOf(root)).toEqual({ kind: 'menu' });
@@ -152,7 +152,21 @@ describe('the shell knows its section and what a phone shows', () => {
     expect(phoneBackOf({ kind: 'org-route' })).toEqual({ kind: 'org-models' });
     expect(phoneBackOf({ kind: 'org-model', id: AGENT })).toEqual({ kind: 'org-models' });
     expect(shellSectionOf({ kind: 'org-model', id: AGENT })).toBe('models');
-    expect(phoneBackOf({ kind: 'settings' })).toEqual({ kind: 'menu' });
+  });
+
+  test('a phone has a footer of four tabs on the chats, the agents, the settings and the account, and on no page under them', () => {
+    expect(phoneTabOf({ kind: 'chat-home' })).toBe('chats');
+    expect(phoneTabOf({ kind: 'none' })).toBe('chats');
+    expect(phoneTabOf({ kind: 'servers' })).toBe('agents');
+    expect(phoneTabOf({ kind: 'menu' })).toBe('settings');
+    expect(phoneTabOf({ kind: 'settings' })).toBe('account');
+    for (const root of [{ kind: 'servers' }, { kind: 'settings' }] as const) {
+      expect(isPhonePane(root)).toBe(false);
+      expect(phoneBackOf(root)).toBeNull();
+    }
+    const pages: Selection[] = [{ kind: 'chat', id: AGENT }, { kind: 'chat-new' }, { kind: 'org-scheduled' }, { kind: 'home', project: AGENT }, { kind: 'org-connectors' }, { kind: 'access' }];
+    for (const page of pages) expect(phoneTabOf(page)).toBeNull();
+    expect(phoneBackLabel({ kind: 'settings' }, [])).toBe('Account');
   });
 
   test('the live activity sits under Connectors, and a phone goes back to the connectors list from it', () => {
