@@ -21,6 +21,7 @@ export interface TurnView {
   state: ReplyState | null;
   error: string | null;
   answers: string[];
+  tokens?: number;
 }
 
 export const NOT_STARTED: TurnView = { seq: 0, delivery: 'pending', events: [], parts: null, done: false, state: null, error: null, answers: [] };
@@ -170,6 +171,7 @@ export class Turn {
       state: this.result?.state ?? null,
       error: this.result?.error ?? null,
       answers: this.answers,
+      ...(this.tokens === undefined ? {} : { tokens: this.tokens }),
     };
   }
 

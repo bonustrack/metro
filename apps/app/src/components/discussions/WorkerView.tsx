@@ -17,8 +17,8 @@ import { useSteps, type StepsRead } from './WorkerPath.js';
 import type { WorkerStopState } from '../../lib/chat-live.js';
 import { useBoxStatus } from '../../lib/chat-queries.js';
 import { stopsAllWorkers, WORKER_WORDS, type ChatWorker } from '../../lib/chat-workers.js';
-import { go } from '../../lib/nav.js';
 import { queryError } from '../../lib/queries.js';
+import { useWorkerNav } from '../../lib/worker-nav.js';
 
 function WorkerFace(): ReactNode {
   const palette = useKitPalette();
@@ -122,8 +122,9 @@ interface WorkerViewProps {
 const giverOf = (agent: AgentFace, parent: ChatWorker | null): AgentFace => (parent === null ? agent : { name: parent.title, seed: parent.id, avatar: null });
 
 export function WorkerView({ chat, worker, agent, parent }: WorkerViewProps): ReactNode {
+  const nav = useWorkerNav(chat);
   if (worker === undefined)
-    return <StateBlock icon="agents" title="This worker is not here" text="It may belong to a reply that was not saved." action={{ label: 'Back to the chat', onPress: () => { go({ kind: 'chat', id: chat }); } }} />;
+    return <StateBlock icon="agents" title="This worker is not here" text="It may belong to a reply that was not saved." action={{ label: 'Back to the chat', onPress: () => { nav.open(undefined); } }} />;
   const task: ChatPart[] = worker.task === null ? [] : [{ type: 'text', text: worker.task }];
   return (
     <Fragment>

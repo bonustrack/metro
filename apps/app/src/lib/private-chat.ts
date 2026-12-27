@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient, type Query } from '@tanstack/react-query';
-import type { ChatFile, ChatReply, SentModel } from '@metro-labs/core/chat';
+import { tokensOf, type ChatFile, type ChatReply, type SentModel } from '@metro-labs/core/chat';
 import type { ChatAnswers, ChatDecision } from '@metro-labs/core/chat-question';
 import { randomBytes } from '@metro-labs/client/platform';
 import { decideApproval } from '@metro-labs/client/api/approvals';
@@ -89,7 +89,9 @@ function replyMessage(id: string, seq: number, replyTo: string | null, reply: Ch
 function commitFinishedReply(messages: readonly ChatMessage[], targetId: string, result: TurnResult): ChatMessage[] {
   const replyId = localId();
   const nextSeq = (messages.at(-1)?.seq ?? 0) + 1;
-  const reply: ChatReply = { parts: result.parts, state: result.state, error: result.error };
+  const sentAt = messages.find((message) => message.id === targetId)?.at;
+  const took = sentAt === undefined ? {} : { ms: Math.max(0, Date.now() - sentAt) };
+  const reply: ChatReply = { parts: result.parts, state: result.state, error: result.error, ...took, ...tokensOf(result.tokens) };
   const updated = messages.map((message) => (message.id === targetId ? { ...message, answeredBy: replyId } : message));
   return [...updated, replyMessage(replyId, nextSeq, targetId, reply)];
 }
@@ -97,7 +99,7 @@ function commitFinishedReply(messages: readonly ChatMessage[], targetId: string,
 function commitFinishedPost(messages: readonly ChatMessage[], post: LivePost): ChatMessage[] {
   if (messages.some((message) => message.id === post.id)) return [...messages];
   const nextSeq = (messages.at(-1)?.seq ?? 0) + 1;
-  const reply: ChatReply = { parts: post.parts, state: post.state ?? 'done', error: null };
+  const reply: ChatReply = { parts: post.parts, state: post.state ?? 'done', error: null, ...tokensOf(post.tokens) };
   return [...messages, replyMessage(post.id, nextSeq, null, reply)];
 }
 

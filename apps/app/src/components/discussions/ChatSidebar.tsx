@@ -21,7 +21,7 @@ import { Skeleton, SkeletonBlock, SkeletonText } from '../ui/Skeleton.js';
 import { AVATAR_SIZE, CHAT_TOP_BAR, PANE_GUTTER } from '../ui/sizes.js';
 import { ActivityDot, ElapsedWords, EndedMark } from './ActivityDot.js';
 import { Ago } from './Ago.js';
-import { ChatMembers, MEMBER_ROW } from './ChatMembers.js';
+import { ChatMembers, MEMBER_ROW, PrivateMembers } from './ChatMembers.js';
 import type { AgentFace } from './ChatMessages.js';
 import { SIDE_BODY_TOP, SideFilter } from './ChatSideFilter.js';
 import { SideSection } from './ChatSideSection.js';
@@ -33,6 +33,7 @@ import { tagSectionsShown, useSideView } from '../../lib/chat-side-view.js';
 import { chatModelsUsed, modelUsedKey, shownWorkers, tokenWords, usageWords, workerModelsUsed, workerSpend, type ChatWorker, type ModelUsed } from '../../lib/chat-workers.js';
 import { chatSidebarWidth } from '../../lib/pane-width.js';
 import { SHRINK, webOnly } from '../../lib/style.js';
+import { useWorkerNav } from '../../lib/worker-nav.js';
 
 const PINNED = webOnly({ position: 'sticky', top: CHAT_TOP_BAR, height: `calc(100vh - ${String(CHAT_TOP_BAR)}px)`, zIndex: 2 });
 const SCROLL = webOnly({ overflowY: 'auto', minHeight: 0 });
@@ -79,13 +80,14 @@ interface WorkerRowProps {
 
 function WorkerRow({ chat, worker, current, stop, under }: WorkerRowProps): ReactNode {
   const [menuAt, setMenuAt] = useState<ContextMenuPoint | null>(null);
+  const nav = useWorkerNav(chat);
   const stops = useStopItems(worker, stop);
   const items = worker.state === 'working' && under === undefined ? stops : [];
   const trailing = <WorkerMark worker={worker} timed={under === undefined} />;
   const path = under === undefined ? worker.id : `${under}/${worker.id}`;
   return (
     <>
-      <LineRow bleed title={worker.title} muted={worker.state !== 'working'} trailing={trailing} selected={current || menuAt !== null} href={routeHash({ kind: 'chat', id: chat, worker: path })} onContextMenu={items.length === 0 ? undefined : setMenuAt} />
+      <LineRow bleed title={worker.title} muted={worker.state !== 'working'} trailing={trailing} selected={current || menuAt !== null} to={nav.to(path)} onContextMenu={items.length === 0 ? undefined : setMenuAt} />
       {menuAt === null ? null : <PointMenu at={menuAt} items={items} onClose={() => { setMenuAt(null); }} />}
     </>
   );
@@ -202,7 +204,7 @@ function Usage({ tokens, spend, models, names }: UsageProps): ReactNode {
 }
 
 export interface SidebarProps {
-  chat: Chat;
+  chat: Chat | null;
   people: ChatPerson[];
   agent: AgentFace;
   workers: ChatWorker[];
@@ -214,17 +216,27 @@ export interface SidebarProps {
   names: ReadonlyMap<string, string>;
 }
 
+function ChatSections({ chat, people, agent }: Pick<SidebarProps, 'chat' | 'people' | 'agent'>): ReactNode {
+  const view = useSideView();
+  const members = !view.hidden.has('members');
+  if (chat === null) return members ? <PrivateMembers people={people} agent={agent} corner /> : null;
+  return (
+    <>
+      {members ? <ChatMembers chat={chat} people={people} agent={agent} corner /> : null}
+      <ChatTagSections chat={chat} kinds={tagSectionsShown(view, chat.tags)} corner={!members} />
+    </>
+  );
+}
+
 export function SidebarBody({ chat, people, agent, workers, current, stop, tokens, spend, models, names }: SidebarProps): ReactNode {
   const view = useSideView();
   const [over, hover] = useHover();
-  const members = !view.hidden.has('members');
   return (
     <View onPointerEnter={hover.onHoverIn} onPointerMove={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
-      <SideFilter over={over} onClose={hover.onHoverOut} />
+      <SideFilter over={over} isPrivate={chat === null} onClose={hover.onHoverOut} />
       <Column gap={SIDE_GAP} padding={{ x: PANE_GUTTER, y: SIDE_BODY_TOP }}>
-        {members ? <ChatMembers chat={chat} people={people} agent={agent} corner /> : null}
-        <ChatTagSections chat={chat} kinds={tagSectionsShown(view, chat.tags)} corner={!members} />
-        {view.hidden.has('workers') ? null : <Workers chat={chat.id} workers={workers} current={current} stop={stop} />}
+        <ChatSections chat={chat} people={people} agent={agent} />
+        {view.hidden.has('workers') ? null : <Workers chat={chat?.id ?? ''} workers={workers} current={current} stop={stop} />}
         {view.hidden.has('usage') ? null : <Usage tokens={tokens} spend={spend} models={models} names={names} />}
       </Column>
     </View>

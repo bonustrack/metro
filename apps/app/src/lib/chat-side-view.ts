@@ -7,6 +7,8 @@ export const SIDE_SECTIONS = ['members', 'projects', 'statuses', 'priority', 'la
 
 export type SideSectionId = (typeof SIDE_SECTIONS)[number];
 
+export const PRIVATE_SECTIONS: readonly SideSectionId[] = ['members', 'workers', 'usage'];
+
 export interface SideView {
   hidden: ReadonlySet<SideSectionId>;
   empty: boolean;

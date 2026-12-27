@@ -449,7 +449,8 @@ guest who writes, below).
 - `POST /api/chat/turns/<message>/events {ticket, after}` waits up to 25 s for something new and
   answers the events after `after`, or a snapshot of the parts when `after` is older than what is
   kept, or at once with a snapshot when `after` is past the newest event (the page's first read uses
-  that, see Reply now, post later). `/stop` and `/answer {approval, allow, answers?}` write to the
+  that, see Reply now, post later). The answer of a finished reply says the `tokens` it used, when they
+  were counted. `/stop` and `/answer {approval, allow, answers?}` write to the
   process.
 - **The same reads as Server-Sent Events** (2026-12-18, `chat/stream.ts`, `ChatStreams`):
   `POST /api/chat/turns/<message>/stream {ticket, after}` and `POST /api/chat/live/stream {ticket,
@@ -970,7 +971,7 @@ networks.
 - **What the page reads** (2026-12-03, a live box on `0.1.0-beta.352` or later, `liveAllowed` in
   `lib/chat-live.ts`): `POST /api/chat/live {ticket, after}` (any ticket of the chat) answers
   `{seq, alive, workers: [{id, worker?, steps?, now?, thought?}], post: {id, parts, done, state, delivery,
-  since} | null}` (`since` is when the post began, on the box's clock, so the dot of a live post
+  since, tokens?} | null}` (`since` is when the post began, on the box's clock, so the dot of a live post
   shows its time; a box before it sends none and the dot stands alone) at once when `after` is not the current `seq`, else after a change or 25 s. The page keeps
   one read per open chat (the stream `/api/chat/live/stream` on a box on `0.1.0-beta.390` or later,
   else this long poll, see The live reply comes as a stream): a worker in `workers` reads Working with its live steps, in the
@@ -2233,6 +2234,17 @@ usable like a normal one. The Private toggle on a new chat needs a box on beta.4
 - **Metro keeps no row**. `POST /api/chats/ephemeral` (`apps/api/src/chats/ephemeral.ts`) only signs a
   ticket (`act: ephemeral`, 15 minutes) and a `renewal` proof that lets the same person renew it for the
   same chat. The chat is in no list, and has no title, tags, unread mark or push.
+- **It looks like a normal chat** (Less, 2026-12-27; `discussions/PrivateChatView.tsx`): the top bar, feed,
+  composer, sidebar and worker pages are the normal chat's own components (`ChatBar`, `ChatLayout`,
+  `WorkerStack`). The top bar has the ghost, "Private chat", the sidebar button and Leave, and the notice
+  is the first row of the feed. The sidebar shows Members (the agent and the person, with no pencil),
+  Workers and Usage, and its filter lists only those three. Usage says tokens only: the page adds the
+  replies' and the workers' counts, and cost and models come from saved calls a private chat has not. An
+  agent whose box sends no `tokens` with a finished reply counts its workers only.
+- **A worker opens in memory** (`HeldWorkerContext` in `lib/worker-nav.ts`): the address does not change,
+  so the browser's Back leaves the chat, and the arrow goes back to it. A worker can be stopped. Its steps
+  are not shown, because metro.box has none for a private chat. Where the feed was read is kept in memory
+  too (`useHeldPlace`).
 - **The page holds the chat in memory** and sends what was said again with each message, the newest
   200,000 bytes (`packages/client/src/api/chat-ephemeral.ts`). Leaving, closing or refreshing clears it;
   a page the browser brings back from its back/forward cache reloads.

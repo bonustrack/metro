@@ -121,7 +121,14 @@ interface Answers {
   post: Answer;
 }
 
-function nowRow(page: Page, talk: Conversation, me: string | null): { after: string; row: ReactElement } | null {
+export interface FeedPage {
+  chat: Pick<Chat, 'id' | 'guests'>;
+  ticket: Page['ticket'];
+  people: Page['people'];
+  models: Page['models'];
+}
+
+function nowRow(page: FeedPage, talk: Conversation, me: string | null): { after: string; row: ReactElement } | null {
   const after = talk.nowAfter;
   const message = after === null ? undefined : talk.shown.messages.find((one) => one.id === after);
   if (talk.host === null || message === undefined) return null;
@@ -129,7 +136,7 @@ function nowRow(page: Page, talk: Conversation, me: string | null): { after: str
   return { after: message.id, row: <SendNowRow key="now" ask={ask} own={me !== null && message.author === me} /> };
 }
 
-export function feedRows(page: Page, talk: Conversation, agent: AgentFace, answers: Answers, outside = false, answeredBy?: ReadonlyMap<string, AnsweredBy>): ReactElement[] {
+export function feedRows(page: FeedPage, talk: Conversation, agent: AgentFace, answers: Answers, outside = false, answeredBy?: ReadonlyMap<string, AnsweredBy>): ReactElement[] {
   const { shown, watched, post } = talk;
   const me = activeAccount()?.user.id ?? null;
   const guests = page.chat.guests.map((guest) => guest.id);
@@ -141,15 +148,17 @@ export function feedRows(page: Page, talk: Conversation, agent: AgentFace, answe
 const NO_PARTS: ChatPart[] = [];
 const NO_WORKERS: LiveWorker[] = [];
 
-export function useWorkerStates(page: Page, talk: Conversation): WorkerStates {
+export function useWorkerStates(page: Pick<Page, 'messages'>, talk: Conversation): WorkerStates {
   const running = talk.live.view?.workers ?? NO_WORKERS;
   const parts = talk.watched ? talk.reply.live.parts : NO_PARTS;
   return useMemo(() => ({ parts: latestWorkerParts(page.messages, parts), running: new Map(running.map((w) => [w.id, w])) }), [page.messages, parts, running]);
 }
 
-const liveOf = (talk: Conversation): LiveTurn | null => (talk.watched ? talk.reply.live : null);
+export const feedChange = ({ shown, watched, reply, post }: Conversation): string => `${String(shown.messages.length)}:${String(watched)}:${String(shownLength(reply.live.parts))}:${String(shownLength(post?.parts ?? []))}`;
 
-function workerStop(talk: Conversation): WorkerStop | null {
+export const liveOf = (talk: Conversation): LiveTurn | null => (talk.watched ? talk.reply.live : null);
+
+export function workerStop(talk: Conversation): WorkerStop | null {
   const { view, stop, stopWorker } = talk.live;
   return view === null || talk.reads ? null : { state: stop, ask: stopWorker };
 }
@@ -174,7 +183,7 @@ function Feed({ chat, main, rows, place }: Pick<LayoutProps, 'main' | 'rows' | '
   );
 }
 
-function ChatLayout({ narrow, sideOpen, top, main, rows, place, dock, sidebar }: LayoutProps): ReactNode {
+export function ChatLayout({ narrow, sideOpen, top, main, rows, place, dock, sidebar }: LayoutProps): ReactNode {
   return (
     <Column weight={1} style={useFill()}>
       {top}
@@ -186,7 +195,7 @@ function ChatLayout({ narrow, sideOpen, top, main, rows, place, dock, sidebar }:
             </ChatScroll>
           ) : (
             <Fragment>
-              <Feed chat={sidebar.chat.id} main={main} rows={rows} place={place} />
+              <Feed chat={sidebar.chat?.id ?? ''} main={main} rows={rows} place={place} />
               {dock}
             </Fragment>
           )}
@@ -261,15 +270,15 @@ function Conversation({ page, server, worker: asked }: ConversationProps): React
   const stacked = useWorkerStacked();
   const worker = stacked ? undefined : asked;
   const { talk, waiting } = useTalk(page, server);
-  const { status, reply, watched, actions, workers, shown } = talk;
+  const { status, actions, workers, shown } = talk;
   const agent = useMemo(() => faceOf(server, chat.agent), [server, chat.agent]);
   const mentions = useMentionPeople(page, server, agent);
   const answers = { reply: useStable(actions.answer), post: useStable(actions.answerPost) };
   const narrow = useIsNarrow();
   const [sideOpen, toggleSide] = useSideOpen(narrow, worker ?? '');
   const place = useFeedPlace(chat.id, page.place, page.messages, shown.keyOf);
-  useStickToBottom(chatView(chat.id, worker), `${String(shown.messages.length)}:${String(watched)}:${String(shownLength(reply.live.parts))}:${String(shownLength(talk.post?.parts ?? []))}`, worker === undefined ? place : null);
-  const top = <TopBar chat={chat} worker={worker !== undefined} sideOpen={sideOpen} onSide={toggleSide} />;
+  useStickToBottom(chatView(chat.id, worker), feedChange(talk), worker === undefined ? place : null);
+  const top = (inWorker: boolean, open: boolean, onSide: () => void): ReactNode => <TopBar chat={chat} worker={inWorker} sideOpen={open} onSide={onSide} />;
   const live = liveOf(talk);
   const stop = workerStop(talk);
   const main = worker === undefined ? null : <WorkerBody chat={chat.id} live={live} agent={agent} />;
@@ -281,12 +290,12 @@ function Conversation({ page, server, worker: asked }: ConversationProps): React
   const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, stop, tokens: chatTokens(page.messages, workers), spend: page.spend, models: page.models, names: modelNames(page.messages) };
   const layout = (
     <WorkerScope workers={workers} worker={worker}>
-      <ChatLayout narrow={narrow} sideOpen={sideOpen} top={top} main={main} rows={rows} place={place} dock={dock} sidebar={sidebar} />
+      <ChatLayout narrow={narrow} sideOpen={sideOpen} top={top(worker !== undefined, sideOpen, toggleSide)} main={main} rows={rows} place={place} dock={dock} sidebar={sidebar} />
     </WorkerScope>
   );
   return (
     <ChatContexts page={page} talk={talk} mentions={mentions} closed={closedWhy(gate)} waiting={waiting}>
-      <WorkerStack on={stacked} worker={asked} chat={chat} agent={agent} live={live} stop={stop} sidebar={sidebar}>{layout}</WorkerStack>
+      <WorkerStack on={stacked} worker={asked} chat={chat.id} top={(open, onSide) => top(true, open, onSide)} agent={agent} live={live} stop={stop} sidebar={sidebar}>{layout}</WorkerStack>
     </ChatContexts>
   );
 }

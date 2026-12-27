@@ -5,6 +5,7 @@ import { NotFoundError } from '@metro-labs/client/api/client';
 import { fetchWorkerParts } from '@metro-labs/client/api/chats';
 import { ChatFileContext } from './ChatFiles.js';
 import { subWorkers, workerPathOf, workerTokens, type ChatWorker } from '../../lib/chat-workers.js';
+import { HeldWorkerContext } from '../../lib/worker-nav.js';
 
 const STEPS_POLL_MS = 3_000;
 
@@ -13,7 +14,9 @@ interface StepsSource {
 }
 
 function useStepsSource(): StepsSource {
-  return { chat: useContext(ChatFileContext).chat };
+  const { chat } = useContext(ChatFileContext);
+  const held = useContext(HeldWorkerContext) !== null;
+  return { chat: held ? '' : chat };
 }
 
 const stepsKey = (source: StepsSource, worker: ChatWorker, working: boolean): unknown[] => ['chat-worker', source.chat, worker.agent, working];

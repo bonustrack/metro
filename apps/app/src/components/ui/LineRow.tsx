@@ -5,7 +5,7 @@ import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
-import { RouteLink } from '../RouteLink.js';
+import { PressLink, RouteLink } from '../RouteLink.js';
 import { InlineRename, type RenameEdit } from './InlineRename.js';
 import { SkeletonText, type SkeletonWidth } from './Skeleton.js';
 import { PANE_GUTTER } from './sizes.js';
@@ -31,12 +31,12 @@ interface LineRowProps {
   selected?: boolean;
   muted?: boolean;
   bleed?: boolean;
-  href: string;
+  to: string | (() => void);
   onContextMenu?: (point: ContextMenuPoint) => void;
   rename?: LineRename;
 }
 
-export function LineRow({ title, trailing, selected = false, muted = false, bleed = false, href, onContextMenu, rename }: LineRowProps): ReactNode {
+export function LineRow({ title, trailing, selected = false, muted = false, bleed = false, to, onContextMenu, rename }: LineRowProps): ReactNode {
   const palette = useKitPalette();
   const frame = StyleSheet.flatten([styles.line, bleed ? styles.bleed : null, selected ? { backgroundColor: palette.border } : null]);
   if (rename !== undefined && rename.edit.draft !== null)
@@ -48,13 +48,15 @@ export function LineRow({ title, trailing, selected = false, muted = false, blee
         {trailing}
       </View>
     );
-  return (
-    <RouteLink to={href} label={title} style={frame} onContextMenu={onContextMenu}>
+  const line = (
+    <>
       <Text size="md" color={muted ? 'secondary' : undefined} numberOfLines={1} style={SHRINK}>{title}</Text>
       <Column weight={1} />
       {trailing}
-    </RouteLink>
+    </>
   );
+  if (typeof to === 'function') return <PressLink label={title} style={frame} onPress={to} onContextMenu={onContextMenu}>{line}</PressLink>;
+  return <RouteLink to={to} label={title} style={frame} onContextMenu={onContextMenu}>{line}</RouteLink>;
 }
 
 export function LineRowSkeleton({ title, trailing, bleed = false }: { title: SkeletonWidth; trailing?: ReactNode; bleed?: boolean }): ReactNode {

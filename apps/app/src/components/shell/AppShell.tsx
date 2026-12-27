@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { KeyboardAvoidingView, StyleSheet, View } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -10,6 +10,7 @@ import { PageScroll } from '../PageScroll.js';
 import { Crumbs } from '../ui/PageHeader.js';
 import { PaneResizeHandle } from './PaneResizeHandle.js';
 import { MiniPane } from './MiniPane.js';
+import { OwnBackContext } from './own-back.js';
 import { PaneFooter } from './PaneFooter.js';
 import { PhoneFooter } from './PhoneFooter.js';
 import { SettingsPane } from './SettingsPane.js';
@@ -94,29 +95,30 @@ const PHONE_TOP = 6;
 
 const phoneBack = (selection: Selection): Selection | null => ('project' in selection ? null : phoneBackOf(selection));
 
-function PhoneBack({ selection }: { selection: Selection }): ReactNode {
+function PhoneBack({ back }: { back: Selection | null }): ReactNode {
   const servers = useServersQuery().data;
-  const back = phoneBack(selection);
   if (back === null) return null;
   return <Crumbs items={[{ label: phoneBackLabel(back, servers), href: routeHash(back) }]} />;
 }
 
 function PhonePage({ selection, dock, fill = false, children }: { selection: Selection; dock: boolean; fill?: boolean; children: ReactNode }): ReactNode {
   const insets = useSafeAreaInsets();
-  const top = insets.top + (dock && phoneBack(selection) === null ? 0 : PHONE_TOP);
+  const [own, setOwn] = useState(false);
+  const back = own ? null : phoneBack(selection);
+  const top = insets.top + (dock && back === null ? 0 : PHONE_TOP);
   if (dock)
     return (
       <Column weight={fill ? 1 : undefined} padding={{ top }} style={FILL_VIEWPORT}>
         <Column padding={{ x: PHONE_PAD }}>
-          <PhoneBack selection={selection} />
+          <PhoneBack back={back} />
         </Column>
-        {children}
+        <OwnBackContext.Provider value={setOwn}>{children}</OwnBackContext.Provider>
       </Column>
     );
   return (
     <Column gap={24} padding={{ x: PHONE_PAD, top, bottom: PHONE_BOTTOM + (phoneTabOf(selection) === null ? insets.bottom : 0) }}>
       <Column>
-        <PhoneBack selection={selection} />
+        <PhoneBack back={back} />
       </Column>
       {children}
     </Column>

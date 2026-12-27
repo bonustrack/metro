@@ -24,9 +24,9 @@ import { FEED_GUTTER } from './FeedColumn.js';
 import { useWorkerAt } from './WorkerPath.js';
 import { keepSideOpen, sideKeptOpen } from '../../lib/chat-side-view.js';
 import { useIsNarrow, useIsStacked } from '../../lib/media.js';
-import { go } from '../../lib/nav.js';
-import { workerBack } from '../../lib/swipe-back.js';
 import { NO_SHRINK, SHRINK, webOnly } from '../../lib/style.js';
+import { workerUp } from '../../lib/swipe-back.js';
+import { useWorkerNav } from '../../lib/worker-nav.js';
 
 export const faceOf = (server: Server | undefined, fallback: string): AgentFace => ({
   name: server === undefined ? 'Agent' : serverLabel(server),
@@ -43,7 +43,7 @@ export const BELOW_BAR = webOnly({ minHeight: `calc(100vh - ${String(CHAT_TOP_BA
 
 export const useFill = (): ViewStyle => (useBar() === null ? FILL : BELOW_BAR);
 const ACTION_GAP = 6;
-const CRUMB_GAP = 8;
+export const CRUMB_GAP = 8;
 const PROJECT_NARROW_MAX = 140;
 const PROJECT_NARROW = { flexShrink: 0, maxWidth: PROJECT_NARROW_MAX } as const;
 
@@ -66,11 +66,14 @@ export function useSideOpen(narrow: boolean, page: string): [boolean, () => void
   return [narrow ? phoneOn === page : wide, toggle];
 }
 
-interface TopBarProps {
-  chat: Chat;
-  worker: boolean;
+interface SideToggle {
   sideOpen: boolean;
   onSide: () => void;
+}
+
+interface TopBarProps extends SideToggle {
+  chat: Chat;
+  worker: boolean;
 }
 
 export function ChatsBack(): ReactNode {
@@ -106,15 +109,13 @@ function PublicMark(): ReactNode {
   );
 }
 
-function WorkerHead({ chat }: { chat: string }): ReactNode {
+export function WorkerHead({ chat }: { chat: string }): ReactNode {
   const at = useWorkerAt();
-  const up = at.path.slice(0, -1);
-  const back = (): void => {
-    go(workerBack(chat, at.path.join('/')));
-  };
+  const nav = useWorkerNav(chat);
+  const up = workerUp(at.path.join('/'));
   return (
     <>
-      <RoundButton ghost label={up.length === 0 ? 'Back to the chat' : 'Back to the worker'} icon="arrowLeft" onPress={back} />
+      <RoundButton ghost label={up === undefined ? 'Back to the chat' : 'Back to the worker'} icon="arrowLeft" onPress={() => { nav.open(up); }} />
       <Text size="xl" numberOfLines={1} style={SHRINK}>{at.current?.title ?? 'Worker'}</Text>
     </>
   );
@@ -158,18 +159,25 @@ export function TopFrame({ title, action }: { title: ReactNode; action: ReactNod
   );
 }
 
-export function TopBar({ chat, worker, sideOpen, onSide }: TopBarProps): ReactNode {
-  const edit = useRenameEdit();
+export function ChatBar({ title, sideOpen, onSide, children }: SideToggle & { title: ReactNode; children: ReactNode }): ReactNode {
   const bar = useBar();
-  const title = worker ? <WorkerHead chat={chat.id} /> : <ChatHead chat={chat} edit={edit} />;
   const actions = (
     <Row align="center" gap={ACTION_GAP}>
       <RoundButton ghost label={detailsWords(sideOpen)} icon="sidebar" tip={underTip(detailsWords(sideOpen))} onPress={onSide} />
-      <ChatMenu chat={chat} onRename={() => { edit.set(titleOf(chat)); }} />
+      {children}
     </Row>
   );
   if (bar !== null) return <InBar title={title} action={actions} />;
   return <TopFrame title={title} action={actions} />;
+}
+
+export function TopBar({ chat, worker, ...side }: TopBarProps): ReactNode {
+  const edit = useRenameEdit();
+  return (
+    <ChatBar title={worker ? <WorkerHead chat={chat.id} /> : <ChatHead chat={chat} edit={edit} />} {...side}>
+      <ChatMenu chat={chat} onRename={() => { edit.set(titleOf(chat)); }} />
+    </ChatBar>
+  );
 }
 
 export function CenteredSpinner(): ReactNode {

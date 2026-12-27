@@ -19,6 +19,16 @@ interface Sync {
   saving: number;
 }
 
+export const END_PLACE: FeedPlace = { reach: { row: null, turn: 0 }, marks: new Map(), note: () => undefined };
+
+const marksOf = (messages: readonly ChatMessage[], keyOf: (id: string) => string): ReadonlyMap<string, string> => new Map(messages.map((message) => [keyOf(message.id), message.id]));
+
+export function useHeldPlace(messages: readonly ChatMessage[], keyOf: (id: string) => string): FeedPlace {
+  const [row, note] = useState<RowPlace | null>(null);
+  const marks = useMemo(() => marksOf(messages, keyOf), [messages, keyOf]);
+  return useMemo(() => ({ reach: { row, turn: 0 }, marks, note }), [row, marks]);
+}
+
 interface Aim {
   chat: string;
   place: ChatPlace | null;
@@ -33,7 +43,7 @@ export function useFeedPlace(chat: string, served: ChatPlace | null, messages: r
     sync.own = served;
     setAim({ chat, place: served, turn: aim.turn + 1 });
   }
-  const marks = useMemo(() => new Map(messages.map((message) => [keyOf(message.id), message.id])), [messages, keyOf]);
+  const marks = useMemo(() => marksOf(messages, keyOf), [messages, keyOf]);
   const latest = useRef({ marks, served });
   latest.current = { marks, served };
   const flush = useCallback(() => {

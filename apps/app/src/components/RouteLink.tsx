@@ -35,6 +35,14 @@ function LinkPress({ onClick, onPress, ...props }: LinkPressProps): ReactNode {
   return <Pressable {...props} onPress={onClick ?? onPress} />;
 }
 
+export function PressLink({ label, style, onPress, onContextMenu, children }: Pick<RouteLinkProps, 'label' | 'style' | 'onContextMenu' | 'children'> & { onPress: () => void }): ReactNode {
+  return (
+    <Pressable accessibilityRole="link" accessibilityLabel={label} style={style} onPress={onPress} {...contextMenuProps(onContextMenu)} {...holdProps(onContextMenu)}>
+      {children}
+    </Pressable>
+  );
+}
+
 export function RouteLink({ to, label, selected, style, hoverStyle, onPress, onHoverIn, onHoverOut, onContextMenu, children }: RouteLinkProps): ReactNode {
   const [hovered, hover] = useHover();
   const enter = (event: { currentTarget: unknown }): void => {

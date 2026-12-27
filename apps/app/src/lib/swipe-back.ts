@@ -12,7 +12,9 @@ export function workerLevels(worker: string | undefined): string[] {
   return path.map((_id, at) => path.slice(0, at + 1).join('/'));
 }
 
+export const workerUp = (worker: string): string | undefined => workerLevels(worker).at(-2);
+
 export function workerBack(chat: string, worker: string): Selection {
-  const up = worker.split('/').slice(0, -1).join('/');
-  return up === '' ? { kind: 'chat', id: chat } : { kind: 'chat', id: chat, worker: up };
+  const up = workerUp(worker);
+  return up === undefined ? { kind: 'chat', id: chat } : { kind: 'chat', id: chat, worker: up };
 }

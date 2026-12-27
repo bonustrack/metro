@@ -30,9 +30,9 @@ import { failedWords, latestNote, namesConnector, replyItems, runWords, shownEnt
 import { isAsked } from '../../lib/chat-question.js';
 import { approvalAnswer, callFields, isSubagent, prettyInput, subagentRow, toolLabel, toolSummary, workerPart, type NoteSpan, type SentAnswer } from '../../lib/chat-words.js';
 import { runningPart } from '../../lib/chat-workers.js';
-import { go } from '../../lib/nav.js';
 import { SkillLinksContext, skillStepPage } from '../../lib/skill-links.js';
 import { NO_SHRINK, SHRINK } from '../../lib/style.js';
+import { useWorkerNav } from '../../lib/worker-nav.js';
 
 const LOGO = 24;
 const NAME_PENDING = 64;
@@ -137,8 +137,9 @@ function ToolDetail({ part }: { part: ToolPart }): ReactNode {
 
 function useWorkerLink(face: ToolFace, part: ToolPart, linkWorkers: boolean): (() => void) | null {
   const { chat } = useContext(ChatFileContext);
+  const nav = useWorkerNav(chat);
   if (!linkWorkers || face.prose !== true || chat === '') return null;
-  return () => { go({ kind: 'chat', id: chat, worker: part.id }); };
+  return () => { nav.open(part.id); };
 }
 
 function NoteWords({ spans, after }: { spans: readonly NoteSpan[] | undefined; after: boolean }): ReactNode {

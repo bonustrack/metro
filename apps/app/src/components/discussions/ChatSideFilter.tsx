@@ -5,7 +5,7 @@ import type { IconName } from '../Icon.js';
 import { PANE_GUTTER } from '../ui/sizes.js';
 import { MenuHeading, MenuIcon } from './ViewMenuParts.js';
 import { EditPen } from './PickerParts.js';
-import { SIDE_SECTIONS, toggleSideEmpty, toggleSideSection, useSideView, type SideSectionId } from '../../lib/chat-side-view.js';
+import { PRIVATE_SECTIONS, SIDE_SECTIONS, toggleSideEmpty, toggleSideSection, useSideView, type SideSectionId } from '../../lib/chat-side-view.js';
 
 export const SIDE_BODY_TOP = 24;
 
@@ -26,24 +26,28 @@ const styles = StyleSheet.create({
   menu: { minWidth: MENU_WIDTH },
 });
 
-function SideMenu(): ReactNode {
+function SideMenu({ isPrivate }: { isPrivate: boolean }): ReactNode {
   const view = useSideView();
   return (
     <View accessibilityRole="menu" accessibilityLabel="Sections" style={styles.menu}>
       <MenuHeading text="Sections" />
-      {SIDE_SECTIONS.map((id) => (
+      {(isPrivate ? PRIVATE_SECTIONS : SIDE_SECTIONS).map((id) => (
         <DropdownMenuItem key={id} label={SECTIONS[id].label} icon={<MenuIcon name={SECTIONS[id].icon} />} selected={!view.hidden.has(id)} onPress={() => { toggleSideSection(id); }} />
       ))}
-      <DropdownMenuSeparator />
-      <DropdownMenuItem label="Show empty sections" icon={<MenuIcon name="eye" />} selected={view.empty} onPress={toggleSideEmpty} />
+      {isPrivate ? null : (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem label="Show empty sections" icon={<MenuIcon name="eye" />} selected={view.empty} onPress={toggleSideEmpty} />
+        </>
+      )}
     </View>
   );
 }
 
-export function SideFilter({ over, onClose }: { over: boolean; onClose: () => void }): ReactNode {
+export function SideFilter({ over, isPrivate, onClose }: { over: boolean; isPrivate: boolean; onClose: () => void }): ReactNode {
   return (
     <View style={styles.corner}>
-      <EditPen label="Sections" icon="filter" over={over} menu={() => <SideMenu />} onClose={onClose} />
+      <EditPen label="Sections" icon="filter" over={over} menu={() => <SideMenu isPrivate={isPrivate} />} onClose={onClose} />
     </View>
   );
 }

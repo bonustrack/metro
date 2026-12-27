@@ -1,77 +1,100 @@
-import { Fragment, type ReactNode, useEffect, useMemo } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { StyleSheet } from 'react-native';
-import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import type { ChatPart, SentModel } from '@metro-labs/core/chat';
-import type { LiveWorker } from '@metro-labs/client/api/chat-turns';
+import type { SentModel } from '@metro-labs/core/chat';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { Icon } from '../Icon.js';
-import { InBar, useBar } from '../shell/TopBar.js';
+import { useOwnBack } from '../shell/own-back.js';
 import { underTip } from '../shell/RailTip.js';
 import { RoundButton } from '../ui/RoundButton.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { AgentClosedContext } from './AgentClosed.js';
 import { ChatFileContext } from './ChatFiles.js';
 import type { FileSource } from './chat-file-read.js';
-import { threadRows, type AgentFace } from './ChatMessages.js';
-import { ApprovalAnswererContext, WorkerStatesContext, type WorkerStates } from './ChatParts.js';
-import { ChatScroll } from './ChatScroll.js';
-import { BELOW_BAR, TopFrame, faceOf, useFill } from './ChatTop.js';
+import type { AgentFace } from './ChatMessages.js';
+import { ChatLayout, feedChange, feedRows, liveOf, useWorkerStates, workerStop } from './ChatPage.js';
+import { ApprovalAnswererContext, WorkerStatesContext } from './ChatParts.js';
+import type { SidebarProps } from './ChatSidebar.js';
+import { ChatBar, ChatsBack, CRUMB_GAP, faceOf, useSideOpen, WorkerHead } from './ChatTop.js';
 import { Composer } from './Composer.js';
 import { ChatControls } from './ComposerControls.js';
-import { FeedColumn } from './FeedColumn.js';
 import { ChatGallery } from './ImageViewer.js';
-import { LivePostRow, LiveReplyRow } from './LiveRows.js';
 import { useSentModel } from './ModelPicker.js';
 import { QuestionDock } from './QuestionCard.js';
 import { ChatBoxContext } from './ServerApproval.js';
-import type { AnsweredBy } from '../../lib/chat-answered.js';
+import { useWorkerStacked, WorkerBody, WorkerStack } from './WorkerLayers.js';
+import { WorkerScope } from './WorkerPath.js';
+import { WorkerDock } from './WorkerView.js';
 import { postAnswerer } from '../../lib/chat-askers.js';
 import { modelFor } from '../../lib/chat-choice.js';
 import { effortFor } from '../../lib/chat-effort.js';
 import { fileMaxOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { chatGate, skillsSourceOf, useSkillLinks, type ChatGate } from '../../lib/chat-queries.js';
 import { ownTexts } from '../../lib/chat-recall.js';
+import { useStickToBottom } from '../../lib/chat-scroll.js';
+import { chatView } from '../../lib/chat-scroll-kept.js';
 import { dockState } from '../../lib/chat-turn.js';
-import { latestWorkerParts } from '../../lib/chat-workers.js';
-import { useIsTouch } from '../../lib/media.js';
+import { chatTokens, modelNames } from '../../lib/chat-workers.js';
+import { useIsNarrow, useIsTouch } from '../../lib/media.js';
 import { usePrivateChat, type PrivateChatSession, type PrivateChatState } from '../../lib/private-chat.js';
 import { holdsSkillStep, SkillLinksContext } from '../../lib/skill-links.js';
-import { NO_SHRINK, SHRINK, WEB } from '../../lib/style.js';
+import { SHRINK, WEB } from '../../lib/style.js';
 import { useDocumentTitle } from '../../lib/title.js';
+import { END_PLACE, useHeldPlace } from '../../lib/use-feed-place.js';
+import { HeldWorkerContext } from '../../lib/worker-nav.js';
 
-const NO_PARTS: ChatPart[] = [];
-const NO_WORKERS: LiveWorker[] = [];
 const NO_GUESTS: readonly string[] = [];
-const NO_PROVIDERS: ReadonlyMap<string, string> = new Map();
-const NO_ANSWERED: ReadonlyMap<string, AnsweredBy> = new Map();
+const PRIVATE = 'Private chat';
+const LEAVE = 'Leave private chat';
 
 const styles = StyleSheet.create({
   banner: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12 },
 });
 
-function PrivateTop({ agent, onLeave }: { agent: AgentFace; onLeave: () => void }): ReactNode {
+function GhostMark(): ReactNode {
   const palette = useKitPalette();
-  const bar = useBar();
-  const title = (
-    <Row align="center" gap={8} style={SHRINK}>
-      <Icon name="ghost" size={ICON_SIZE.sm} color={palette.text} />
-      <Text size="lg" fontWeight="semibold" numberOfLines={1} style={SHRINK}>Private chat</Text>
-      <Text size="sm" color="secondary" numberOfLines={1} style={NO_SHRINK}>{agent.name}</Text>
+  return (
+    <Row accessible accessibilityRole="image" accessibilityLabel={PRIVATE}>
+      <Icon name="ghost" size={ICON_SIZE.md} color={palette.text} />
     </Row>
   );
-  const action = <RoundButton ghost label="Leave private chat" icon="close" tip={underTip('Leave private chat')} onPress={onLeave} />;
-  if (bar !== null) return <InBar title={title} action={action} />;
-  return <TopFrame title={title} action={action} />;
+}
+
+function PrivateHead(): ReactNode {
+  return (
+    <>
+      <ChatsBack />
+      <Row align="center" gap={CRUMB_GAP} minWidth={0} style={SHRINK}>
+        <GhostMark />
+        <Text size="xl" numberOfLines={1} style={SHRINK}>{PRIVATE}</Text>
+      </Row>
+    </>
+  );
+}
+
+interface PrivateTopProps {
+  worker: boolean;
+  sideOpen: boolean;
+  onSide: () => void;
+  onLeave: () => void;
+}
+
+function PrivateTop({ worker, sideOpen, onSide, onLeave }: PrivateTopProps): ReactNode {
+  const title = worker ? <><WorkerHead chat="" /><GhostMark /></> : <PrivateHead />;
+  return (
+    <ChatBar title={title} sideOpen={sideOpen} onSide={onSide}>
+      <RoundButton ghost label={LEAVE} icon="close" tip={underTip(LEAVE)} onPress={onLeave} />
+    </ChatBar>
+  );
 }
 
 function PrivateBanner(): ReactNode {
   const palette = useKitPalette();
   return (
     <Row align="center" gap={8} background={palette.inputBg} style={styles.banner}>
-      <Icon name="ghost" size={ICON_SIZE.sm} color={palette.sub} />
+      <Row><Icon name="ghost" size={ICON_SIZE.sm} color={palette.sub} /></Row>
       <Text size="sm" color="secondary" style={SHRINK}>
         This chat clears when you leave and isn’t saved in Metro history. Memory is read-only. Tools and model providers may retain data.
       </Text>
@@ -100,7 +123,7 @@ function PrivateDock({ agentId, agent, state, gate, above, onSend }: PrivateDock
   const touch = useIsTouch();
   return (
     <Composer
-      placeholder={`Ask ${agent.name} privately`}
+      placeholder={`Ask ${agent.name}`}
       waiting={waiting}
       locked={gate.kind === 'wait'}
       blocked={gate.kind === 'closed' ? gate.why : null}
@@ -120,16 +143,16 @@ function PrivateDock({ agentId, agent, state, gate, above, onSend }: PrivateDock
   );
 }
 
-export function PrivateChatView({ session, onClose }: { session: PrivateChatSession; onClose: () => void }): ReactNode {
-  const state = usePrivateChat(session);
-  const { talk, messages, people, ticket, renewTicket, close } = state;
-  const agent = useMemo(() => faceOf(session.server, session.server.id), [session.server]);
-  const gate = chatGate(session.server, talk.status);
-  const closed = gate.kind === 'closed' ? gate.why : null;
-  const me = activeAccount()?.user.id ?? null;
-  const fill = useFill();
-  useDocumentTitle('Private chat');
+interface PrivateContextsProps {
+  session: PrivateChatSession;
+  state: PrivateChatState;
+  closed: string | null;
+  onWorker: (worker: string | undefined) => void;
+  children: ReactNode;
+}
 
+function PrivateContexts({ session, state, closed, onWorker, children }: PrivateContextsProps): ReactNode {
+  const { talk, messages, ticket, renewTicket } = state;
   const box = useMemo(
     () => ({ host: talk.host, agent: session.server.id, live: talk.status?.state === 'live', decide: talk.actions.decide }),
     [talk.host, session.server.id, talk.status?.state, talk.actions.decide],
@@ -138,16 +161,42 @@ export function PrivateChatView({ session, onClose }: { session: PrivateChatSess
     () => ({ host: talk.host, chat: session.chat, ticket, renew: () => renewTicket() }),
     [talk.host, session.chat, ticket, renewTicket],
   );
-  const workerStates = useMemo<WorkerStates>(() => {
-    const running = talk.live.view?.workers ?? NO_WORKERS;
-    const parts = talk.watched ? talk.reply.live.parts : NO_PARTS;
-    return { parts: latestWorkerParts(messages, parts), running: new Map(running.map((w) => [w.id, w])) };
-  }, [messages, talk.live.view, talk.watched, talk.reply.live.parts]);
+  const workerStates = useWorkerStates({ messages }, talk);
   const skills = useSkillLinks(session.server.id, messages, holdsSkillStep(talk.reply.live.parts) || holdsSkillStep(talk.post?.parts ?? []));
-  const live = talk.watched ? <LiveReplyRow key="live" agent={agent} talk={talk} people={people} guests={NO_GUESTS} outside={false} onAnswer={talk.actions.answer} /> : null;
-  const rows = threadRows({ messages, keyOf: talk.shown.keyOf, people, me, agent, live, liveAfter: talk.liveAfter, onAnswer: talk.actions.answer, providers: NO_PROVIDERS, answeredBy: NO_ANSWERED });
-  const allRows = talk.post === null ? rows : [...rows, <LivePostRow key="post" agent={agent} post={talk.post} onAnswer={talk.actions.answerPost} />];
-  const questions = <QuestionDock talk={talk} people={people} guests={NO_GUESTS} onReply={talk.actions.answer} onPost={talk.actions.answerPost} />;
+  return (
+    <ChatBoxContext.Provider value={box}>
+      <ChatFileContext.Provider value={fileSource}>
+        <HeldWorkerContext.Provider value={onWorker}>
+          <WorkerStatesContext.Provider value={workerStates}>
+            <SkillLinksContext.Provider value={skills}>
+              <ApprovalAnswererContext.Provider value={postAnswerer(talk)}>
+                <AgentClosedContext.Provider value={closed}>
+                  <ChatGallery talk={talk}>{children}</ChatGallery>
+                </AgentClosedContext.Provider>
+              </ApprovalAnswererContext.Provider>
+            </SkillLinksContext.Provider>
+          </WorkerStatesContext.Provider>
+        </HeldWorkerContext.Provider>
+      </ChatFileContext.Provider>
+    </ChatBoxContext.Provider>
+  );
+}
+
+export function PrivateChatView({ session, onClose }: { session: PrivateChatSession; onClose: () => void }): ReactNode {
+  const state = usePrivateChat(session);
+  const { talk, messages, people, ticket, close } = state;
+  const { actions, workers } = talk;
+  const [asked, setAsked] = useState<string>();
+  const stacked = useWorkerStacked();
+  const worker = stacked ? undefined : asked;
+  const agent = useMemo(() => faceOf(session.server, session.server.id), [session.server]);
+  const gate = chatGate(session.server, talk.status);
+  const narrow = useIsNarrow();
+  const [sideOpen, toggleSide] = useSideOpen(narrow, worker ?? '');
+  const place = useHeldPlace(messages, talk.shown.keyOf);
+  useStickToBottom(chatView('private', worker), feedChange(talk), worker === undefined ? place : END_PLACE);
+  useDocumentTitle(PRIVATE);
+  useOwnBack();
   const leave = (): void => {
     close();
     onClose();
@@ -158,34 +207,22 @@ export function PrivateChatView({ session, onClose }: { session: PrivateChatSess
     return () => { window.removeEventListener('pagehide', onClose); };
   }, [onClose]);
 
+  const top = (inWorker: boolean, open: boolean, onSide: () => void): ReactNode => <PrivateTop worker={inWorker} sideOpen={open} onSide={onSide} onLeave={leave} />;
+  const live = liveOf(talk);
+  const stop = workerStop(talk);
+  const page = { chat: { id: session.chat, guests: [] }, ticket: ticket(), people, models: [] };
+  const rows = worker === undefined ? [<PrivateBanner key="private" />, ...feedRows(page, talk, agent, { reply: actions.answer, post: actions.answerPost })] : null;
+  const main = worker === undefined ? null : <WorkerBody chat="" live={live} agent={agent} />;
+  const questions = <QuestionDock talk={talk} people={people} guests={NO_GUESTS} onReply={actions.answer} onPost={actions.answerPost} />;
+  const dock = worker === undefined ? <PrivateDock agentId={session.server.id} agent={agent} state={state} gate={gate} above={questions} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={stop} />;
+  const sidebar: SidebarProps = { chat: null, people, agent, workers, current: worker ?? null, stop, tokens: chatTokens(messages, workers), spend: null, models: [], names: modelNames(messages) };
   return (
-    <ChatBoxContext.Provider value={box}>
-      <ChatFileContext.Provider value={fileSource}>
-        <WorkerStatesContext.Provider value={workerStates}>
-          <SkillLinksContext.Provider value={skills}>
-            <ApprovalAnswererContext.Provider value={postAnswerer(talk)}>
-              <AgentClosedContext.Provider value={closed}>
-                <ChatGallery talk={talk}>
-                  <Column weight={1} style={fill}>
-                    <PrivateTop agent={agent} onLeave={leave} />
-                    <Column weight={1} minWidth={0} style={BELOW_BAR}>
-                      <Fragment>
-                        <ChatScroll follow>
-                          <FeedColumn>
-                            <PrivateBanner />
-                            {allRows}
-                          </FeedColumn>
-                        </ChatScroll>
-                        <PrivateDock agentId={session.server.id} agent={agent} state={state} gate={gate} above={questions} onSend={talk.actions.send} />
-                      </Fragment>
-                    </Column>
-                  </Column>
-                </ChatGallery>
-              </AgentClosedContext.Provider>
-            </ApprovalAnswererContext.Provider>
-          </SkillLinksContext.Provider>
-        </WorkerStatesContext.Provider>
-      </ChatFileContext.Provider>
-    </ChatBoxContext.Provider>
+    <PrivateContexts session={session} state={state} closed={gate.kind === 'closed' ? gate.why : null} onWorker={setAsked}>
+      <WorkerStack on={stacked} worker={asked} chat="" top={(open, onSide) => top(true, open, onSide)} agent={agent} live={live} stop={stop} sidebar={sidebar}>
+        <WorkerScope workers={workers} worker={worker}>
+          <ChatLayout narrow={narrow} sideOpen={sideOpen} top={top(worker !== undefined, sideOpen, toggleSide)} main={main} rows={rows} place={place} dock={dock} sidebar={sidebar} />
+        </WorkerScope>
+      </WorkerStack>
+    </PrivateContexts>
   );
 }

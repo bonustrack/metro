@@ -1,4 +1,4 @@
-import { applyTurnEvent, type ChatPart, type ReplyState } from '@metro-labs/core/chat';
+import { applyTurnEvent, tokensOf, type ChatPart, type ReplyState } from '@metro-labs/core/chat';
 import { pollTurn, streamRefused, streamTurn, type TurnView } from '@metro-labs/client/api/chat-turns';
 import { ForbiddenError } from '@metro-labs/client/api/client';
 import { pause } from './chat-live.js';
@@ -16,6 +16,7 @@ export interface TurnResult {
   parts: ChatPart[];
   state: ReplyState;
   error: string | null;
+  tokens?: number;
 }
 
 interface WatchState {
@@ -29,7 +30,7 @@ function applyTurnView(state: WatchState, turnId: string, view: TurnView, onLive
   state.seq = view.seq;
   const answers = view.answers ?? [turnId];
   if (view.done) {
-    const done: TurnResult = { parts: state.parts, state: view.state ?? 'done', error: view.error };
+    const done: TurnResult = { parts: state.parts, state: view.state ?? 'done', error: view.error, ...tokensOf(view.tokens) };
     onLive({ phase: 'done', parts: state.parts, state: done.state, error: done.error, delivery: view.delivery, again: 'watch', answers });
     return done;
   }

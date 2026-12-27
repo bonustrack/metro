@@ -52,13 +52,29 @@ function Member({ face, name, marks = [] }: { face: ReactNode; name: string; mar
   );
 }
 
+const face = (id: string, picture: string | null | undefined): ReactNode => <AgentAvatar seed={id} src={picture ?? null} size={AVATAR_SIZE.row} />;
+
+const agentRow = (agent: AgentFace): ReactNode => <Member face={<AgentMark>{face(agent.seed, agent.avatar)}</AgentMark>} name={agent.name} />;
+
+const ownerRow = (id: string, person: ChatPerson | undefined): ReactNode => <Member key={id} face={face(id, person?.picture)} name={personName(person)} marks={[OWNER]} />;
+
+export function PrivateMembers({ people, agent, corner }: { people: ChatPerson[]; agent: AgentFace; corner: boolean }): ReactNode {
+  return (
+    <SideSection id="members" icon="users" label="Members" count={people.length + 1} corner={corner}>
+      <Column>
+        {agentRow(agent)}
+        {people.map((person) => ownerRow(person.id, person))}
+      </Column>
+    </SideSection>
+  );
+}
+
 export function ChatMembers({ chat, people, agent, corner }: { chat: Chat; people: ChatPerson[]; agent: AgentFace; corner: boolean }): ReactNode {
   const edit = useShareEdit(chat);
   const organization = useOrganizationQuery().data;
   const [width, setWidth] = useState(0);
   const { members, roles, guests } = edit.draft;
   const personOf = (id: string): ChatPerson | undefined => people.find((one) => one.id === id) ?? organization?.members.filter((one) => one.userId === id).map((one) => ({ id, name: one.name, email: one.email, picture: one.picture }))[0];
-  const face = (id: string, picture: string | null | undefined): ReactNode => <AgentAvatar seed={id} src={picture ?? null} size={AVATAR_SIZE.row} />;
   const menu = (_close: () => void, room: number, side: MenuSide): ReactNode => <SharePicker chat={chat} edit={edit} side={side} room={room} width={width} />;
   const pen = (over: boolean, left: () => void): ReactNode => <EditPen label="Edit members" over={over} menu={menu} onClose={() => { left(); edit.closed(); }} />;
   const org = orgChoiceOf(chat);
@@ -68,8 +84,8 @@ export function ChatMembers({ chat, people, agent, corner }: { chat: Chat; peopl
       <Column gap={10}>
         <SideSection id="members" icon="users" label="Members" count={members.length + 2 + guests.length} action={chat.manage ? pen : undefined} corner={corner}>
           <Column>
-            <Member face={<AgentMark>{face(agent.seed, agent.avatar)}</AgentMark>} name={agent.name} />
-            <Member face={face(chat.createdBy, personOf(chat.createdBy)?.picture)} name={personName(personOf(chat.createdBy))} marks={[OWNER]} />
+            {agentRow(agent)}
+            {ownerRow(chat.createdBy, personOf(chat.createdBy))}
             {members.map((id) => <Member key={id} face={face(id, personOf(id)?.picture)} name={personName(personOf(id))} marks={[reads(chat.readers.includes(id) ? 'read' : 'write')]} />)}
             {guests.map((email) => {
               const guest = chat.guests.find((one) => one.email === email);

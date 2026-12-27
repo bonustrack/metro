@@ -1,4 +1,4 @@
-import { chatPartOf, replyStateOf, thoughtOf, turnEventOf, underOf, type ChatEffort, type ChatModel, type ChatPart, type ReplyState, type TurnEvent } from '@metro-labs/core/chat';
+import { chatPartOf, replyStateOf, thoughtOf, tokensOf, turnEventOf, underOf, type ChatEffort, type ChatModel, type ChatPart, type ReplyState, type TurnEvent } from '@metro-labs/core/chat';
 import type { ChatDecision } from '@metro-labs/core/chat-question';
 import { baseFromSegment } from '../auth/daemon.js';
 import { filled, isRecord } from '../read.js';
@@ -17,6 +17,7 @@ export interface TurnView {
   error: string | null;
   answers: string[] | null;
   queued: string[] | null;
+  tokens?: number;
 }
 
 export interface TurnStart {
@@ -49,6 +50,7 @@ export function toTurnView(value: unknown): TurnView {
     error: filled(value.error),
     answers: idsOf(value.answers),
     queued: idsOf(value.queued),
+    ...tokensOf(value.tokens),
   };
 }
 
@@ -125,6 +127,7 @@ export interface LivePost {
   state: ReplyState | null;
   delivery: Delivery;
   since: number | null;
+  tokens?: number;
 }
 
 export interface LiveView {
@@ -147,7 +150,7 @@ const liveWorkerOf = (value: unknown): LiveWorker | null =>
 
 const livePostOf = (value: unknown): LivePost | null =>
   isRecord(value) && typeof value.id === 'string'
-    ? { id: value.id, parts: partsOf(value.parts), done: value.done === true, state: replyStateOf(value.state), delivery: deliveryOf(value.delivery), since: sinceOf(value.since) }
+    ? { id: value.id, parts: partsOf(value.parts), done: value.done === true, state: replyStateOf(value.state), delivery: deliveryOf(value.delivery), since: sinceOf(value.since), ...tokensOf(value.tokens) }
     : null;
 
 export function toLiveView(value: unknown): LiveView {

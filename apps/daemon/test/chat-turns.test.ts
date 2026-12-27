@@ -251,6 +251,7 @@ describe('a chat turn on the box', () => {
     await tick(40);
     expect(turn.reply().parts).toEqual([{ type: 'text', text: '' }, { type: 'text', text: 'a\u2028b\u2029c' }]);
     expect(turn.reply().tokens).toBe(48_200);
+    expect(turn.view(0).tokens).toBe(48_200);
   });
 });
 
