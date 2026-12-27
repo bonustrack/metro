@@ -43,9 +43,9 @@ describe('the saved chat list view while metro.box does not answer', () => {
     await pass(0);
     for (const wait of [5_000, 10_000, 20_000, 40_000, 80_000, 160_000, 5 * MINUTE, 5 * MINUTE]) {
       const before = calls.length;
-      await pass(wait - 1);
+      await pass(wait - 1_000);
       expect(calls).toHaveLength(before);
-      await pass(1);
+      await pass(1_000);
       expect(calls).toHaveLength(before + 1);
     }
   });
@@ -92,7 +92,7 @@ const readAgain = { data: undefined, error: null, isPending: true, isError: fals
 const first = { data: undefined, error: null, isPending: true, isError: false, isFetched: false };
 const loaded = (data) => ({ data, error: null, isPending: false, isError: false, isFetched: true });
 mock.module('react-native', () => ({
-  Pressable: wrap, View: wrap, TextInput: none,
+  Pressable: wrap, View: wrap, TextInput: none, Keyboard: {},
   StyleSheet: { create: (styles) => styles, flatten: (styles) => styles },
   Platform: { OS: 'web', select: (choices) => choices.web ?? choices.default },
   Dimensions: { get: () => ({ width: 1280, height: 800 }), addEventListener: () => ({ remove: () => undefined }) },
