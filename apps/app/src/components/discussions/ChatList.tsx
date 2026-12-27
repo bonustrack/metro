@@ -27,13 +27,16 @@ import { ViewButton, ViewOptions } from './ChatViewMenu.js';
 import { HEAD_BOTTOM, HEAD_TOP, SectionHead } from './ChatSectionHead.js';
 import { PinItem, PinList } from './PinDrag.js';
 import { SectionItem, SectionList, sectionHandle, useFailedOrder } from './SectionDrag.js';
+import { UnreadFilter } from './UnreadFilter.js';
 import { useDraftMap } from '../../lib/chat-drafts.js';
 import { hasChatField } from '../../lib/chat-fields.js';
 import { chatListSections, type ChatListSection } from '../../lib/chat-groups.js';
 import { useChatPreviews, useChatsQuery, useChatViewQuery, useTagOptionsQuery } from '../../lib/chat-queries.js';
 import { openJump } from '../../lib/jump-store.js';
+import { useKeptUnread } from '../../lib/kept-unread.js';
 import { toggleChatSection, useCollapsedSections } from '../../lib/chat-sections.js';
-import { unreadCount, useShownChats } from '../../lib/shown-chats.js';
+import { unreadCount, unreadRows, useShownChats } from '../../lib/shown-chats.js';
+import { useUnreadOnly } from '../../lib/unread-filter.js';
 import { useIsNarrow, useIsTouch } from '../../lib/media.js';
 import { queryError, useOrganizationQuery, useServersQuery } from '../../lib/queries.js';
 
@@ -181,6 +184,8 @@ function Results({ chats, view, options, selected, clear }: ResultsProps): React
   const me = activeAccount()?.user.id ?? null;
   const row = useMemo<RowContext>(() => ({ fields: view.fields, drafts: draftMap, me, org, servers }), [view.fields, draftMap, me, org, servers]);
   const shown = useShownChats(chats, filters);
+  const unread = unreadRows(shown, selected, useKeptUnread());
+  const unreadOnly = useUnreadOnly(unread.length > 0);
   if (shown.length === 0) return (
     <Column gap={10} padding={{ top: HEAD_TOP }}>
       <Row align="center" padding={{ left: PANE_GUTTER }}>
@@ -191,7 +196,12 @@ function Results({ chats, view, options, selected, clear }: ResultsProps): React
     </Column>
   );
   const order = view.groupBy === null ? [] : view.sections[view.groupBy];
-  return <Sections sections={chatListSections(shown, view.groupBy, options, view.sort, order)} by={view.groupBy} selected={selected} row={row} />;
+  return (
+    <Column>
+      {unread.length > 0 ? <UnreadFilter on={unreadOnly} /> : null}
+      <Sections sections={chatListSections(unreadOnly ? unread : shown, view.groupBy, options, view.sort, order)} by={view.groupBy} selected={selected} row={row} />
+    </Column>
+  );
 }
 
 function Body({ selected }: { selected: string | null }): ReactNode {

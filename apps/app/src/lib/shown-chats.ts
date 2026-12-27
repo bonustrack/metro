@@ -12,6 +12,8 @@ export function useShownChats(chats: Chat[], filters: ChatFilter[]): Chat[] {
 
 export const unreadCount = (chats: Chat[]): number => chats.filter((chat) => chat.activity === 'unread').length;
 
+export const unreadRows = (chats: Chat[], open: string | null, kept: string | null): Chat[] => chats.filter((chat) => chat.activity === 'unread' && (chat.id !== open || chat.id === kept));
+
 export function useUnreadChats(): number {
   const chats = useChatsQuery().data;
   const view = useChatViewQuery();

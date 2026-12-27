@@ -782,6 +782,16 @@ Project (again similar than stage.box)".
   lives alongside the orders in `chat_views.section_order`; omitting it when saving keeps it,
   and `[]` clears it. While filters are active, the first header keeps the filter icon visible
   and its accessible label includes the count. Only the menu shows filter counts.
+  **All and Unread** (2026-12-27, `discussions/UnreadFilter.tsx`, `lib/unread-filter.ts`) are two
+  pills above the first section, at every width, copied from stage.box (`home/labelbar.tsx`,
+  `LabelChip.tsx`: 23 px high, 8 px apart, 15 px text). They show only while a chat of the list is
+  unread (Less: "only if there are unread"; Stage always shows them). Unread narrows what the saved
+  filters already left, then groups, sorts and pins as usual, so an empty section goes and a folded
+  one keeps its count; a second press or All gives every chat back. It counts what the rows show with
+  a dot (`unreadRows`): the chat on screen is out unless it was marked as unread, so a chat leaves the
+  list as soon as it is opened. When the last unread chat is read the pills go and the choice goes
+  back to All, so a later reply never narrows the list by itself. The choice stays in the browser
+  (`metro.chats.unread`), never in the saved view.
   **Fields** (2026-12-23, `discussions/ChatViewMenu.tsx`, `discussions/ChatRow.tsx`,
   `discussions/ChatRowFields.tsx`, `lib/chat-fields.ts`) mirrors stage.box's channel row field
   picker: Members, Project, Status, Labels, Priority, Avatar and Last message. All are off by
