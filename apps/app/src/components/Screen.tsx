@@ -23,9 +23,13 @@ import { noteTitle } from '../lib/title.js';
 import { onRelaunch } from '../lib/land.js';
 import { useSelection } from '../lib/route-hash.js';
 import { forgetPhonePush } from '../lib/phone-push.js';
+import { forgetLastScreen } from '../lib/last-screen.js';
+import { reopenLastScreen } from '../lib/reopen-screen.js';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-type Phase = 'loading' | 'login' | 'organization' | 'unlocked';
+type Phase = 'loading' | 'login' | 'organization' | 'reopening' | 'unlocked';
+
+const REOPEN_MS = 1000;
 
 const styles = StyleSheet.create({ root: { flex: 1 } });
 async function boot(): Promise<Phase> {
@@ -40,7 +44,8 @@ async function boot(): Promise<Phase> {
   }
   const account = activeAccount();
   if (account === null) return 'login';
-  return account.organization === null ? 'organization' : 'unlocked';
+  if (account.organization === null) return 'organization';
+  return reopenLastScreen() ? 'reopening' : 'unlocked';
 }
 
 const loginTitle = (): string => (atWaitlist() ? 'Waitlist' : 'Log in');
@@ -91,11 +96,19 @@ function MetroApp({ selection }: { selection: Selection }): ReactNode {
   useEffect(() => {
     if (phase === 'login') {
       clearSignedIn(client);
+      forgetLastScreen();
       if (shared !== null) return;
       goToLogin();
       noteTitle(loginTitle());
     } else if (phase === 'unlocked' && atLogin()) leaveLogin();
   }, [phase, client, selection, shared]);
+  useEffect(() => {
+    if (phase !== 'reopening') return undefined;
+    const timer = setTimeout(() => { setPhase('unlocked'); }, selection.kind === 'chat-home' ? REOPEN_MS : 0);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [phase, selection, setPhase]);
   if (shared !== null && phase !== 'loading')
     return (
       <QueryClientProvider client={client}>
@@ -104,7 +117,7 @@ function MetroApp({ selection }: { selection: Selection }): ReactNode {
     );
   return (
     <QueryClientProvider client={client}>
-      {phase === 'loading' ? <BootLoading /> : null}
+      {phase === 'loading' || phase === 'reopening' ? <BootLoading /> : null}
       {phase === 'login' ? <Login /> : null}
       {phase === 'organization' ? <OrganizationSetup onDone={unlock} onLock={lock} /> : null}
       {phase === 'unlocked' ? (

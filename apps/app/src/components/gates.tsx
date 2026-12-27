@@ -19,6 +19,7 @@ import { go } from '../lib/nav.js';
 import { useRoutedOrganization } from '../lib/routed-organization.js';
 import { gateFailureText } from '../lib/approval-page.js';
 import { isFocusPage } from '../lib/focus-pages.js';
+import { useStartWhenGone } from '../lib/reopen-screen.js';
 
 async function openHost(host: string, client: QueryClient): Promise<string> {
   const [organizations, status] = await Promise.all([fetchOrganizations(), probeServer(host)]);
@@ -59,8 +60,11 @@ function HostRedirect({ host }: { host: string }): ReactNode {
   return <Loading />;
 }
 
+const listsNow = ({ data, error, isFetchedAfterMount, isStale }: ReturnType<typeof useServersQuery>): boolean => data !== undefined && error === null && (isFetchedAfterMount || !isStale);
+
 function ListedServer({ id, selection, onLock }: { id: string; selection: Selection; onLock: () => void }): ReactNode {
-  const { data, error, isPending, refetch } = useServersQuery();
+  const servers = useServersQuery();
+  const { data, error, isPending, refetch } = servers;
   const server = data?.find((s) => s.id === id || s.slug === id);
   const [ready, setReady] = useState<string | null>(null);
   useLayoutEffect(() => {
@@ -70,6 +74,7 @@ function ListedServer({ id, selection, onLock }: { id: string; selection: Select
       setCurrentServer(null);
     };
   }, [server?.id, server?.host]);
+  useStartWhenGone(selection, server === undefined && listsNow(servers));
   if (isPending) return <Loading />;
   if (error !== null)
     return (

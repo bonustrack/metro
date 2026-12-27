@@ -29,6 +29,7 @@ import { useIsNarrow } from '../lib/media.js';
 import { OrgUsagePage } from './models/OrgUsagePage.js';
 import { usePhoneNotifications } from '../lib/phone-push.js';
 import { useLiveUpdates } from '../lib/live-updates.js';
+import { useKeepLastScreen } from '../lib/reopen-screen.js';
 import { ChatList, type ChatNav } from './discussions/ChatList.js';
 import { EditRoutinePage, NewRoutinePage } from './scheduled/EditRoutine.js';
 import { KeptRoutinePage } from './scheduled/KeptRoutinePage.js';
@@ -161,6 +162,7 @@ export function UnlockedPage({ selection: routed, onLock }: { selection: Selecti
   const narrow = useIsNarrow();
   usePhoneNotifications();
   useLiveUpdates();
+  useKeepLastScreen(selection);
   if (isAdminSelection(selection)) return <AdminArea selection={selection} onLock={onLock} />;
   if (selection.kind === 'launch') return <NewAgentPage />;
   if (selection.kind === 'terminal') return <ServerGate selection={selection} onLock={onLock} />;

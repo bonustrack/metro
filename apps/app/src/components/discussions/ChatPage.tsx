@@ -52,6 +52,7 @@ import { mentionChoices, type MentionChoice } from '../../lib/mention-menu.js';
 import { MentionPeopleContext } from '../../lib/mention-people.js';
 import { holdsSkillStep, SkillLinksContext } from '../../lib/skill-links.js';
 import { go } from '../../lib/nav.js';
+import { useStartWhenGone } from '../../lib/reopen-screen.js';
 import { queryError, useOrganizationQuery, useServersQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
 import { WEB } from '../../lib/style.js';
@@ -302,10 +303,13 @@ function ChatFailure({ error, onRetry }: { error: Error; onRetry: () => unknown 
   );
 }
 
+const isMissing = (data: unknown, error: unknown): boolean => data === undefined && error instanceof NotFoundError;
+
 export function ChatPage({ id, worker }: { id: string; worker?: string }): ReactNode {
   const { data, error, refetch } = useChatQuery(id);
   const { data: servers, error: serversError, refetch: refetchServers } = useServersQuery();
   useDocumentTitle(data?.chat.title ?? 'Chat');
+  useStartWhenGone({ kind: 'chat', id, worker }, isMissing(data, error));
   if (error instanceof NotFoundError || (error !== null && data === undefined)) return <Unopened><ChatFailure error={error} onRetry={refetch} /></Unopened>;
   if (serversError !== null && servers === undefined) return <Unopened><ChatFailure error={serversError} onRetry={refetchServers} /></Unopened>;
   if (data === undefined || servers === undefined) return <WorkerSwipe chat={id} worker={worker}><ChatOpening id={id} worker={worker} servers={servers} /></WorkerSwipe>;
