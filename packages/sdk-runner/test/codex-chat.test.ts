@@ -239,7 +239,7 @@ describe('a Codex chat process', () => {
       await until(() => doneOf(run, 'msg00000014') !== undefined, 'the rejection');
       expect(String(doneOf(run, 'msg00000014')?.error)).toContain('Start refused');
       await ended(run);
-      expect(run.logged()).toContain('the turn start was not confirmed');
+      await until(() => run.logged().includes('the turn start was not confirmed'), 'the log line');
       expect(run.logged().includes('Start refused')).toBe(!ephemeral);
     }
   });
