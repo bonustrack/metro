@@ -17,6 +17,8 @@ const SIGNED_OUT = 'connSignOut';
 const STRANGER = 'connOther01';
 const OUTSIDE = 'connOutside';
 const BUSY = 'claude-busy';
+const GEMINI = 'connGemini1';
+const WORKER = { 'x-claude-code-agent-id': 'a0248f42' };
 
 interface Seen {
   model: string;
@@ -98,6 +100,11 @@ const ask = (headers: Record<string, string>, model = 'claude-sonnet-5-5'): Prom
     body: JSON.stringify({ model, max_tokens: 64, messages: [{ role: 'user', content: 'hi' }] }),
   });
 
+async function withoutWorkerModels(fallbacks: { connection: string; model: string }[]): Promise<void> {
+  await held.client.exec('TRUNCATE "model_routes"');
+  await setRoute(held.db, { primary: { connection: ROUTED, model: 'claude-sonnet-5-5' }, fallbacks });
+}
+
 async function rows(): Promise<[string | null, string, number, string][]> {
   await app.deps.calls.drain();
   return (await held.db.select().from(modelCalls)).sort((a, b) => a.attempt - b.attempt || String(a.connection).localeCompare(String(b.connection))).map((r) => [r.connection, r.model, r.attempt, r.outcome]);
@@ -147,6 +154,40 @@ describe('a model picked for one chat', () => {
     expect(seen).toEqual([]);
     expect((await ask({ 'x-metro-model': `${SIGNED_OUT}/claude-opus-5-5`, 'x-claude-code-agent-id': 'a0248f42' })).status).toBe(200);
     expect(seen.map((s) => [s.model, s.key])).toEqual([['claude-haiku-5-5', 'sk-ant-workers']]);
+  });
+
+  test("runs the chat's workers on the pick when the route has no worker models, follows a new pick, and goes back to the main model without one", async () => {
+    await withoutWorkerModels([{ connection: PICKED, model: 'claude-opus-5-5' }]);
+    await (await ask({ ...WORKER, 'x-metro-model': `${PICKED}/claude-opus-5-9` })).text();
+    await (await ask({ ...WORKER, 'x-metro-model': `${PICKED}/claude-haiku-5-5` })).text();
+    await (await ask(WORKER)).text();
+    const key = await addKey(held.db, REMOTE, ['gateway']);
+    await (await ask({ authorization: `Bearer ${key.key}`, 'x-metro-model': `${PICKED}/claude-opus-5-9` }, 'metro-workers')).text();
+    expect(seen.map((s) => [s.model, s.key])).toEqual([
+      ['claude-opus-5-9', 'sk-ant-picked'],
+      ['claude-haiku-5-5', 'sk-ant-picked'],
+      ['claude-sonnet-5-5', 'sk-ant-routed'],
+      ['claude-opus-5-9', 'sk-ant-picked'],
+    ]);
+  });
+
+  test('a pick that cannot answer gives a worker that follows it the same error, and no other model answers', async () => {
+    await withoutWorkerModels([{ connection: PICKED, model: 'claude-opus-5-5' }, { connection: SIGNED_OUT, model: 'claude-opus-5-5' }]);
+    for (const pick of [`${PICKED}/${BUSY}`, `${SIGNED_OUT}/claude-opus-5-5`]) {
+      const main = await errorOf(await ask({ 'x-metro-model': pick }));
+      expect(main[0]).toBe(400);
+      expect(await errorOf(await ask({ ...WORKER, 'x-metro-model': pick }))).toEqual(main);
+    }
+    expect(seen.map((s) => s.model)).toEqual([BUSY, BUSY]);
+  });
+
+  test('a Gemini pick, which only agy can run, leaves the workers on the main model', async () => {
+    await addConnection(held.db, GEMINI, 'gemini', { kind: 'gemini', accessToken: 'ya29.test', refreshToken: '1//test', expiresAt: Date.now() + 3_600_000, project: 'project-1' });
+    await withoutWorkerModels([{ connection: GEMINI, model: 'gemini-4-neon-high' }]);
+    const pick = { 'x-metro-model': `${GEMINI}/gemini-4-neon-high` };
+    expect((await ask(pick)).status).toBe(400);
+    await (await ask({ ...WORKER, ...pick })).text();
+    expect(seen.map((s) => [s.model, s.key])).toEqual([['claude-sonnet-5-5', 'sk-ant-routed']]);
   });
 
   test('tells the session the model that answers, in the line Claude Code writes about its model', async () => {

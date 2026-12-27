@@ -28,9 +28,11 @@ export function zdrCover(settings: ModelSettings | undefined, pick: ChatModel | 
   const route = settings?.route ?? null;
   if (settings === undefined || route === null) return OFF;
   const covered = (connection: string): boolean => settings.connections.some((c) => c.id === connection && zdrOn(c));
-  if (!covered(pick?.connection ?? route.primary.connection)) return OFF;
+  const lead = pick ?? route.primary;
+  if (!covered(lead.connection)) return OFF;
   const backups = pick === null ? route.fallbacks : stepsOf(route);
-  const workers = settings.helpers === null ? stepsOf(route) : stepsOf(settings.helpers.route);
+  const followed = pick === null ? stepsOf(route) : [lead];
+  const workers = settings.helpers === null ? followed : stepsOf(settings.helpers.route);
   return { on: true, gap: gapOf(backups.every((step) => covered(step.connection)), workers.every((step) => covered(step.connection))) };
 }
 

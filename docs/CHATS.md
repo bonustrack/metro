@@ -1205,12 +1205,15 @@ networks.
   message is handed to the session only while the main thread is idle, so a change is never inside
   a reply. A change that cannot be applied is logged and the last choice stays. A quiet kept
   session is never asked to change: a message with another choice starts a new process (see Reply
-  now, post later). **gateway.metro.box reads both headers, for the main thread only**
+  now, post later). **gateway.metro.box reads both headers, the effort for the main thread only**
   (`chosenEffort` in `packages/inference/src/effort.ts`, `takeChatPick` in `chat-pick.ts`, `planOf`
   in `plan.ts`; rules in `docs/rules/MODELS.md`): the main thread runs at the picked effort and on
   the picked model alone, and since 2026-12-14 no other model answers in its place when the pick
-  cannot; a worker that carries the new headers keeps the route's worker models and effort. No
-  choice means the route: its own chain, and the route's main-thread effort (`low` by default).
+  cannot. A worker keeps the workers' effort, and since 2026-12-27 it runs on the picked model too,
+  unless it was started with a model of its own or the route has worker models (a Gemini pick is
+  skipped: workers then use the route's main model). A running worker follows a new pick from its
+  next request. No choice means the route: its own chain, and the route's main-thread effort
+  (`low` by default).
   The agent's own session, its channels and routines never carry the headers: they are other
   processes. The change with work running is checked by `bun scripts/sdk-runner/chat-switch.ts
   request|approval` (outside the gate, no cost; what it showed on 2026-12-16 is in
@@ -2028,13 +2031,14 @@ networks.
     soft `palette.success` in the dark scheme, the kit's solid success badge in the light one, where
     the soft green text is too faint to read) shows on the button, the account headers, the
     read-only line and the read-only name, and a ZDR account lists only its models with a ZDR
-    endpoint (`pickRows`). A pick runs only the main thread, and workers use the worker route,
-    else the main route, never the pick, which is why the caveat names the workers. Since
+    endpoint (`pickRows`). Workers use the worker route, else the pick, else the main route, so
+    the caveat names the workers only when that one is not covered. Since
     2026-12-14 gateway.metro.box tries a pick alone, and no other model answers in its place
     (`planOf`, `docs/rules/MODELS.md`), but the caveat (`zdrCover`) still counts the route's own
     steps as a pick's backup models, as before that day, so it can name backup models a pick
     never reaches. **`lib/chat-zdr.ts` mirrors the gateway's chain rules and must change with
-    them: `packages/inference/src/plan.ts` (`leadOf`, `chosenChain`, `planOf`), `fallback.ts`
+    them: `packages/inference/src/plan.ts` (`leadOf`, `chosenChain`, `planOf`), `chat-pick.ts`
+    (`pickedRoute`), `fallback.ts`
     (`chainOf`) and `model-config.ts` (`helperSetup`).**
   - **While work runs**: a model or an effort changed while workers or a post of the chat still
     run applies to the next message all the same (see Effort and model under `metro chat` and the

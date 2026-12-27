@@ -1,6 +1,5 @@
 import type { IncomingMessage } from 'node:http';
 import type { ChatModel } from '@metro-labs/core/chat';
-import { WORKER_MODEL } from '@metro-labs/core/worker-choice';
 import { pickedRoute, type PickedBy } from './chat-pick.js';
 import { helperRequest, requestKind, type RequestKind } from './effort.js';
 import type { HeldRoute } from './attempts.js';
@@ -46,7 +45,7 @@ const kindOf = (req: IncomingMessage, sent: Record<string, unknown>, named: bool
 const forWorkers = (req: IncomingMessage, sent: Record<string, unknown>, named: boolean, requested: string): boolean => (named ? requested === WORKERS : helperRequest(req, sent));
 
 function leadOf(req: IncomingMessage, sent: Record<string, unknown>, setup: ModelSetup, requested: string, named: boolean, pick: ChatModel | null): Route | null {
-  return pick === null ? null : pickedRoute(pick, setup, requested, !forWorkers(req, sent, named, requested));
+  return pick === null ? null : pickedRoute(pick, setup, requested, forWorkers(req, sent, named, requested));
 }
 
 interface Picked extends Walk {
@@ -54,10 +53,10 @@ interface Picked extends Walk {
 }
 
 async function pickOf(req: IncomingMessage, sent: Record<string, unknown>, setup: ModelSetup, requested: string, named: boolean, pick: ChatModel | null, workers?: WorkerAccess): Promise<Picked | null> {
-  const chat = requested === WORKER_MODEL ? null : leadOf(req, sent, setup, requested, named, pick);
-  if (chat !== null) return { by: 'chat', routes: [chat], held: [] };
   const worker = named ? null : await workerPick(req, sent, setup, requested, workers);
-  return worker === null ? null : { by: 'worker', ...worker };
+  if (worker !== null) return { by: 'worker', ...worker };
+  const chat = leadOf(req, sent, setup, requested, named, pick);
+  return chat === null ? null : { by: 'chat', routes: [chat], held: [] };
 }
 
 export async function planOf(req: IncomingMessage, sent: Record<string, unknown>, setup: ModelSetup, requested: string, deps: PlanDeps, pick: ChatModel | null): Promise<Plan> {

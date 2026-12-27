@@ -56,7 +56,7 @@ function pickOf(req: IncomingMessage, body: Body, deps: ResponsesDeps): ChatMode
 function pickedCodex(pick: ChatModel, setup: ModelSetup): Route | null {
   const connection = connectionOf(setup, pick.connection);
   if (connection !== null && connection.provider !== 'codex') throw notCodex({ connection, model: pick.model });
-  return pickedRoute(pick, setup, pick.model, true);
+  return pickedRoute(pick, setup, pick.model);
 }
 
 function routeOf(pick: ChatModel | null, setup: ModelSetup): Route {

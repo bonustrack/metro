@@ -3,7 +3,7 @@ import { CHAT_MODEL_HEADER, chatModelFromText, type ChatModel } from '@metro-lab
 import { log } from '@metro-labs/core/log';
 import { fallbackModel, notePickRefused } from './fallback.js';
 import { GatewayError, sendError, type Refusal } from './forward.js';
-import { connectionOf, notReady, type ModelSetup, type Route } from './model-config.js';
+import { connectionOf, helperSetup, notReady, type Connection, type ModelSetup, type Route } from './model-config.js';
 
 export type PickedBy = 'chat' | 'worker';
 
@@ -28,10 +28,12 @@ export function takeChatPick(req: IncomingMessage): ChatModel | null {
 const notNow = (label: string, reason: string): string =>
   `metro gateway: the model picked for this chat cannot answer now (${label}: ${reason}). Pick another model under the message box. No other model answered in its place.`;
 
-export function pickedRoute(pick: ChatModel, setup: ModelSetup, requested: string, mainThread: boolean): Route | null {
+const skippedByWorkers = (connection: Connection, setup: ModelSetup): boolean => helperSetup(setup) !== null || connection.provider === 'gemini';
+
+export function pickedRoute(pick: ChatModel, setup: ModelSetup, requested: string, worker = false): Route | null {
   const connection = connectionOf(setup, pick.connection);
   if (connection === null) throw new GatewayError(400, 'invalid_request_error', NOT_OURS);
-  if (!mainThread) return null;
+  if (worker && skippedByWorkers(connection, setup)) return null;
   const route = { connection, model: fallbackModel(requested, connection, pick.model) };
   const reason = notReady(route);
   if (reason === null) return route;
@@ -46,7 +48,7 @@ const REFUSED: Record<number, string> = {
 
 const OTHERWISE: Record<PickedBy, string> = {
   chat: 'pick another model under the message box',
-  worker: "start the worker with another model, or with none to use the route's worker models",
+  worker: 'start the worker with another model, or with none to use the default one',
 };
 
 function pickRefusal(route: Route, status: number, by: PickedBy): string {

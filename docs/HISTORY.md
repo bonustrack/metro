@@ -1,5 +1,9 @@
 # Metro history
 
+## 2026-12-27: a chat's workers use the chat's model
+
+Less: "Can you make it so by default, channel worker use the same model as the main channel worker?" A model picked in a chat applied to its main thread only, and the workers it started stayed on the Gateway page's worker models, else on the agent's main model. Now a worker takes the first of these: the model it was started with, the Gateway page's worker models, the model picked in the chat, the agent's main model. A worker follows a new pick, even while it runs. A pick that cannot answer gives the worker the same error as the chat, and no other model answers. The one exception is Gemini, which only runs in `agy`: workers of such a chat use the main model.
+
 ## 2026-12-27: a swipe changes tab on a phone
 
 Less, a day after the footer menu: "Also can you make it possible to slide from left to right and right to left to switch tab?" Stage's own phone app does this with a pager, but its web app does not. Metro took the pager's distances, speeds and spring, and has the swipe in the phone's browser as well as in the app, with nothing new to install. Three things differ. A swipe that starts at the very edge of the screen is left to the browser and to Android, which go back with it. The page does not bounce when it lands. And the next page is made when the finger starts to move, not kept ready, so its first showing takes a moment longer.

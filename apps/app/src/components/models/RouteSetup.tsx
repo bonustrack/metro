@@ -16,10 +16,10 @@ import { EFFORT_WORD } from '../../lib/model-words.js';
 const HELPERS_NOTE = 'Workers are the agents the main thread starts for longer tasks.';
 const EFFORT_NOTE = 'As the agent asks leaves the effort to the agent.';
 const HELPER_LABELS: OrderLabels = { main: 'Worker model', backups: 'Worker backups, in order' };
-const SAME = { title: 'Same as the main model', subtitle: 'Workers use the main model and its backups' };
+const SAME = { title: 'Same as the main model', subtitle: 'The main model, or the one picked in the chat' };
 const OTHER = { title: 'Other models', subtitle: 'The models below' };
 const OTHER_OFFER = 'A model and backups just for workers';
-const HELPER_PENDING = { title: 172, subtitle: 282 } as const;
+const HELPER_PENDING = { title: 172, subtitle: 288 } as const;
 const EFFORT_PENDING: Record<EffortThread, number> = { main: 30, helpers: 30 };
 
 const THREADS: { thread: EffortThread; title: string; note: string; label: string }[] = [

@@ -155,7 +155,7 @@ describe('a worker that asks for a model', () => {
   test('a model at its limit on every account gives the worker an error, holds it, and no other model answers', async () => {
     cfg = setup([claude], [step(claude, 'claude-opus-5-5')]);
     const message = await refused(worker(BUSY));
-    expect(message).toBe(`metro gateway: Claude one is at its limit for now. Try again later, or start the worker with another model, or with none to use the route's worker models (${BUSY} answered 429). No other model answered in its place.`);
+    expect(message).toBe(`metro gateway: Claude one is at its limit for now. Try again later, or start the worker with another model, or with none to use the default one (${BUSY} answered 429). No other model answered in its place.`);
     expect(holdOf({ connection: claude, model: BUSY })?.reason).toBe('answered 429');
     expect(modelsSeen('codex')).toEqual([]);
   });
@@ -175,6 +175,38 @@ describe('a worker that asks for a model', () => {
     await served(askGateway(namedBase, helperTurn('metro-workers'), HELPER_HEADERS));
     expect(modelsSeen('codex')).toEqual(['gpt-6.3-astra']);
     expect(await refused(askGateway(namedBase, helperTurn('claude-opus-5-5'), HELPER_HEADERS))).toContain('Use the model "metro"');
+  });
+});
+
+describe('a worker in a chat with a picked model', () => {
+  const own = makeConnection('anthropic', { id: 'connClaude1', apiKey: 'sk-ant-key' });
+  const router = makeConnection('openrouter', { id: 'connRouter1', apiKey: 'or-key' });
+  const PICK = { 'x-metro-model': `${own.id}/claude-opus-5-9` };
+  const picked = (model: string, pick: Record<string, string> = PICK): Promise<Response> => askGateway(base, helperTurn(model), { ...HELPER_HEADERS, ...pick });
+
+  test('runs on the pick at the worker effort when it asks for no model, chores included', async () => {
+    cfg = setup([own], [step(own, 'claude-opus-5-5')]);
+    await served(picked('codex:gpt-6.3-astra'));
+    await served(askGateway(base, { ...helperTurn('codex:gpt-6.3-astra'), tools: [] }, { ...HELPER_HEADERS, ...PICK }));
+    expect(seenBy('anthropic')[0]).toEqual({ model: 'claude-opus-5-9', effort: 'max' });
+    expect(modelsSeen('anthropic')).toEqual(['claude-opus-5-9', 'claude-opus-5-9']);
+    expect(modelsSeen('codex')).toEqual([]);
+  });
+
+  test('keeps the model it asked for, before the worker models and the pick', async () => {
+    cfg = setup([own, router], [step(own, 'claude-opus-5-5')], { primary: step(router, 'openai/gpt-5.2'), fallbacks: [] });
+    await served(picked('claude-sonnet-5-5'));
+    await served(picked('openrouter:qwen/qwen3'));
+    expect(modelsSeen('anthropic')).toEqual(['claude-sonnet-5-5']);
+    expect(modelsSeen('openrouter')).toEqual(['qwen/qwen3']);
+    await served(picked('codex:gpt-6.3-astra'));
+    expect(modelsSeen('openrouter')).toEqual(['qwen/qwen3', 'openai/gpt-5.2']);
+  });
+
+  test('is refused, and never moved to the pick, when the model it asked for cannot answer', async () => {
+    cfg = setup([router], [step(router, 'openai/gpt-5.2')]);
+    expect(await refused(picked('claude-sonnet-5-5', { 'x-metro-model': `${router.id}/qwen/qwen3` }))).toContain('this worker asked for the model claude-sonnet-5-5, but no account');
+    for (const provider of PROVIDERS) expect(seenBy(provider)).toEqual([]);
   });
 });
 

@@ -165,14 +165,14 @@ const NOTES = [['Workers', 'Workers are the agents the main thread starts for lo
 render({ who: 'Laptop', mainNote: '\\u00a0', editable: true });
 assert.deepEqual(orders, [{ who: 'Laptop', mainNote: '\\u00a0', editable: true }]);
 assert.deepEqual(groups.map((group) => [group.label, group.note]), NOTES);
-assert.deepEqual(items.slice(0, 2).map((one) => [one.title, one.subtitle, one.subtitlePending, one.trailing, one.onPress, one.chevron]), [['Same as the main model', 'Workers use the main model and its backups', undefined, undefined, undefined, false], ['Other models', '', true, undefined, undefined, false]]);
+assert.deepEqual(items.slice(0, 2).map((one) => [one.title, one.subtitle, one.subtitlePending, one.trailing, one.onPress, one.chevron]), [['Same as the main model', 'The main model, or the one picked in the chat', undefined, undefined, undefined, false], ['Other models', '', true, undefined, undefined, false]]);
 assert.deepEqual(items.slice(2).map((one) => [one.title, one.subtitle, one.value, one.trailing.type, one.trailing.props]), [['Main thread', 'Low by default, so it answers fast.', undefined, ValueMenuSkeleton, { width: 30 }], ['Workers', 'Max by default, so they think hard.', undefined, ValueMenuSkeleton, { width: 30 }]]);
 assert.deepEqual(rows, []);
 
 render({ who: 'Laptop', editable: false });
 assert.deepEqual(orders, [{ who: 'Laptop', mainNote: undefined, editable: false }]);
 assert.deepEqual(groups.map((group) => [group.label, group.note]), NOTES);
-assert.deepEqual(rows, [{ title: 172, subtitle: 282 }]);
+assert.deepEqual(rows, [{ title: 172, subtitle: 288 }]);
 assert.deepEqual(items.map((one) => [one.title, one.subtitle, one.value, one.trailing.type, one.trailing.props]), [['Main thread', 'Low by default, so it answers fast.', undefined, SkeletonText, { size: 'md', width: 30 }], ['Workers', 'Max by default, so they think hard.', undefined, SkeletonText, { size: 'md', width: 30 }]]);
 `;
 

@@ -43,10 +43,12 @@ describe('zero data retention for the chat model', () => {
     expect(zdrCover(settingsOf({ route: ZDR, fallbacks: [CLAUDE], helpers: { route: PLAIN } }), null)).toEqual({ on: true, gap: 'both' });
   });
 
-  test("a pick on a ZDR account is backed by the route's own chain, and the workers never run the pick", () => {
+  test("a pick on a ZDR account is backed by the route's own chain, and the workers run the pick unless the route has worker models", () => {
     const pick = { connection: ZDR, model: 'anthropic/claude-opus-5' };
     expect(zdrCover(settingsOf({ route: PLAIN, helpers: { route: ZDR_TWO } }), pick)).toEqual({ on: true, gap: 'backups' });
-    expect(zdrCover(settingsOf({ route: PLAIN }), pick)).toEqual({ on: true, gap: 'both' });
+    expect(zdrCover(settingsOf({ route: PLAIN }), pick)).toEqual({ on: true, gap: 'backups' });
+    expect(zdrCover(settingsOf({ route: PLAIN, helpers: { route: CLAUDE } }), pick)).toEqual({ on: true, gap: 'both' });
+    expect(zdrCover(settingsOf({ route: ZDR_TWO }), pick)).toEqual({ on: true, gap: 'none' });
     expect(zdrCover(settingsOf({ route: ZDR_TWO, helpers: { route: ZDR } }), pick)).toEqual({ on: true, gap: 'none' });
     expect(zdrCover(settingsOf({ route: ZDR_TWO, fallbacks: [PLAIN], helpers: { route: ZDR } }), pick)).toEqual({ on: true, gap: 'backups' });
   });

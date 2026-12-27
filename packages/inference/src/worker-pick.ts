@@ -8,7 +8,7 @@ import { GatewayError } from './forward.js';
 import { notReady, prefixedModel, routeConnections, runnerModel, type ModelSetup, type Provider, type Route } from './model-config.js';
 
 const CLAUDE = 'claude-';
-const INSTEAD = "Start the worker with another model, or with none to use the route's worker models. No other model answered in its place.";
+const INSTEAD = 'Start the worker with another model, or with none to use the default one. No other model answered in its place.';
 
 const notOnRoute = (model: string): string => `metro gateway: this worker asked for the model ${model}, but no account on this agent's Gateway route runs it (a Claude model needs an Anthropic account on the route). ${INSTEAD}`;
 
