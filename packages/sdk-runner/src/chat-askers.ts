@@ -27,7 +27,8 @@ const later = (ms: number): Promise<void> => new Promise((resolve) => { setTimeo
 type System = Extract<SDKMessage, { type: 'system' }>;
 
 export class ChatAskers {
-  private readonly owners = new Map<string, readonly string[]>();
+  private readonly workers = new Map<string, readonly string[]>();
+  private readonly commands = new Map<string, readonly string[]>();
   private readonly mainTools = new Set<string>();
   private readonly mainTasks = new Set<string>();
   private readonly reported = new Set<string>();
@@ -70,37 +71,35 @@ export class ChatAskers {
 
   private started(message: Extract<System, { subtype: 'task_started' }>): void {
     const tool = message.tool_use_id;
-    const owners = tool === undefined ? undefined : this.owners.get(tool);
-    if (owners !== undefined) this.keep(message.task_id, owners);
-    else if (!this.owners.has(message.task_id)) this.keep(message.task_id, []);
-    if (tool !== undefined && this.mainTools.has(tool)) this.mainTasks.add(message.task_id);
+    const owners = tool === undefined ? undefined : this.commands.get(tool);
+    const main = tool !== undefined && this.mainTools.has(tool);
+    if (message.task_type === 'local_bash' && !main) return;
+    if (owners !== undefined) putNewest(this.workers, message.task_id, owners, KEPT_MAX);
+    else if (!this.workers.has(message.task_id)) putNewest(this.workers, message.task_id, [], KEPT_MAX);
+    if (main) this.mainTasks.add(message.task_id);
     else if (owners !== undefined) this.mainTasks.delete(message.task_id);
   }
 
   private ended(task: string): string[] {
     if (!this.mainTasks.delete(task)) return [];
-    const owners = [...(this.owners.get(task) ?? [])];
+    const owners = [...(this.workers.get(task) ?? [])];
     for (const owner of owners) this.reported.add(owner);
     return owners;
   }
 
   private toolOwned(tool: string, owners: readonly string[], main: boolean): void {
-    this.keep(tool, owners);
+    putNewest(this.commands, tool, [...new Set(owners)], KEPT_MAX);
     if (main) this.mainTools.add(tool);
     dropOldest(this.mainTools, KEPT_MAX);
   }
 
   async ownersOfAgent(agent: string): Promise<string[]> {
-    for (let waited = 0; !this.owners.has(agent) && waited < this.waitMs; waited += STEP_MS) await later(STEP_MS);
-    return [...(this.owners.get(agent) ?? [])];
+    for (let waited = 0; !this.workers.has(agent) && waited < this.waitMs; waited += STEP_MS) await later(STEP_MS);
+    return [...(this.workers.get(agent) ?? [])];
   }
 
   private ownersOf(input: HookInput): Promise<string[]> {
     const agent = input.agent_id;
     return agent === undefined ? Promise.resolve([...this.main()]) : this.ownersOfAgent(agent);
-  }
-
-  private keep(key: string, owners: readonly string[]): void {
-    putNewest(this.owners, key, [...new Set(owners)], KEPT_MAX);
   }
 }

@@ -438,6 +438,29 @@ describe('a chat session replies at once and posts what its workers bring later'
     await h.running;
   });
 
+  test('an answer to a worker that comes after the turn ended closes the post, also while other workers run, and the next turn gets its own', async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.turn(0, text('Started.'), started('w1', 'tool_w'), started('w2', 'tool_x'), level(['w1', 'local_agent'], ['w2', 'local_agent']));
+    await until(() => h.done('m1') !== undefined, 'the reply');
+    const asked = (h.session as unknown as { canUseTool: (tool: string, input: Record<string, unknown>, options: { signal: AbortSignal; agentID?: string }) => Promise<{ behavior: string }> }).canUseTool('Bash', { command: 'touch x' }, { signal: new AbortController().signal, agentID: 'w1' });
+    await until(() => h.posts().length > 0, 'the post');
+    const [post = ''] = h.posts();
+    s.send(state('running'), text('The eyes are ready.'), result(null), state('idle'));
+    await until(() => h.said(post).includes('The eyes are ready.'), 'the turn in the same post');
+    expect(h.done(post)).toBeUndefined();
+    const approval = h.parts(post).find((part) => part.type === 'approval');
+    h.session.answer(approval?.type === 'approval' ? approval.id : '', true);
+    expect((await asked).behavior).toBe('allow');
+    await until(() => h.done(post) !== undefined, 'the end of the post');
+    expect(h.done(post)).toMatchObject({ state: 'done' });
+    s.send(state('running'), text('The body works.'), result(null), state('idle'));
+    await until(() => h.posts().length === 2, 'a post of its own');
+    expect(h.said(post)).not.toContain('The body works.');
+    h.session.end();
+    await h.running;
+  });
+
   test('each permission prompt names the messages it works for: the reply it asks in on the main thread, the message that started a worker', async () => {
     const h = harness();
     const s = await h.ready();

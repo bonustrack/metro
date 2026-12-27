@@ -1,5 +1,11 @@
 # Metro history
 
+## 2026-12-27: a chat message that never ended, and connectors refused until the person wrote
+
+In one of Emma's chats a post stayed open at the bottom for 25 minutes, under newer messages. One of her workers had asked for an approval, which opens a post. Emma's own turn then wrote into that post and ended while the approval still waited, so the post was kept open for the answer. Nothing closed it once the answer came: the only other place that closes a post waits until no worker runs, and two ran for hours. Now the answer closes it, unless a turn is writing in it.
+
+In the same chat the Netlify connector was refused in every turn a worker's end started, and worked after each message of the person. The runner keeps whose message each worker works for in a list of 2,000 entries, and every command of every worker took one place, two when it ran for a few seconds. After about 1,500 commands in 7 hours the main worker was very likely pushed out while it ran (the list itself was not read). Its result then named nobody, and each worker restarted from that turn named nobody either. Now workers and commands have a list each, so commands never push a worker out.
+
 ## 2026-12-27: a chat's workers use the chat's model
 
 Less: "Can you make it so by default, channel worker use the same model as the main channel worker?" A model picked in a chat applied to its main thread only, and the workers it started stayed on the Gateway page's worker models, else on the agent's main model. Now a worker takes the first of these: the model it was started with, the Gateway page's worker models, the model picked in the chat, the agent's main model. A worker follows a new pick, even while it runs. A pick that cannot answer gives the worker the same error as the chat, and no other model answers. The one exception is Gemini, which only runs in `agy`: workers of such a chat use the main model.

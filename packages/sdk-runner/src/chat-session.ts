@@ -210,6 +210,7 @@ export class ChatSession {
   private settleAsk(reply: Reply, n: number, answered: Answered, tool: string): void {
     reply.parts.answered(n, answered.decision === 'allow' ? 'allowed' : 'denied', answered.answers);
     if (answered.decision === 'timeout' && reply.kind === 'post') reply.parts.note(unanswered(tool));
+    if (reply === this.post && reply !== this.claimed) this.closePost(DONE);
     this.timers.settle();
   }
 
