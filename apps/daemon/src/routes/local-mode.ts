@@ -25,6 +25,7 @@ import {
   readLocalAgentFile,
 } from '../agents/file-admin.js';
 import type { AttachOwner } from '../stations/attach-session.js';
+import type { PrivateSpent } from '../gateway/private-usage.js';
 import { boxGatewayHandler } from '../gateway/relay.js';
 import type { StationName } from '@metro-labs/core/station-names';
 
@@ -35,6 +36,7 @@ export interface LocalModeDeps {
   chatsWorking?: () => boolean;
   chatAskers?: (chat: string) => string[];
   privateChat?: (chat: string) => boolean;
+  privateSpent?: PrivateSpent;
   stop: () => void;
   gatherAccounts: AgentApiDeps['gatherAccounts'];
   capabilities: AgentApiDeps['capabilities'];
@@ -152,7 +154,7 @@ export function localSessionApis(deps: LocalModeDeps): SessionApis {
     ownerApi: { setOwner: setLocalOwner },
     machineApi: {},
     modelApi: deps.runner === undefined ? {} : { runner: deps.runner },
-    gateway: boxGatewayHandler(deps.chatAskers, deps.privateChat),
+    gateway: boxGatewayHandler(deps.chatAskers, deps.privateChat, deps.privateSpent),
     terminalApi: {},
     mode: (): ModeInfo => ({ mode: 'local', owner: localOwner(), version: METRO_VERSION }),
   };

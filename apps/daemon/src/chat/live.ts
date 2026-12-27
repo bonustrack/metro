@@ -7,6 +7,7 @@ import type { Delivery, Turn } from './turn.js';
 const WORKERS_MAX = 50;
 const CHATS_KEPT = 2_000;
 const STEPS_MAX = 100_000;
+const MODELS_MAX = 500;
 
 export interface LiveWorker {
   id: string;
@@ -29,11 +30,22 @@ export interface LivePost {
   tokens?: number;
 }
 
+export interface LiveModelUse {
+  worker: string | null;
+  parent: string | null;
+  provider: string | null;
+  model: string;
+  calls: number;
+  tokens: number;
+  micros: number;
+}
+
 export interface LiveView {
   seq: number;
   alive: boolean;
   workers: LiveWorker[];
   post: LivePost | null;
+  models?: LiveModelUse[];
 }
 
 interface LiveChat {
@@ -41,6 +53,7 @@ interface LiveChat {
   alive: boolean;
   workers: LiveWorker[];
   shells: number;
+  models: LiveModelUse[];
   post: Turn | null;
   waiters: Set<() => void>;
 }
@@ -65,6 +78,12 @@ const postOf = (turn: Turn | null): LivePost | null => {
   return { id: turn.id, parts: view.parts ?? [], done: view.done, state: view.state, delivery: view.delivery, since: turn.startedAt, ...tokensOf(view.tokens) };
 };
 
+function withUse(models: LiveModelUse[], use: LiveModelUse): LiveModelUse[] {
+  const had = models.find((one) => one.worker === use.worker && one.provider === use.provider && one.model === use.model);
+  if (had === undefined) return models.length >= MODELS_MAX ? models : [...models, use];
+  return models.map((one) => (one === had ? { ...one, calls: one.calls + use.calls, tokens: one.tokens + use.tokens, micros: one.micros + use.micros } : one));
+}
+
 export type WorkersChanged = (chat: string, running: boolean) => void;
 
 export class ChatLive {
@@ -77,7 +96,7 @@ export class ChatLive {
 
   view(chat: string): LiveView {
     const live = this.chats.get(chat);
-    return live === undefined ? { seq: 0, alive: false, workers: [], post: null } : { seq: live.seq, alive: live.alive, workers: live.workers, post: postOf(live.post) };
+    return live === undefined ? { seq: 0, alive: false, workers: [], post: null } : { seq: live.seq, alive: live.alive, workers: live.workers, post: postOf(live.post), ...(live.models.length === 0 ? {} : { models: live.models }) };
   }
 
   async watch(chat: string, after: number, waitMs: number): Promise<LiveView> {
@@ -110,6 +129,13 @@ export class ChatLive {
     live.workers = workers.map((worker) => ({ ...worker, since: started.get(worker.id) ?? at }));
     this.changed(chat);
     this.onWorkers?.(chat, this.holding(chat));
+  }
+
+  spent(chat: string, use: LiveModelUse): void {
+    const live = this.chats.get(chat);
+    if (live === undefined) return;
+    live.models = withUse(live.models, use);
+    this.changed(chat);
   }
 
   shells(chat: string, count: unknown): void {
@@ -161,7 +187,7 @@ export class ChatLive {
       const quiet = [...this.chats].find(([, live]) => !live.alive && live.post === null && live.waiters.size === 0);
       if (quiet !== undefined) this.chats.delete(quiet[0]);
     }
-    const made: LiveChat = { seq: 0, alive: false, workers: [], shells: 0, post: null, waiters: new Set() };
+    const made: LiveChat = { seq: 0, alive: false, workers: [], shells: 0, models: [], post: null, waiters: new Set() };
     this.chats.set(chat, made);
     return made;
   }

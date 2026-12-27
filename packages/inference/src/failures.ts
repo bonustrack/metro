@@ -19,6 +19,7 @@ const ERROR_DATA = /^\{\s*"type"\s*:\s*"error"/;
 export interface FailureSite {
   connection: string;
   model: string;
+  quiet?: boolean;
 }
 
 export interface Failure {
@@ -32,7 +33,7 @@ export const siteOf = (route: Route): FailureSite => ({ connection: route.connec
 
 export function noteFailure(site: FailureSite, failure: Failure, what: string): void {
   currentAttempt()?.failed();
-  log.warn({ connection: site.connection, model: site.model, ...failure, message: providerText(failure.message) }, what);
+  log.warn({ connection: site.connection, model: site.model, ...failure, message: site.quiet === true ? undefined : providerText(failure.message) }, what);
 }
 
 const STOP_DATA = /^\{\s*"type"\s*:\s*"message_stop"/;

@@ -5,6 +5,7 @@ import { errMsg, log } from '@metro-labs/core/log';
 import { cameThroughProxy, headerText } from '@metro-labs/http/api-http';
 import { pipeResponse, readBody, watchUpstream } from '@metro-labs/inference/forward';
 import { sendGoogleError } from '@metro-labs/inference/gemini-api';
+import type { PrivateUsage } from './private-usage.js';
 
 export const GEMINI_PREFIX = '/gemini/';
 
@@ -26,6 +27,7 @@ export interface GeminiRelayDeps {
   reregister: () => void;
   chatAskers?: (chat: string) => string[];
   privateChat?: (chat: string) => boolean;
+  usage?: PrivateUsage;
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
@@ -70,6 +72,10 @@ function gatewayOf(deps: GeminiRelayDeps): { url: string; token: string } | stri
   return token === null ? NOT_LINKED : { url: deps.url, token };
 }
 
+function noteUse(req: IncomingMessage, upstream: Response, chat: string, deps: GeminiRelayDeps): void {
+  if (deps.privateChat?.(chat) === true) deps.usage?.note(chat, req, upstream);
+}
+
 async function relay(req: IncomingMessage, res: ServerResponse, target: Target, deps: GeminiRelayDeps): Promise<void> {
   const gateway = gatewayOf(deps);
   if (typeof gateway === 'string') {
@@ -101,7 +107,7 @@ async function relay(req: IncomingMessage, res: ServerResponse, target: Target, 
     sendGoogleError(res, 503, NOT_ACCEPTED);
     return;
   }
-  await pipeResponse(upstream, res, watch, { verbatim: true });
+  await pipeResponse(upstream, res, watch, { verbatim: true }).finally(() => { noteUse(req, upstream, target.chat, deps); });
 }
 
 export function handleGeminiRelay(req: IncomingMessage, res: ServerResponse, path: string, deps: GeminiRelayDeps): void {

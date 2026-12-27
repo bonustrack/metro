@@ -9,7 +9,7 @@ import { codexVersion, learnCodexVersion } from './codex-version.js';
 import { CodexEventTranslator, withUsageLink } from './codex-stream.js';
 import { ToolNames, toResponsesRequest } from './codex-translate.js';
 import { agentIdOf } from './effort.js';
-import { noteFailure, siteOf, type Failure } from './failures.js';
+import { noteFailure, providerText, siteOf, type Failure } from './failures.js';
 import { noteOverLimit } from './fallback.js';
 import { GatewayError, providerStatus, sendError, upstreamMessage, type Watch } from './forward.js';
 import { parseEvent, SseParser, type SseEvent } from './frames.js';
@@ -106,7 +106,7 @@ export async function withoutRefused(conn: Connection, fields: readonly string[]
   const refused = open.find((field) => text.includes(field));
   if (refused === undefined) return new Response(text, { status: upstream.status, headers: upstream.headers });
   refusedFields.set(conn.id, new Set([...(refusedFields.get(conn.id) ?? []), refused]));
-  log.warn({ connection: conn.label, message: upstreamMessage(text, 'OpenAI answered 400') }, `gateway: OpenAI refused ${refused} on this connection; its requests go without it`);
+  log.warn({ connection: conn.label, message: providerText(upstreamMessage(text, 'OpenAI answered 400')) }, `gateway: OpenAI refused ${refused} on this connection; its requests go without it`);
   return withoutRefused(conn, fields, sendWith);
 }
 

@@ -223,7 +223,7 @@ export class ChatFiles {
     try {
       removeHome(join(root, EPHEMERAL_DIR, chat), true);
     } catch (err) {
-      log.warn({ err: errMsg(err) }, 'chat: private chat files could not be removed');
+      log.warn({ code: (err as NodeJS.ErrnoException).code }, 'chat: private chat files could not be removed');
     }
   }
 
@@ -233,7 +233,7 @@ export class ChatFiles {
     try {
       removeHome(join(root, EPHEMERAL_DIR), true);
     } catch (err) {
-      log.warn({ err: errMsg(err) }, 'chat: leftover private chat files could not be removed');
+      log.warn({ code: (err as NodeJS.ErrnoException).code }, 'chat: leftover private chat files could not be removed');
     }
   }
 

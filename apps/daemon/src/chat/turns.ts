@@ -7,7 +7,7 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { closed, ReplySaves } from './saves.js';
 import { WorkLeft } from './work-left.js';
 import { applyShare, shareCopyOf } from './share-line.js';
-import { ChatLive, stopWorkersIn, workersOf, type LiveView } from './live.js';
+import { ChatLive, stopWorkersIn, workersOf, type LiveModelUse, type LiveView } from './live.js';
 import { ChatPosts } from './posts.js';
 import { PrivateChats } from './private-chats.js';
 import { isMetaLine, metaLine } from './tags.js';
@@ -49,6 +49,7 @@ export class ChatTurns {
   }
 
   readonly isEphemeral = (chat: string): boolean => this.secret.has(chat);
+  readonly privateSpent = (chat: string, use: LiveModelUse): void => { if (this.isEphemeral(chat)) this.live.spent(chat, use); };
   readonly runningCount = (): number => [...this.procs.values()].filter((proc) => proc.busy).length;
   readonly liveCount = (): number => this.procs.size;
   readonly liveChats = (): string[] => [...this.procs.keys()].filter((chat) => !this.isEphemeral(chat));

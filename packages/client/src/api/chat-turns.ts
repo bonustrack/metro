@@ -2,6 +2,7 @@ import { chatPartOf, replyStateOf, thoughtOf, tokensOf, turnEventOf, underOf, ty
 import type { ChatDecision } from '@metro-labs/core/chat-question';
 import { baseFromSegment } from '../auth/daemon.js';
 import { filled, isRecord } from '../read.js';
+import { toModelUses, type ChatModelUse } from './chat-spend.js';
 import { answerError, AuthError, call, callRaw, ForbiddenError, JSON_HEADERS, NotFoundError } from './client.js';
 import { readEventStream, type StreamMessage } from './event-stream.js';
 
@@ -135,6 +136,7 @@ export interface LiveView {
   alive: boolean;
   workers: LiveWorker[];
   post: LivePost | null;
+  models?: ChatModelUse[];
 }
 
 const liveUrl = (host: string): string => `${baseFromSegment(host)}/api/chat/live`;
@@ -156,7 +158,8 @@ const livePostOf = (value: unknown): LivePost | null =>
 export function toLiveView(value: unknown): LiveView {
   if (!isRecord(value) || typeof value.seq !== 'number') throw unexpected();
   const workers = Array.isArray(value.workers) ? value.workers.map(liveWorkerOf).filter((w): w is LiveWorker => w !== null) : [];
-  return { seq: value.seq, alive: value.alive === true, workers, post: livePostOf(value.post) };
+  const models = toModelUses(value.models);
+  return { seq: value.seq, alive: value.alive === true, workers, post: livePostOf(value.post), ...(models.length === 0 ? {} : { models }) };
 }
 
 const livePost = (host: string, path: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> =>

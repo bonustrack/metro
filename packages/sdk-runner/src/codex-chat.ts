@@ -140,6 +140,7 @@ export class CodexChat {
     }
   }
 
+  private readonly why = (err: unknown): { err?: string } => (this.secret === null ? { err: errMsg(err) } : {});
   private turnReply(id: string): Reply {
     return new Reply(id, 'turn', this.out, NO_HOOKS);
   }
@@ -172,7 +173,7 @@ export class CodexChat {
     this.quiet = false;
     step()
       .catch((err: unknown) => {
-        log.warn({ err: errMsg(err) }, 'codex: a message could not be handed to Codex');
+        log.warn(this.why(err), 'codex: a message could not be handed to Codex');
         entry.reply?.finish({ state: 'error', error: clip(errMsg(err), CHAT_ERROR_MAX) });
       })
       .finally(() => {
@@ -242,7 +243,7 @@ export class CodexChat {
     this.active = null;
     this.early.length = 0;
     this.requireConfirmedStart = true;
-    log.warn({ err: errMsg(err) }, 'codex: the turn start was not confirmed');
+    log.warn(this.why(err), 'codex: the turn start was not confirmed');
     const error = clip(`Metro could not confirm that Codex started this reply: ${readableError(errMsg(err))}`, CHAT_ERROR_MAX);
     turn.reply.finish(turn.reply.stopping ? STOPPED : { state: 'error', error });
   }
@@ -258,7 +259,7 @@ export class CodexChat {
     try {
       await this.rpcOf().request('turn/steer', { threadId: this.thread, input, expectedTurnId: turn.id }, () => { this.steered(turn, entry); });
     } catch (err) {
-      log.info({ err: errMsg(err) }, 'codex: a message could not join the running turn, so it starts the next one');
+      log.info(this.why(err), 'codex: a message could not join the running turn, so it starts the next one');
       this.queue.unshift({ ...entry, steerable: false });
     }
   }

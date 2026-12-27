@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'n
 import { join } from 'node:path';
 import { CHAT_FILE_MAX, fileNameOf } from '@metro-labs/core/chat';
 import { newId } from '@metro-labs/core/ids';
-import { errMsg, log } from '@metro-labs/core/log';
+import { log } from '@metro-labs/core/log';
 import type { FileLine, SentFileLine } from './chat-lines.js';
 
 export const AGY_AGENT = 'metro';
@@ -87,7 +87,7 @@ export function sendImage(image: FoundImage, r: string, n: number, write: (line:
   try {
     bytes = readFileSync(image.path);
   } catch (err) {
-    log.warn({ err: errMsg(err) }, 'agy: a generated image could not be read, so it is left out of the reply');
+    log.warn({ code: (err as NodeJS.ErrnoException).code }, 'agy: a generated image could not be read, so it is left out of the reply');
     return false;
   }
   if (bytes.length === 0 || bytes.length > CHAT_FILE_MAX) return false;

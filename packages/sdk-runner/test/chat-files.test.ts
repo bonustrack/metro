@@ -1,8 +1,9 @@
-import { afterAll, describe, expect, test } from 'bun:test';
+import { afterAll, describe, expect, spyOn, test } from 'bun:test';
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CHAT_FILE_MAX, type TurnEvent } from '@metro-labs/core/chat';
+import { log } from '@metro-labs/core/log';
 import { chatMessageText } from '../src/channel-text.ts';
 import { IMAGE_INLINE_MAX, imageTypeOf, missingFilesOf, turnFilesOf, userContent, type TurnFile } from '../src/chat-files.ts';
 import { ChatParts } from '../src/chat-parts.ts';
@@ -72,6 +73,7 @@ describe('the files a person sends, as the agent reads them', () => {
     const pdf = file('d.pdf', '%PDF', 'application/pdf');
     const big = file('e.png', PNG_BYTES, 'image/png');
     truncateSync(big.path, IMAGE_INLINE_MAX + 1);
+    const warned = spyOn(log, 'warn').mockImplementation(() => undefined);
     const content = userContent('text', [png, jpegNamedPng, textNamedPng, pdf, { ...big, size: IMAGE_INLINE_MAX + 1 }, { ...png, path: join(home, 'gone.png') }]);
     expect(content).toEqual([
       { type: 'text', text: 'text' },
@@ -79,6 +81,8 @@ describe('the files a person sends, as the agent reads them', () => {
       { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: JPEG_BYTES.toString('base64') } },
     ]);
     expect(userContent('text', [pdf, textNamedPng])).toBe('text');
+    expect(warned.mock.calls.map(([fields]) => fields)).toEqual([{ code: 'ENOENT' }]);
+    warned.mockRestore();
   });
 
   test('a turn shows five images at most, so messages answered together stay within one request', () => {

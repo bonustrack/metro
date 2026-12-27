@@ -23,4 +23,8 @@ describe('what a model call is recorded with', () => {
     expect(callTags(request({ 'x-metro-chat': '../etc', 'x-claude-code-agent-id': 'not an id', 'x-claude-code-parent-agent-id': '' }), box)).toEqual({ chat: null, worker: null, parent: null });
     expect(callTags(request({}), box)).toEqual({ chat: null, worker: null, parent: null });
   });
+
+  test('a box request that names no chat, as a private one, keeps no worker either: its rows cannot be put together again', () => {
+    expect(callTags(request({ 'x-claude-code-agent-id': 'a03b6204f4db19114', 'x-claude-code-parent-agent-id': 'a7eadd6a13e2d0e75' }), box)).toEqual({ chat: null, worker: null, parent: null });
+  });
 });

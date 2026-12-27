@@ -8,6 +8,7 @@
     "./chat-upload": "./src/chat-upload.ts",
     "./model-family": "./src/model-family.ts",
     "./worker-choice": "./src/worker-choice.ts",
+    "./call-ids": "./src/call-ids.ts",
     "./log": "./src/log.ts",
     "./events": "./src/events.ts",
     "./is-record": "./src/is-record.ts",

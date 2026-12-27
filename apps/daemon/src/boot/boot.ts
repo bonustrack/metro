@@ -198,7 +198,7 @@ function sessionApis(setLiveEvents: (on: boolean) => void, chat: ChatApiDeps): S
       },
       chatsWorking: () => chatTurns.workingCount() > 0,
       chatAskers: chatTurns.askersOf,
-      privateChat: chatTurns.isEphemeral,
+      privateChat: chatTurns.isEphemeral, privateSpent: chatTurns.privateSpent,
       runner: () => runner.configured(),
       stop: () => {
         exitCode = HOLD_EXIT;

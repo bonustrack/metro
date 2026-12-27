@@ -158,6 +158,8 @@ await ai.messages.create({ model: 'metro', max_tokens: 1024, messages: [{ role: 
   `no_route`), `status`, `input_tokens`, `output_tokens`, `cache_read_tokens`,
   `cache_write_5m_tokens`, `cache_write_1h_tokens`, `cost_micros` (null when unknown), `ms`,
   `first_token_ms`, `at`. One row per attempt, so a 429 hand-over to a backup is visible.
+  A private chat's calls are rows like any other, with no chat and no worker (docs/CHATS.md, Private
+  chats that leave no history).
 - **Counting reads only usage frames**: `message_start`, `message_delta` and `error`, plus
   the rate limit headers (and the Responses usage event for Codex). Content deltas pass
   through and are never kept.

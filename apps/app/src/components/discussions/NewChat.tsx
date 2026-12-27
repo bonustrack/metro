@@ -208,7 +208,7 @@ function Start({ boxes, saved, initial, onPrivate }: StartProps): ReactNode {
       <Row align="center" justify="spaceBetween" gap={8}>
         {ephemeral ? (
           <Text size="sm" color="secondary" style={SHRINK}>
-            Not saved on metro.box. Clears when you leave. Memory is read-only.
+            Clears when you leave. Metro keeps its model and token usage, never its messages. Memory is read-only.
           </Text>
         ) : (
           <NewChatProject value={project} onChange={(next) => { setProject(next); keepProject(next); }} />

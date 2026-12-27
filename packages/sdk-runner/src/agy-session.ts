@@ -169,7 +169,7 @@ export class AgySession {
     this.asking = reply;
     this.answer(request, reply)
       .catch((err: unknown) => {
-        if (!this.closed) log.warn({ err: errMsg(err) }, 'agy: a chat turn failed');
+        if (!this.closed) log.warn(this.ephemeral ? {} : { err: errMsg(err) }, 'agy: a chat turn failed');
         reply.finish(reply.stopping ? STOPPED : failed(err));
       })
       .finally(() => {
@@ -289,7 +289,7 @@ export class AgySession {
 
   private exited(code: number | null, said: string): void {
     if (this.closed) return;
-    log.warn({ code, said }, 'agy: it stopped while its chat was open');
+    log.warn(this.ephemeral ? { code } : { code, said }, 'agy: it stopped while its chat was open');
     this.shutdown(said === '' ? ENDED_EARLY : clip(`${ENDED_EARLY} agy said: ${said}`, CHAT_ERROR_MAX));
   }
 

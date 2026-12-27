@@ -1,7 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { WORKER_MODELS_PATH } from '@metro-labs/core/worker-choice';
 import { parseJson, readBody, GatewayError } from '@metro-labs/inference/forward';
-import { newId } from '@metro-labs/core/ids';
+import { newId, parseId } from '@metro-labs/core/ids';
+import { CALLS_MAX, CALLS_PATH } from '@metro-labs/core/call-ids';
 import { errMsg, log } from '@metro-labs/core/log';
 import { METRO_VERSION } from '@metro-labs/core/version';
 import { heldText, type CallTags, type NewModelCall } from '@metro-labs/connectors/db/model-calls';
@@ -12,7 +13,7 @@ import { answerGeminiApi, GEMINI_API_PATH, sendGoogleError, type GeminiDeps } fr
 import { primaryRoute, type Connection, type ModelSetup } from '@metro-labs/inference/model-config';
 import { callerScope, dropCredentials, keyOf, type Caller, type CallerOf } from './callers.js';
 import { serveVideo, VIDEO_PATH, type VideoDeps } from './video.js';
-import { callTags } from './call-tags.js';
+import { callIds, callTags } from './call-tags.js';
 import { guardChatPick, workerPermission, type AskersMayPick } from './chat-askers.js';
 import { costMicros, type RoutewayPrices } from './prices.js';
 import type { CallLog } from './recorder.js';
@@ -21,9 +22,10 @@ import type { WindowSaver } from './windows.js';
 
 const MESSAGES = '/v1/messages';
 const RESPONSES = '/v1/responses';
-const PATHS = new Set([VIDEO_PATH, WORKER_MODELS_PATH, MESSAGES, '/v1/messages/count_tokens', '/v1/models', RESPONSES]);
+const PATHS = new Set([VIDEO_PATH, WORKER_MODELS_PATH, CALLS_PATH, MESSAGES, '/v1/messages/count_tokens', '/v1/models', RESPONSES]);
 const MODEL_MAX = 256;
 const ONLY_BOXES = "metro gateway: only an agent's own runner reaches Gemini at this address; an access key cannot use it.";
+const ONLY_AGENTS = "metro gateway: only an agent's own server reads its calls; an access key cannot.";
 const NO_KEY = 'A Metro access key with the Gateway scope, or the agent token of a Metro, is required (x-api-key or Authorization: Bearer mcp_...). A revoked key no longer works.';
 
 export type Upstreams = Pick<ModelDeps, 'anthropicBase' | 'bedrockBase' | 'openrouterBase' | 'routewayBase'> & {
@@ -52,10 +54,10 @@ function sendError(res: ServerResponse, status: number, type: string, message: s
   sendJson(res, status, { type: 'error', error: { type, message } });
 }
 
-function rowOf(caller: Caller, call: AttemptCall, setup: ModelSetup, deps: GatewayAppDeps, tags: CallTags): NewModelCall {
+function rowOf(id: string, caller: Caller, call: AttemptCall, setup: ModelSetup, deps: GatewayAppDeps, tags: CallTags): NewModelCall {
   const conn = setup.connections.find((held) => held.id === call.connection);
   return {
-    id: newId(),
+    id,
     owner: caller.owner,
     agent: caller.agent,
     userId: caller.user,
@@ -126,13 +128,13 @@ function noteCall(caller: Caller, call: AttemptCall): void {
 
 const isGeminiApi = (path: string): boolean => path.startsWith(`${GEMINI_API_PATH}/`);
 
-function recorder(caller: Caller, setup: ModelSetup, deps: GatewayAppDeps, tags: CallTags): { onCall: OnCall; attempts: () => number } {
+function recorder(caller: Caller, setup: ModelSetup, deps: GatewayAppDeps, tags: CallTags, idOf: () => string): { onCall: OnCall; attempts: () => number } {
   let attempts = 0;
   const onCall = (call: AttemptCall): void => {
     attempts += 1;
     noteCall(caller, call);
     deps.windows.seen(caller.owner, call.connection);
-    deps.calls.add(rowOf(caller, call, setup, deps, tags));
+    deps.calls.add(rowOf(idOf(), caller, call, setup, deps, tags));
   };
   return { onCall, attempts: () => attempts };
 }
@@ -147,7 +149,7 @@ async function serveGeminiApi(req: IncomingMessage, res: ServerResponse, caller:
   const tags = callTags(req, caller);
   const setup = await deps.setups.of(caller);
   const refresh = (conn: Connection): Promise<Connection | null> => deps.setups.refresh(caller, conn);
-  await answerGeminiApi(req, res, { setup: () => setup, onCall: recorder(caller, setup, deps, tags).onCall, mayPick, gemini: { ...deps.upstreams?.gemini, refresh } });
+  await answerGeminiApi(req, res, { setup: () => setup, onCall: recorder(caller, setup, deps, tags, callIds(res, caller, tags, req.method === 'POST')).onCall, mayPick, gemini: { ...deps.upstreams?.gemini, refresh } });
 }
 
 async function workerModels(req: IncomingMessage, res: ServerResponse, caller: Caller, deps: GatewayAppDeps, allowed: () => Promise<boolean>): Promise<void> {
@@ -171,6 +173,22 @@ async function workerModels(req: IncomingMessage, res: ServerResponse, caller: C
   }
 }
 
+async function serveCalls(req: IncomingMessage, res: ServerResponse, caller: Caller, deps: GatewayAppDeps): Promise<void> {
+  if (req.method !== 'POST' || caller.origin !== 'box' || caller.agent === null) {
+    req.resume();
+    sendError(res, 403, 'permission_error', ONLY_AGENTS);
+    return;
+  }
+  try {
+    const { ids } = parseJson(await readBody(req));
+    const asked = Array.isArray(ids) ? ids.slice(0, CALLS_MAX).flatMap((id) => parseId(id) ?? []) : [];
+    sendJson(res, 200, { calls: await deps.calls.uses(caller.owner, caller.agent, asked) });
+  } catch (err) {
+    if (!(err instanceof GatewayError)) throw err;
+    sendError(res, err.status, err.kind, err.message);
+  }
+}
+
 async function serve(req: IncomingMessage, res: ServerResponse, path: string, deps: GatewayAppDeps): Promise<void> {
   const token = keyOf(req);
   const caller = token === null ? null : await deps.callerOf(token);
@@ -183,6 +201,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string, de
   const allowed = workerPermission(req, caller, deps.askersMayPick);
   if (path === VIDEO_PATH) return serveVideo(req, res, caller, deps.video, allowed);
   if (path === WORKER_MODELS_PATH) return workerModels(req, res, caller, deps, allowed);
+  if (path === CALLS_PATH) return serveCalls(req, res, caller, deps);
   if (isGeminiApi(path)) {
     await serveGeminiApi(req, res, caller, deps);
     return;
@@ -191,8 +210,9 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string, de
   const tags = callTags(req, caller);
   const setup = await deps.setups.of(caller);
   const billing = { ...setup };
-  const { onCall, attempts } = recorder(caller, billing, deps, tags);
-  if (path === MESSAGES || path === RESPONSES)
+  const recorded = path === MESSAGES || path === RESPONSES;
+  const { onCall, attempts } = recorder(caller, billing, deps, tags, callIds(res, caller, tags, recorded));
+  if (recorded)
     res.once('close', () => {
       if (attempts() === 0 && res.statusCode === 503) deps.calls.add(noRouteRow(caller, deps.now(), tags));
     });

@@ -11,6 +11,7 @@ import { usableServerUrl } from '../mcp-server/config.js';
 import { reregisterMcpToken } from '../mcp-server/link.js';
 import { readMcpToken } from '../mcp-server/token.js';
 import { GEMINI_PREFIX, handleGeminiRelay } from './gemini-relay.js';
+import { PrivateUsage, type PrivateSpent } from './private-usage.js';
 
 const PREFIX = '/gateway';
 const HELLO = '/api/hello';
@@ -30,6 +31,7 @@ export interface RelayDeps {
   reregister: () => void;
   chatAskers?: (chat: string) => string[];
   privateChat?: (chat: string) => boolean;
+  usage?: PrivateUsage;
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
@@ -54,10 +56,19 @@ function knownChatHeaders(chat: string, users: readonly string[], secret: boolea
   return users.length === 0 ? { [WORKER_SCOPE_HEADER]: 'unknown' } : asked;
 }
 
-function chatHeaders(req: IncomingMessage, deps: RelayDeps): Record<string, string> {
+function chatOf(req: IncomingMessage): string | null {
   const raw = req.headers[CHAT_MCP_HEADER];
-  const chat = parseId(Array.isArray(raw) ? raw[0] : raw);
-  if (chat === null) return { [WORKER_SCOPE_HEADER]: raw === undefined && !isRunnerKey(keyOf(req)) ? 'agent' : 'unknown' };
+  return parseId(Array.isArray(raw) ? raw[0] : raw);
+}
+
+function privateChatOf(req: IncomingMessage, deps: RelayDeps): string | null {
+  const chat = chatOf(req);
+  return chat !== null && deps.privateChat?.(chat) === true ? chat : null;
+}
+
+function chatHeaders(req: IncomingMessage, deps: RelayDeps): Record<string, string> {
+  const chat = chatOf(req);
+  if (chat === null) return { [WORKER_SCOPE_HEADER]: req.headers[CHAT_MCP_HEADER] === undefined && !isRunnerKey(keyOf(req)) ? 'agent' : 'unknown' };
   return knownChatHeaders(chat, deps.chatAskers?.(chat) ?? [], deps.privateChat?.(chat) === true);
 }
 
@@ -104,7 +115,11 @@ async function relay(req: IncomingMessage, res: ServerResponse, path: string, de
     sendError(res, 503, 'api_error', NOT_ACCEPTED);
     return;
   }
-  await pipeResponse(upstream, res, watch, path.split('?')[0] === RESPONSES ? { verbatim: true } : { site: RELAY_SITE });
+  const secret = privateChatOf(req, deps);
+  const shape = path.split('?')[0] === RESPONSES ? { verbatim: true } : { site: { ...RELAY_SITE, quiet: secret !== null } };
+  await pipeResponse(upstream, res, watch, shape).finally(() => {
+    if (secret !== null) deps.usage?.note(secret, req, upstream);
+  });
 }
 
 const RELAY_SITE = { connection: 'gateway.metro.box', model: 'relayed' };
@@ -141,10 +156,12 @@ export function handleGatewayRelay(req: IncomingMessage, res: ServerResponse, de
   return true;
 }
 
-export function boxGatewayHandler(chatAskers?: (chat: string) => string[], privateChat?: (chat: string) => boolean): (req: IncomingMessage, res: ServerResponse) => boolean {
+export function boxGatewayHandler(chatAskers?: (chat: string) => string[], privateChat?: (chat: string) => boolean, spent?: PrivateSpent): (req: IncomingMessage, res: ServerResponse) => boolean {
   const url = gatewayUrl();
   if (url === null) log.warn('gateway: METRO_GATEWAY_URL is empty, so model requests are refused');
   else log.info({ url }, 'gateway: model requests go through gateway.metro.box');
-  const deps: RelayDeps = { url, identify: (key) => agentIdForKey(key) !== undefined, token: () => readMcpToken(agentsDir()), reregister: reregisterMcpToken, chatAskers, privateChat };
+  const token = (): string | null => readMcpToken(agentsDir());
+  const usage = spent === undefined ? undefined : new PrivateUsage({ url, token, spent });
+  const deps: RelayDeps = { url, identify: (key) => agentIdForKey(key) !== undefined, token, reregister: reregisterMcpToken, chatAskers, privateChat, usage };
   return (req, res) => handleGatewayRelay(req, res, deps);
 }

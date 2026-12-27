@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNotNull, isNull, lte, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { Database } from './database.js';
 import { callerName } from './member-names.js';
@@ -65,9 +65,21 @@ export interface ChatModelRow {
 
 export const CHAT_MODEL_ROWS = 500;
 
+const CALL_TOKENS = sql<number>`${modelCalls.inputTokens} + ${modelCalls.outputTokens} + ${modelCalls.cacheReadTokens} + ${modelCalls.cacheWrite5mTokens} + ${modelCalls.cacheWrite1hTokens}`.mapWith(Number);
+
+export type CallUse = Pick<ModelCallRow, 'id' | 'outcome' | 'provider' | 'model' | 'costMicros'> & { tokens: number };
+
+export async function callUses(db: Database, owner: string, agent: string, ids: readonly string[]): Promise<CallUse[]> {
+  if (ids.length === 0) return [];
+  return db
+    .select({ id: modelCalls.id, outcome: modelCalls.outcome, provider: modelCalls.provider, model: modelCalls.model, tokens: CALL_TOKENS, costMicros: modelCalls.costMicros })
+    .from(modelCalls)
+    .where(and(inArray(modelCalls.id, [...ids]), eq(modelCalls.owner, owner), eq(modelCalls.agent, agent), isNull(modelCalls.chat)));
+}
+
 export async function chatModels(db: Database, owner: string, agent: string, chat: string): Promise<ChatModelRow[]> {
   const calls = sql<number>`count(*)`.mapWith(Number);
-  const tokens = sql<number>`coalesce(sum(${modelCalls.inputTokens} + ${modelCalls.outputTokens} + ${modelCalls.cacheReadTokens} + ${modelCalls.cacheWrite5mTokens} + ${modelCalls.cacheWrite1hTokens}), 0)`.mapWith(Number);
+  const tokens = sql<number>`coalesce(sum(${CALL_TOKENS}), 0)`.mapWith(Number);
   const micros = sql<number>`coalesce(sum(${modelCalls.costMicros}), 0)`.mapWith(Number);
   return db
     .select({ worker: modelCalls.worker, parent: sql<string | null>`max(${modelCalls.parent})`, connection: modelCalls.connection, provider: modelCalls.provider, model: modelCalls.model, calls, tokens, micros })

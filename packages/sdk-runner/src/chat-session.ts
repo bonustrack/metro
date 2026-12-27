@@ -103,7 +103,7 @@ export class ChatSession {
         if (this.closed) break;
       }
     } catch (err) {
-      if (!this.closed) log.warn({ err: errMsg(err) }, 'chat: the session failed');
+      if (!this.closed) log.warn(this.ephemeral ? {} : { err: errMsg(err) }, 'chat: the session failed');
       failure = clip(errMsg(err), CHAT_ERROR_MAX);
     } finally {
       this.shutdown(failure);

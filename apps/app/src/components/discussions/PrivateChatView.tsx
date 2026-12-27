@@ -4,6 +4,7 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { SentModel } from '@metro-labs/core/chat';
+import type { ChatModelUse } from '@metro-labs/client/api/chats';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { Icon } from '../Icon.js';
 import { useOwnBack } from '../shell/own-back.js';
@@ -46,8 +47,11 @@ import { END_PLACE, useHeldPlace } from '../../lib/use-feed-place.js';
 import { HeldWorkerContext } from '../../lib/worker-nav.js';
 
 const NO_GUESTS: readonly string[] = [];
+const NO_MODELS: readonly ChatModelUse[] = [];
 const PRIVATE = 'Private chat';
 const LEAVE = 'Leave private chat';
+
+const modelsOf = ({ live }: PrivateChatState['talk']): readonly ChatModelUse[] => live.view?.models ?? NO_MODELS;
 
 const styles = StyleSheet.create({
   banner: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12 },
@@ -96,7 +100,7 @@ function PrivateBanner(): ReactNode {
     <Row align="center" gap={8} background={palette.inputBg} style={styles.banner}>
       <Row><Icon name="ghost" size={ICON_SIZE.sm} color={palette.sub} /></Row>
       <Text size="sm" color="secondary" style={SHRINK}>
-        This chat clears when you leave and isn’t saved in Metro history. Memory is read-only. Tools and model providers may retain data.
+        This chat clears when you leave. Metro keeps its model and token usage, never its messages. Memory is read-only. Tools and model providers may retain data.
       </Text>
     </Row>
   );
@@ -215,7 +219,7 @@ export function PrivateChatView({ session, onClose }: { session: PrivateChatSess
   const main = worker === undefined ? null : <WorkerBody chat="" live={live} agent={agent} />;
   const questions = <QuestionDock talk={talk} people={people} guests={NO_GUESTS} onReply={actions.answer} onPost={actions.answerPost} />;
   const dock = worker === undefined ? <PrivateDock agentId={session.server.id} agent={agent} state={state} gate={gate} above={questions} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={stop} />;
-  const sidebar: SidebarProps = { chat: null, people, agent, workers, current: worker ?? null, stop, tokens: chatTokens(messages, workers), spend: null, models: [], names: modelNames(messages) };
+  const sidebar: SidebarProps = { chat: null, people, agent, workers, current: worker ?? null, stop, tokens: chatTokens(messages, workers), spend: null, models: modelsOf(talk), names: modelNames(messages) };
   return (
     <PrivateContexts session={session} state={state} closed={gate.kind === 'closed' ? gate.why : null} onWorker={setAsked}>
       <WorkerStack on={stacked} worker={asked} chat="" top={(open, onSide) => top(true, open, onSide)} agent={agent} live={live} stop={stop} sidebar={sidebar}>

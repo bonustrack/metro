@@ -20,3 +20,11 @@ test('a reply and a post read the tokens they used, and a box that does not coun
   expect(toLiveView({ seq: 1, alive: true, workers: [], post: { ...post, tokens: 900 } }).post?.tokens).toBe(900);
   expect(toLiveView({ seq: 1, alive: true, workers: [], post: { ...post, tokens: 'many' } }).post).not.toHaveProperty('tokens');
 });
+
+test('the live view of a private chat reads the models it used, and a box that does not send them leaves them out', () => {
+  const view = { seq: 3, alive: true, workers: [], post: null };
+  const main = { worker: null, parent: null, provider: 'anthropic', model: 'claude-opus-5-5', calls: 2, tokens: 8_700, micros: 41_000 };
+  const worker = { ...main, worker: 'a03b6204f4db19114', provider: 'codex', model: 'gpt-6.1-sol', calls: 1 };
+  expect(toLiveView({ ...view, models: [main, worker, { ...main, model: '' }, 'x'] }).models).toEqual([{ ...main, connection: null }, { ...worker, connection: null }]);
+  for (const old of [view, { ...view, models: [] }, { ...view, models: 'none' }]) expect(toLiveView(old)).not.toHaveProperty('models');
+});

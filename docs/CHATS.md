@@ -2231,16 +2231,17 @@ Less asked for a chat that works like Claude.ai's incognito chat: not stored on 
 usable like a normal one. The Private toggle on a new chat needs a box on beta.423 or later
 (`PRIVATE_CHAT_SINCE` in `apps/app/src/lib/private-chat.ts`) and is for members, never guests.
 
-- **Metro keeps no row**. `POST /api/chats/ephemeral` (`apps/api/src/chats/ephemeral.ts`) only signs a
+- **Metro keeps no row for the chat**. `POST /api/chats/ephemeral` (`apps/api/src/chats/ephemeral.ts`) only signs a
   ticket (`act: ephemeral`, 15 minutes) and a `renewal` proof that lets the same person renew it for the
   same chat. The chat is in no list, and has no title, tags, unread mark or push.
 - **It looks like a normal chat** (Less, 2026-12-27; `discussions/PrivateChatView.tsx`): the top bar, feed,
   composer, sidebar and worker pages are the normal chat's own components (`ChatBar`, `ChatLayout`,
   `WorkerStack`). The top bar has the ghost, "Private chat", the sidebar button and Leave, and the notice
   is the first row of the feed. The sidebar shows Members (the agent and the person, with no pencil),
-  Workers and Usage, and its filter lists only those three. Usage says tokens only: the page adds the
-  replies' and the workers' counts, and cost and models come from saved calls a private chat has not. An
-  agent whose box sends no `tokens` with a finished reply counts its workers only.
+  Workers and Usage, and its filter lists only those three. Usage is the normal chat's
+  (`ModelUsage`): the page adds the replies' and the workers' token counts, and the models with their
+  cost come live from the box (Usage below). An agent whose box sends no `tokens` with a finished reply
+  counts its workers only.
 - **A worker opens in memory** (`HeldWorkerContext` in `lib/worker-nav.ts`): the address does not change,
   so the browser's Back leaves the chat, and the arrow goes back to it. A worker can be stopped. Its steps
   are not shown, because metro.box has none for a private chat. Where the feed was read is kept in memory
@@ -2257,8 +2258,23 @@ usable like a normal one. The Private toggle on a new chat needs a box on beta.4
   next private chat starts. Files sent or shared are in `_ephemeral/<chat>` of the chat files, deleted at
   close and at daemon start.
 - **Tools**: memory is read only, and rename, tags and videos are refused. Everything else works.
-- **Logs and usage**: the daemon logs `private` in place of the chat id, and the gateway gets the people
-  but no chat id (`knownChatHeaders` in `gateway/relay.ts`), so a usage row says model and tokens only.
+- **Usage is kept, never content** (Less, 2026-12-27: "We should store model / token usage, even for
+  private chat. But dont store any answer / content"). The gateway writes the same `model_calls` row as
+  for a normal chat, for the main thread, the workers and every runtime: organization, agent, account,
+  provider, model, effort, outcome, tokens, cost and times. So it counts in the organization's and the
+  agent's usage. The row names no person, like any row of a box, and nothing that groups it with the
+  chat's other rows: the gateway gets the people but no chat id (`knownChatHeaders` in
+  `gateway/relay.ts`), and a box's row with no chat keeps no worker id (`callTags`).
+- **The open chat shows its models and cost from the daemon's memory** (`gateway/private-usage.ts`): the
+  gateway answers a box's call that names no chat with the id of its row (`x-metro-call`). The daemon
+  keeps that id with the chat and the worker, reads the row back 1 s after the answer
+  (`POST /v1/calls` on gateway.metro.box, 5 tries), adds it up per worker, provider and model in `ChatLive`
+  and drops the id. The page reads the sums as `models` of the live view. They go when the chat closes;
+  a daemon restart starts them again. A model there names no account, so its logo opens nothing. With an
+  older box or gateway the section says tokens only.
+- **Logs**: the daemon logs `private` in place of the chat id. The runner leaves out what a provider or a
+  session said when it failed (the person still reads it in the reply), and no log line names a file
+  sent or shared.
 
 What stays: what the agent was asked to do outside the chat (a file it wrote, a message it sent, a saved
 skill), a connector approval with its preview, the connector call log (tool and outcome, no content), and

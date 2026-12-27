@@ -103,6 +103,7 @@ interface Run {
   child: ChildProcessWithoutNullStreams;
   lines: Line[];
   log: () => Line[];
+  logged: () => string;
   send: (line: Line) => void;
   until: (check: (lines: Line[]) => boolean) => Promise<void>;
   exited: Promise<number | null>;
@@ -148,13 +149,15 @@ function start(env: Record<string, string> = {}): Run {
   });
   const lines: Line[] = [];
   createInterface({ input: child.stdout }).on('line', (line) => { lines.push(JSON.parse(line) as Line); });
-  const exited = new Promise<number | null>((resolve) => { child.on('exit', resolve); });
+  let logged = '';
+  child.stderr.on('data', (chunk: Buffer) => { logged += chunk.toString('utf8'); });
+  const exited = new Promise<number | null>((resolve) => { child.on('close', resolve); });
   const until = async (check: (all: Line[]) => boolean): Promise<void> => {
     for (let i = 0; i < 500 && !check(lines); i += 1) await Bun.sleep(10);
     if (!check(lines)) throw new Error(`waited too long; lines: ${JSON.stringify(lines).slice(0, 2000)}`);
   };
   const log = (): Line[] => readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as Line);
-  return { child, lines, log, send: (line) => child.stdin.write(`${JSON.stringify(line)}\n`), until, exited, home };
+  return { child, lines, log, logged: () => logged, send: (line) => child.stdin.write(`${JSON.stringify(line)}\n`), until, exited, home };
 }
 
 const turn = (id: string, prompt: string, extra: Line = {}): Line => ({ t: 'turn', id, prompt, from: { name: 'Alice', email: 'alice@example.com' }, ...extra });
@@ -323,6 +326,14 @@ describe('the agy chat process', () => {
     expect(doneOf(dying.lines, 'turn0000008')).toMatchObject({ state: 'error' });
     expect(String(doneOf(dying.lines, 'turn0000008')?.error)).toContain('boom: quota');
     expect(await dying.exited).toBe(0);
+    expect(dying.logged()).toContain('boom: quota');
+    const secret = start();
+    secret.send(first('turn0000008', 'DIE now', { ephemeral: true }));
+    await secret.until((lines) => doneOf(lines, 'turn0000008') !== undefined);
+    expect(String(doneOf(secret.lines, 'turn0000008')?.error)).toContain('boom: quota');
+    expect(await secret.exited).toBe(0);
+    expect(secret.logged()).toContain('it stopped while its chat was open');
+    expect(secret.logged()).not.toContain('boom');
     const silent = start();
     silent.send(first('turn0000009', 'SILENT please'));
     await silent.until((lines) => doneOf(lines, 'turn0000009') !== undefined);

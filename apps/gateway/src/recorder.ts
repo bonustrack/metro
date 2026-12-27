@@ -1,7 +1,7 @@
 import { errMsg, log } from '@metro-labs/core/log';
 import type { Database } from '@metro-labs/connectors/db/database';
 import { isUndefinedTable } from '@metro-labs/connectors/db/errors';
-import { recordModelCalls, type NewModelCall } from '@metro-labs/connectors/db/model-calls';
+import { callUses, recordModelCalls, type CallUse, type NewModelCall } from '@metro-labs/connectors/db/model-calls';
 
 const FLUSH_MS = 2_000;
 export const BATCH_MAX = 100;
@@ -42,6 +42,11 @@ export class CallLog {
   async drain(): Promise<void> {
     this.flush();
     await this.writing;
+  }
+
+  async uses(owner: string, agent: string, ids: readonly string[]): Promise<CallUse[]> {
+    await this.drain();
+    return callUses(this.db(), owner, agent, ids);
   }
 
   private async write(batch: NewModelCall[]): Promise<void> {

@@ -26,6 +26,7 @@ type Line = Record<string, unknown>;
 
 interface Run {
   lines: Line[];
+  logged: () => string;
   send: (value: Line) => void;
   exited: Promise<number | null>;
   home: string;
@@ -57,11 +58,12 @@ function startChat(first: Line, more: Record<string, string> = {}): Run {
     held = parts.pop() ?? '';
     for (const part of parts) if (part.trim() !== '') lines.push(JSON.parse(part) as Line);
   });
-  child.stderr.on('data', () => undefined);
-  const exited = new Promise<number | null>((resolve) => { child.on('exit', (code) => { resolve(code); }); });
+  let logged = '';
+  child.stderr.on('data', (chunk: Buffer) => { logged += chunk.toString('utf8'); });
+  const exited = new Promise<number | null>((resolve) => { child.on('close', (code) => { resolve(code); }); });
   const send = (value: Line): void => { child.stdin.write(`${JSON.stringify(value)}\n`); };
   send(first);
-  return { lines, send, exited, home: join(home, 'codex', CHAT) };
+  return { lines, logged: () => logged, send, exited, home: join(home, 'codex', CHAT) };
 }
 
 async function until(check: () => boolean, what: string): Promise<void> {
@@ -230,6 +232,17 @@ describe('a Codex chat process', () => {
       }
     });
   }
+
+  test('what Codex says when it refuses a message reaches the person, and the log only in a chat that is kept', async () => {
+    for (const ephemeral of [true, false]) {
+      const run = startChat(turn('msg00000014', 'REJECT', { ephemeral }));
+      await until(() => doneOf(run, 'msg00000014') !== undefined, 'the rejection');
+      expect(String(doneOf(run, 'msg00000014')?.error)).toContain('Start refused');
+      await ended(run);
+      expect(run.logged()).toContain('the turn start was not confirmed');
+      expect(run.logged().includes('Start refused')).toBe(!ephemeral);
+    }
+  });
 
   test('a stop interrupts the turn and ends its reply as stopped', async () => {
     const run = startChat(turn('msg00000008', 'SLOW'));

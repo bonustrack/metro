@@ -1,10 +1,11 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HookCallback, Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 const CONNECTOR_CALL = 'mcp__metro__tool_call';
 import type { ChatPart } from '@metro-labs/core/chat';
+import { log } from '@metro-labs/core/log';
 import { singleReply, type SessionLine } from '../src/chat-lines.ts';
 import { ChatSession } from '../src/chat-session.ts';
 import type { ChatMetro } from '../src/chat-metro.ts';
@@ -840,5 +841,31 @@ describe('the end of a background job the agent started reaches its session', ()
     await h.running;
     h.session.job({ id: 'job-4', status: 0, signal: null, ms: 10 });
     expect(s.inputs).toHaveLength(2);
+  });
+
+  test('a session that fails tells the person why, and only a chat that is kept puts it in the log', async () => {
+    const lines: unknown[] = [];
+    const spy = spyOn(log, 'warn').mockImplementation((...args: unknown[]) => { lines.push(args); });
+    class Failing extends FakeSession {
+      override async *[Symbol.asyncIterator](): AsyncIterator<SDKMessage> {
+        yield state('running');
+        throw new Error('bad input: pineapple');
+      }
+    }
+    const link: ChatMetro = { tools: { config: METRO_CONFIG, threads: { hooks: [] }, readOnly: () => false, changed: () => undefined }, call: () => Promise.reject(new Error('no computer')), close: () => undefined };
+    try {
+      for (const ephemeral of [true, false]) {
+        const out: SessionLine[] = [];
+        const claudeDir = mkdtempSync(join(tmpdir(), 'metro-failed-'));
+        const session = new ChatSession((line) => out.push(line), ({ prompt }) => new Failing(prompt) as never, {}, () => Promise.resolve(null), () => Promise.resolve(''), undefined, () => Promise.resolve(link));
+        await session.run({ ...cfg, claudeDir }, { ...ask('m1'), ephemeral });
+        rmSync(claudeDir, { recursive: true, force: true });
+        expect(out.find((line) => line.t === 'done')).toMatchObject({ state: 'error', error: expect.stringContaining('pineapple') });
+        expect(JSON.stringify(lines).includes('pineapple')).toBe(!ephemeral);
+        expect(JSON.stringify(lines)).toContain('the session failed');
+      }
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

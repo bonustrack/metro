@@ -79,7 +79,7 @@ function imageBlock(file: TurnFile): ImageBlock | null {
     const type = bytes === null ? null : imageTypeOf(bytes);
     return bytes === null || type === null ? null : { type: 'image', source: { type: 'base64', media_type: type, data: bytes.toString('base64') } };
   } catch (err) {
-    log.warn({ err: errMsg(err) }, 'chat: an image could not be shown to the agent, so it is only listed');
+    log.warn({ code: (err as NodeJS.ErrnoException).code }, 'chat: an image could not be shown to the agent, so it is only listed');
     return null;
   }
 }
@@ -115,7 +115,7 @@ export const computerImages = (call: CallTool): ImageReader => async (file) => {
   try {
     return imageOf(await call('read_file', { path: file.path }));
   } catch (err) {
-    log.warn({ err: errMsg(err) }, 'chat: an image could not be read through the computer, so it is only listed');
+    log.warn({ err: errMsg(err).replaceAll(file.path, 'the image') }, 'chat: an image could not be read through the computer, so it is only listed');
     return null;
   }
 };

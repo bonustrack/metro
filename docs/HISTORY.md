@@ -1,5 +1,9 @@
 # Metro history
 
+## 2026-12-27: a private chat's usage is kept, its words are not
+
+Less: "We should store model / token usage, even for private chat. But dont store any answer / content." Most of it was there already: the gateway wrote one `model_calls` row for every request of a private chat, with the model, tokens and cost but no chat id, and the usage pages counted it. What was missing was the open chat's own Usage, which said tokens only, because a normal chat finds its models and cost by its id. Now the gateway answers such a call with the id of its row, and the agent's server holds the ids in memory while the chat is open, so the page shows models and cost and nothing new is stored. Two things were tightened on the way. Those rows held the id of the worker that made the call, which could group a worker's rows; they no longer do (rows written before keep it). And some log lines held the error text of a failed reply or the path of a file. The notice said the chat "isn't saved in Metro history"; it now says that Metro keeps the usage and never the messages.
+
 ## 2026-12-27: a chat message that never ended, and connectors refused until the person wrote
 
 In one of Emma's chats a post stayed open at the bottom for 25 minutes, under newer messages. One of her workers had asked for an approval, which opens a post. Emma's own turn then wrote into that post and ended while the approval still waited, so the post was kept open for the answer. Nothing closed it once the answer came: the only other place that closes a post waits until no worker runs, and two ran for hours. Now the answer closes it, unless a turn is writing in it.
