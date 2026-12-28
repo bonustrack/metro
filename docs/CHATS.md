@@ -2392,5 +2392,6 @@ Claude chat, workers on Claude models stay Claude Code's own (its Agent tool).
   agent on a Claude route can use the organization's Gemini sign-in.
 - **On the page** the worker shows like any other: the Workers list, its steps, Stop. The step that
   started it holds the worker's id, and api.metro.box fills in the state and the report from
-  `chat_workers` each time it answers messages. The page dates an ended worker by the message that
+  `chat_workers` each time it answers messages. A running one carries `since`, so a page with no
+  live view (a load, a shared link, an agent out of reach) shows it working, for a day at most, never stopped. The page dates an ended worker by the message that
   started it.

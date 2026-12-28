@@ -45,6 +45,8 @@ describe('the workers of a chat', () => {
     const live = { id, worker: id, steps: 2, now: null, since: 5, tokens: null };
     expect(chatWorkers([reply('m1', [startedPart(call)])], [], false, [live])).toMatchObject([{ id, agent: id, title: 'Count files', task: 'Count.', state: 'working', progress: '2 steps' }]);
     expect(chatWorkers([reply('m1', [{ ...call, id, worker: id, result: 'There are 12.' }])], [], false)).toMatchObject([{ state: 'done', result: 'There are 12.' }]);
+    expect(chatWorkers([reply('m1', [{ ...startedPart(call), since: 7 } as ToolPart])], [], false)).toMatchObject([{ state: 'working', since: 7 }]);
+    expect(chatWorkers([reply('m1', [startedPart(call)])], [], false)).toMatchObject([{ state: 'stopped' }]);
     expect(startedPart({ ...call, result: 'No runner.', ok: false })).toMatchObject({ id: 'toolu_9', ok: false, result: 'No runner.' });
   });
 

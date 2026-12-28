@@ -29,7 +29,7 @@ import { useOrgConnectorsQuery } from '../../lib/org-connector-queries.js';
 import { failedWords, latestNote, namesConnector, replyItems, runWords, shownEntries, stepVerb, type RunEntry } from '../../lib/chat-tool-runs.js';
 import { isAsked } from '../../lib/chat-question.js';
 import { approvalAnswer, callFields, isSubagent, prettyInput, subagentRow, toolLabel, toolSummary, workerPart, type NoteSpan, type SentAnswer } from '../../lib/chat-words.js';
-import { runningPart } from '../../lib/chat-workers.js';
+import { runningPart, runsStill } from '../../lib/chat-workers.js';
 import { SkillLinksContext, skillStepPage } from '../../lib/skill-links.js';
 import { NO_SHRINK, SHRINK } from '../../lib/style.js';
 import { useWorkerNav } from '../../lib/worker-nav.js';
@@ -250,7 +250,7 @@ function WorkerToolRow({ part, live, settled, linkWorkers }: { part: ToolPart; l
   const states = useContext(WorkerStatesContext);
   const running = states.running.get(part.id);
   const shown = isSubagent(part.name) ? runningPart(states.parts.get(part.id) ?? part, running) : part;
-  return <ToolRow part={workerPart(shown)} live={live || running !== undefined} settled={settled} since={running?.since ?? null} linkWorkers={linkWorkers} />;
+  return <ToolRow part={workerPart(shown)} live={live || running !== undefined || runsStill(shown)} settled={settled} since={running?.since ?? shown.since ?? null} linkWorkers={linkWorkers} />;
 }
 
 const NOTE_LINE = 21;

@@ -47,9 +47,9 @@ async function save(change: Record<string, unknown> = {}, agent = ours) {
 const finished = { running: false, reply: { parts: [TOOL, { type: 'text', text: 'There are 12.' }], state: 'done', error: null, tokens: 40 } };
 const shown = async (): Promise<unknown> => ((await api('GET', `/api/chats/${chat}`)).body.messages as { reply: { parts: unknown[] } | null }[]).flatMap((one) => one.reply?.parts ?? [])[0];
 
-async function replied(): Promise<void> {
+async function replied(worker = WORKER): Promise<void> {
   const message = ((await api('GET', `/api/chats/${chat}`)).body.messages as { id: string }[])[0]?.id;
-  const part = { type: 'tool', id: 'toolu_1', name: 'mcp__metro__worker_start', input: '{"description":"Count"}', result: workerStarted(WORKER, 'gemini:gemini-4-neon'), ok: true };
+  const part = { type: 'tool', id: 'toolu_1', name: 'mcp__metro__worker_start', input: '{"description":"Count"}', result: workerStarted(worker, 'gemini:gemini-4-neon'), ok: true };
   now += 1000;
   expect((await agentCall({ base, host } as never, ours, '/api/agents/chats/reply', { chat, message, answers: [message], reply: { parts: [part], state: 'done', error: null } }, now)).status).toBe(200);
 }
@@ -98,6 +98,18 @@ describe('the workers of a chat', () => {
     expect((await save()).body).toEqual({ kept: false });
     await replied();
     expect(await shown()).toMatchObject({ result: 'There are 12.', ok: true });
+  });
+
+  test('a running worker says since when, so a page without the live view never shows it as stopped, but not after a day', async () => {
+    const startedAt = Date.now() - 60_000;
+    await save({ startedAt });
+    await replied();
+    expect(await shown()).toMatchObject({ result: null, since: startedAt });
+    await save({ ...finished, startedAt });
+    expect(await shown()).not.toHaveProperty('since');
+    await save({ worker: 'worker00002', startedAt: Date.now() - 25 * 60 * 60_000 });
+    await replied('worker00002');
+    expect(await shown()).not.toHaveProperty('since');
   });
 
   test('another agent cannot write them, and a person who cannot open the chat cannot read them', async () => {
