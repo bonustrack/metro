@@ -24,15 +24,25 @@ interface WorkerFacts {
 
 const text = (raw: unknown, max: number): string | null => (typeof raw === 'string' && raw.trim() !== '' && raw.length <= max ? raw : null);
 
+function timesOf({ startedAt, running }: Record<string, unknown>): { startedAt: number; running: boolean } {
+  if (typeof running !== 'boolean' || typeof startedAt !== 'number' || !Number.isSafeInteger(startedAt) || startedAt < 0) throw new ApiError('running and startedAt are required', 400);
+  return { startedAt, running };
+}
+
+function textsOf(input: Record<string, unknown>): Pick<WorkerFacts, 'title' | 'task' | 'choice'> {
+  const [title, task, choice] = [text(input.title, WORKER_TITLE_MAX), text(input.task, WORKER_TASK_MAX), text(input.choice, CHOICE_MAX)];
+  if (title === null || task === null || choice === null) throw new ApiError('title, task and choice are required', 400);
+  return { title, task, choice };
+}
+
 function savedOf(input: Record<string, unknown>): { id: string; facts: WorkerFacts; reply: ChatReply; running: boolean; startedAt: number } {
   const id = parseId(input.worker);
   const reply = chatReplyOf(input.reply);
-  const [title, task, choice] = [text(input.title, WORKER_TITLE_MAX), text(input.task, WORKER_TASK_MAX), text(input.choice, CHOICE_MAX)];
-  const { startedAt, running } = input;
-  if (id === null || reply === null || title === null || task === null || choice === null) throw new ApiError('worker, title, task, choice and reply are required', 400);
-  if (typeof running !== 'boolean' || typeof startedAt !== 'number' || !Number.isSafeInteger(startedAt) || startedAt < 0) throw new ApiError('running and startedAt are required', 400);
+  if (id === null || reply === null) throw new ApiError('worker and reply are required', 400);
+  const { startedAt, running } = timesOf(input);
+  const ended = running ? { result: '', error: null } : { result: workerReport(reply.parts), error: reply.error };
   const steps = reply.parts.filter((part) => part.type === 'tool').length;
-  return { id, reply, running, startedAt, facts: { title, task, choice, result: running ? '' : workerReport(reply.parts), error: running ? null : reply.error, steps, tokens: reply.tokens ?? null } };
+  return { id, reply, running, startedAt, facts: { ...textsOf(input), ...ended, steps, tokens: reply.tokens ?? null } };
 }
 
 export async function saveWorker(deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown): Promise<{ kept: boolean }> {

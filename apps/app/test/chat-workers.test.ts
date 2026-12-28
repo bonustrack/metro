@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import type { ChatPart, ToolPart } from '@metro-labs/core/chat';
+import { startedPart, workerStarted } from '@metro-labs/core/chat-workers';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
 import { configurePlatform, memoryKeyValue } from '@metro-labs/client/platform';
 import { chatModelsUsed, chatTokens, chatWorkers, modelNames, modelProviders, modelUsedKey, runningPart, shownWorkers, latestWorkerParts, subWorkers, tokenWords, usageWords, workerModelsUsed, workerPathOf, workerSpend, workerTokens } from '../src/lib/chat-workers.ts';
@@ -36,6 +37,15 @@ describe('the workers of a chat', () => {
     ]);
     expect(workers[0]?.task).toBe('List the files.');
     expect(chatWorkers([stored], live, false).at(-1)?.state).toBe('stopped');
+  });
+
+  test('a worker of worker_start is a worker like any other, live, then ended', () => {
+    const id = 'worker00001';
+    const call: ToolPart = { type: 'tool', id: 'toolu_9', name: 'mcp__metro__worker_start', input: '{"description":"Count files","prompt":"Count.","model":"gemini:neon"}', result: workerStarted(id, 'gemini:neon'), ok: true };
+    const live = { id, worker: id, steps: 2, now: null, since: 5, tokens: null };
+    expect(chatWorkers([reply('m1', [startedPart(call)])], [], false, [live])).toMatchObject([{ id, agent: id, title: 'Count files', task: 'Count.', state: 'working', progress: '2 steps' }]);
+    expect(chatWorkers([reply('m1', [{ ...call, id, worker: id, result: 'There are 12.' }])], [], false)).toMatchObject([{ state: 'done', result: 'There are 12.' }]);
+    expect(startedPart({ ...call, result: 'No runner.', ok: false })).toMatchObject({ id: 'toolu_9', ok: false, result: 'No runner.' });
   });
 
   test('a worker is dated by the reply that started it, and one not saved yet by now', () => {

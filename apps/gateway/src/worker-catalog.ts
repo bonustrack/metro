@@ -129,20 +129,18 @@ function unavailable(choice: string, reason: string | null): never {
   throw new GatewayError(400, 'invalid_request_error', `metro gateway: ${choice} cannot answer now. ${reason ?? NO_MODEL} No other model answered in its place.`);
 }
 
+const failureOf = ({ connection, error }: Account, runner: boolean): string | null => (connection.provider === 'gemini' && !runner ? GEMINI_AGY_ONLY : error);
+
 export function workerRoutes(accounts: Account[], choice: string, runner = false): Route[] {
   const asked = prefixedModel(choice);
-  const routes: Route[] = [];
-  let failure: string | null = null;
-  for (const { connection, models, error } of accounts) {
-    if (connection.provider !== asked?.provider) continue;
-    failure ??= connection.provider === 'gemini' && !runner ? GEMINI_AGY_ONLY : error;
-    if (!models.some((m) => m.id === asked.model && visible(connection, m))) continue;
-    routes.push({ connection, model: asked.model });
-  }
+  const own = accounts.filter(({ connection }) => connection.provider === asked?.provider);
+  const model = asked?.model ?? '';
+  const routes = own.filter(({ connection, models }) => models.some((m) => m.id === model && visible(connection, m))).map(({ connection }) => ({ connection, model }));
   const ready = routes.filter((route) => missing(route, runner) === null);
   if (ready.some((route) => holdOf(route) === null)) return ready;
   const first = ready[0] ?? routes[0];
-  return unavailable(choice, first === undefined ? failure : blocked(first, runner));
+  if (first !== undefined) return unavailable(choice, blocked(first, runner));
+  return unavailable(choice, own.map((account) => failureOf(account, runner)).find((reason) => reason !== null) ?? null);
 }
 
 export function workerStart(accounts: Account[], choice: string): WorkerStart {
