@@ -2,9 +2,8 @@ import { and, eq, isNotNull, or } from 'drizzle-orm';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { Session } from '@metro-labs/http/user-token';
 import type { Database } from '@metro-labs/connectors/db/database';
+import { GATEWAY_NOT_SHARED } from '@metro-labs/connectors/db/member-access';
 import { itemGrants, memberships, roleMembers, roles } from '../db/schema.js';
-
-export const GATEWAY_NOT_SHARED = 'The gateway is not shared with you. An admin can allow it.';
 
 export interface Access {
   admin: boolean;

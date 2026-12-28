@@ -2,9 +2,10 @@ import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { TOKEN_LABEL_MAX, TOKEN_SCOPES, type TokenScope } from '@metro-labs/connectors/db/agent-tokens';
+import { GATEWAY_NOT_SHARED } from '@metro-labs/connectors/db/member-access';
 import { createMemberToken, listMemberTokens, membershipOf, revokeMemberToken, type MemberTokenRow } from '@metro-labs/connectors/db/member-tokens';
 import type { Database } from '../db/client.js';
-import { accessOf, GATEWAY_NOT_SHARED } from '../roles/access.js';
+import { accessOf } from '../roles/access.js';
 import { admin, type Caller } from '../roles/roles.js';
 import { membershipIn } from '../db/roles.js';
 

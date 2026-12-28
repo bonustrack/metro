@@ -15,6 +15,7 @@ import { orgConnectorStore } from '@metro-labs/connectors/db/connectors';
 import type { Database } from '@metro-labs/connectors/db/database';
 import { approvalStore } from '@metro-labs/connectors/db/mcp-approvals';
 import { createAgentToken } from '@metro-labs/connectors/db/agent-tokens';
+import { requireSeatGateway } from '@metro-labs/connectors/db/member-access';
 import { createMemberToken } from '@metro-labs/connectors/db/member-tokens';
 import { openGrant, redeemGrant, type ApprovedGrant } from '@metro-labs/connectors/db/oauth-grants';
 import { askedAudiences } from '@metro-labs/connectors/db/push-outbox';
@@ -53,6 +54,7 @@ interface AppSetup {
 function oauthDeps(setup: AppSetup, now: () => number): OauthDeps {
   const mint = async (grant: ApprovedGrant, at: number): Promise<string> => {
     if (grant.membership !== undefined) {
+      if (grant.scopes.includes('gateway')) await requireSeatGateway(setup.db(), grant.owner, grant.membership);
       const own = await createMemberToken(setup.db(), { owner: grant.owner, membership: grant.membership, label: grant.clientName, now: at, scopes: grant.scopes });
       log.info({ owner: grant.owner, membership: grant.membership, token: own.row.id, scopes: grant.scopes }, 'mcp: a member key was made for an app that signed in as that person');
       return own.token;

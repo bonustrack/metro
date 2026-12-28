@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm';
 import { tokenHashOf } from '@metro-labs/connectors/db/agent-tokens';
 import { approvalStore } from '@metro-labs/connectors/db/mcp-approvals';
 import { MEMBER_TOKENS_MAX } from '@metro-labs/connectors/db/member-tokens';
-import { openGrant, redeemGrant } from '@metro-labs/connectors/db/oauth-grants';
+import { GATEWAY_ONLY, openGrant, redeemGrant, type RequestedScopes } from '@metro-labs/connectors/db/oauth-grants';
 import { handleAccessApiRequest } from '../src/access/api.ts';
 import { handleOauthGrantsRequest } from '../src/agents/oauth-grants-api.ts';
 import { connectors, mcpApprovals, memberships, memberTokens, oauthGrants, users } from '../src/db/schema.ts';
@@ -139,7 +139,7 @@ describe("a member's own approvals", () => {
 });
 
 describe('sign in with Metro as yourself', () => {
-  const open = (): Promise<string> => openGrant(held.db, { clientId: 'mc1.test.sig', clientName: 'Claude', redirectUri: 'https://claude.ai/api/mcp/auth_callback', codeChallenge: 'c'.repeat(43), state: 'st-1' }, NOW);
+  const open = (requested: RequestedScopes | null = null): Promise<string> => openGrant(held.db, { clientId: 'mc1.test.sig', clientName: 'Claude', redirectUri: 'https://claude.ai/api/mcp/auth_callback', codeChallenge: 'c'.repeat(43), state: 'st-1', requested }, NOW);
 
   test('the grant tells the page whether the caller is an admin', async () => {
     const id = await open();
@@ -163,5 +163,30 @@ describe('sign in with Metro as yourself', () => {
     for (let i = 0; i < MEMBER_TOKENS_MAX; i += 1) await makeKey(PLAIN, { label: `key ${String(i)}` });
     const id = await open();
     expect((await call(PLAIN, `/api/oauth/grants/${id}`, 'POST', { decision: 'allow', self: true })).status).toBe(409);
+  });
+
+  test('an app that asked for AI models needs the gateway shared with the person, and gets nothing else', async () => {
+    const answer = (user: string, id: string, scopes: string[]) => call(user, `/api/oauth/grants/${id}`, 'POST', { decision: 'allow', self: true, scopes });
+    const id = await open(GATEWAY_ONLY);
+    expect(await answer(PLAIN, id, ['gateway'])).toEqual({ status: 403, body: { error: SENTENCE } });
+    await grant(held.db, TEST_OWNER, { kind: 'gateway' }, people.everyone);
+    expect((await answer(PLAIN, id, ['connectors'])).status).toBe(400);
+    const allowed = await answer(PLAIN, id, ['gateway']);
+    expect(allowed.status).toBe(200);
+    const code = new URL(allowed.body.redirect as string).searchParams.get('code') ?? '';
+    expect(await redeemGrant(held.db, code, NOW)).toMatchObject({ membership: seats[PLAIN], scopes: ['gateway'] });
+  });
+
+  test('an admin always has the gateway, and a decline says when it is not shared with the person', async () => {
+    const decline = async (user: string, requested: RequestedScopes | null): Promise<string | null> => {
+      const answer = await call(user, `/api/oauth/grants/${await open(requested)}`, 'POST', { decision: 'deny' });
+      const back = new URL(answer.body.redirect as string).searchParams;
+      expect(back.get('error')).toBe('access_denied');
+      return back.get('error_description');
+    };
+    expect((await call(BOSS, `/api/oauth/grants/${await open(GATEWAY_ONLY)}`, 'POST', { decision: 'allow', self: true, scopes: ['gateway'] })).status).toBe(200);
+    expect(await decline(PLAIN, GATEWAY_ONLY)).toBe(SENTENCE);
+    expect(await decline(BOSS, GATEWAY_ONLY)).toBe('The person declined in Metro.');
+    expect(await decline(PLAIN, null)).toBe('The person declined in Metro.');
   });
 });

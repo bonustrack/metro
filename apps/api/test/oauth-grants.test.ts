@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import type { Server } from 'node:http';
 import { AGENT_TOKENS_MAX, createAgentToken } from '@metro-labs/connectors/db/agent-tokens';
 import { eq } from 'drizzle-orm';
-import { GRANT_REQUEST_MS, openGrant } from '@metro-labs/connectors/db/oauth-grants';
+import { GATEWAY_ONLY, GRANT_REQUEST_MS, openGrant, type RequestedScopes } from '@metro-labs/connectors/db/oauth-grants';
 import { oauthGrants } from '@metro-labs/connectors/db/schema';
 import { handleOauthGrantsRequest } from '../src/agents/oauth-grants-api.ts';
 import { auth, request, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
@@ -22,7 +22,7 @@ async function call(path: string, init: { method?: string; body?: unknown; who?:
   return request(`${base}${path}`, init.method ?? 'GET', await auth(init.who ?? TEST_OWNER, init.role ?? 'admin'), init.body);
 }
 
-const grant = (): Promise<string> => openGrant(held.db, { clientId: 'mc1.test.sig', clientName: 'Claude', redirectUri: REDIRECT, codeChallenge: 'c'.repeat(43), state: 'st-1' }, now);
+const grant = (requested: RequestedScopes | null = null): Promise<string> => openGrant(held.db, { clientId: 'mc1.test.sig', clientName: 'Claude', redirectUri: REDIRECT, codeChallenge: 'c'.repeat(43), state: 'st-1', requested }, now);
 
 beforeAll(async () => {
   held = await testDb();
@@ -48,7 +48,7 @@ describe('reading a grant', () => {
     const res = await call(`/api/oauth/grants/${id}`, { role: 'member' });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { grant: Record<string, unknown> };
-    expect(body.grant).toEqual({ id, client: 'Claude', returnTo: 'claude.ai', expiresAt: NOW + GRANT_REQUEST_MS });
+    expect(body.grant).toEqual({ id, client: 'Claude', returnTo: 'claude.ai', expiresAt: NOW + GRANT_REQUEST_MS, requested: null });
   });
 
   test('an expired or unknown grant is 404, and no session is 401', async () => {
@@ -102,5 +102,27 @@ describe('answering a grant', () => {
     const back = new URL(((await res.json()) as { redirect: string }).redirect);
     expect(back.searchParams.get('error')).toBe('access_denied');
     expect((await call(`/api/oauth/grants/${id}`)).status).toBe(404);
+  });
+});
+
+describe('an app that asked only for AI models', () => {
+  const stored = async (id: string) => (await held.db.select({ scopes: oauthGrants.scopes, codeHash: oauthGrants.codeHash }).from(oauthGrants).where(eq(oauthGrants.id, id)))[0];
+
+  test('the page is told, so it can say so', async () => {
+    const id = await grant(GATEWAY_ONLY);
+    const body = (await (await call(`/api/oauth/grants/${id}`)).json()) as { grant: Record<string, unknown> };
+    expect(body.grant.requested).toEqual(['gateway']);
+  });
+
+  test('an admin allows it for an agent with the gateway scope alone; anything else is refused and leaves it open', async () => {
+    const id = await grant(GATEWAY_ONLY);
+    for (const scopes of [undefined, [], ['connectors'], ['connectors', 'memory'], ['gateway', 'connectors'], ['gateway', 'admin']]) {
+      const res = await call(`/api/oauth/grants/${id}`, { method: 'POST', body: { decision: 'allow', agent: REMOTE, ...(scopes === undefined ? {} : { scopes }) } });
+      expect(res.status).toBe(400);
+      expect(await stored(id)).toEqual({ scopes: null, codeHash: null });
+    }
+    expect((await call(`/api/oauth/grants/${id}`, { method: 'POST', role: 'member', body: { decision: 'allow', agent: REMOTE, scopes: ['gateway'] } })).status).toBe(403);
+    expect((await call(`/api/oauth/grants/${id}`, { method: 'POST', body: { decision: 'allow', agent: REMOTE, scopes: ['gateway'] } })).status).toBe(200);
+    expect((await stored(id))?.scopes).toEqual(['gateway']);
   });
 });

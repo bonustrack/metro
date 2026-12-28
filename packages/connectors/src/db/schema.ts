@@ -358,9 +358,11 @@ export const oauthGrantColumns = () => ({
   codeHash: text('code_hash'),
 });
 
+export const oauthGrantAccessColumns = () => ({ scopes: text('scopes').array(), membership: text('membership') });
+
 export const oauthGrants = pgTable(
   'oauth_grants',
-  { ...oauthGrantColumns(), scopes: text('scopes').array(), membership: text('membership') },
+  { ...oauthGrantColumns(), ...oauthGrantAccessColumns(), requested: text('requested').array() },
   (t) => [uniqueIndex('oauth_grants_code_hash_idx').on(t.codeHash), index('oauth_grants_expires_idx').on(t.expiresAt)],
 );
 

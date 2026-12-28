@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CheckBox } from '@stage-labs/kit/react-native/check-box';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { answerAppGrant, fetchAppGrant, type AppGrant } from '@metro-labs/client/api/oauth-grants';
+import { answerAppGrant, fetchAppGrant, type AppGrant, type AppGrantAnswer } from '@metro-labs/client/api/oauth-grants';
 import { serverLabel, type Server } from '@metro-labs/client/api/servers';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { AgentAvatar } from './AgentAvatar.js';
@@ -17,8 +17,9 @@ import { Skeleton, SkeletonBlock, SkeletonText } from './ui/Skeleton.js';
 import { StateBlock } from './ui/StateBlock.js';
 import { AVATAR_SIZE, ICON_SIZE } from './ui/sizes.js';
 import { useOwnAccessQuery } from '../lib/access-queries.js';
-import { consentAnswer, consentWords, firstChoice, SELF, type ConsentWords } from '../lib/app-consent.js';
+import { consentAnswer, consentScopes, consentWords, firstChoice, SELF, type ConsentWords } from '../lib/app-consent.js';
 import { go } from '../lib/nav.js';
+import { GATEWAY_NOT_SHARED_TEXT, GATEWAY_NOT_SHARED_TITLE } from '../lib/not-shared.js';
 import { goExternal } from '../lib/open.js';
 import { queryError, useServersQuery } from '../lib/queries.js';
 
@@ -77,43 +78,105 @@ function AccessGroup({ words, toggle }: { words: ConsentWords | null; toggle: Re
   );
 }
 
+function ModelsGroup({ words }: { words: ConsentWords }): ReactNode {
+  return (
+    <Group label="Access" note={words.access}>
+      <Item title="AI models" subtitle="Your organization's models and their usage" chevron={false} />
+    </Group>
+  );
+}
+
 function ConsentFrame({ children }: { children: ReactNode }): ReactNode {
   return <Column gap={24}>{children}</Column>;
 }
 
-function ConsentForm({ grant, servers, self }: { grant: AppGrant; servers: Server[]; self: boolean }): ReactNode {
-  const [chosen, setChosen] = useState<string | null>(firstChoice(self, servers));
-  const [memory, setMemory] = useState(false);
-  const [busy, setBusy] = useState<'allow' | 'deny' | null>(null);
+type Decision = 'allow' | 'deny';
+
+interface Answering {
+  busy: Decision | null;
+  error: string | null;
+  back: string | null;
+  send: (sent: AppGrantAnswer | null) => void;
+}
+
+function useAnswer(grant: AppGrant): Answering {
+  const [busy, setBusy] = useState<Decision | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const words = consentWords({ client: grant.client, organization: activeAccount()?.organizationName ?? 'your organization', returnTo: grant.returnTo, self, agents: servers.length > 0, chosen });
-  const answer = (decision: 'allow' | 'deny'): void => {
-    const sent = consentAnswer(decision, chosen, memory);
+  const [back, setBack] = useState<string | null>(null);
+  const send = (sent: AppGrantAnswer | null): void => {
     if (sent === null) return;
-    setBusy(decision);
+    setBusy(sent.decision);
     setError(null);
     answerAppGrant(grant.id, sent)
-      .then(goExternal)
+      .then((redirect) => {
+        if (grant.gateway) setBack(redirect);
+        goExternal(redirect);
+      })
       .catch((err: unknown) => {
         setError(queryError(err, 'Metro did not answer. Try again.'));
         setBusy(null);
       });
   };
+  return { busy, error, back, send };
+}
+
+function BackToApp({ client, redirect }: { client: string; redirect: string }): ReactNode {
+  return (
+    <FocusFrame title={TITLE} onClose={close}>
+      <StateBlock icon="plug" title={`Back to ${client}`} text="Your browser takes you back to the app. If it does not, use this button."
+        action={{ label: `Open ${client}`, primary: true, onPress: () => { goExternal(redirect); } }} />
+    </FocusFrame>
+  );
+}
+
+function GatewayRefusal({ grant }: { grant: AppGrant }): ReactNode {
+  const { busy, error, back, send } = useAnswer(grant);
+  if (back !== null) return <BackToApp client={grant.client} redirect={back} />;
+  return (
+    <FocusFrame title={TITLE} onClose={close}>
+      <StateBlock icon="processor" title={GATEWAY_NOT_SHARED_TITLE} text={error ?? `${grant.client} needs it to use AI models. ${GATEWAY_NOT_SHARED_TEXT} Then start again from the app.`}
+        action={{ label: `Back to ${grant.client}`, busy: busy !== null, onPress: () => { send({ decision: 'deny' }); } }} />
+    </FocusFrame>
+  );
+}
+
+interface ConsentProps {
+  grant: AppGrant;
+  servers: Server[];
+  self: boolean;
+}
+
+function WhoGroup({ words, servers, self, chosen, onChoose }: Omit<ConsentProps, 'grant'> & { words: ConsentWords; chosen: string | null; onChoose: (id: string) => void }): ReactNode {
+  return (
+    <Group label={words.choice} note={words.note}>
+      {self ? <SelfChoice chosen={chosen === SELF} onChoose={() => { onChoose(SELF); }} /> : null}
+      {servers.map((server) => (
+        <AgentChoice key={server.id} server={server} chosen={chosen === server.id} onChoose={() => { onChoose(server.id); }} />
+      ))}
+    </Group>
+  );
+}
+
+function ConsentForm({ grant, servers, self }: ConsentProps): ReactNode {
+  const [chosen, setChosen] = useState<string | null>(firstChoice(self, servers));
+  const [memory, setMemory] = useState(false);
+  const { busy, error, back, send } = useAnswer(grant);
+  if (back !== null) return <BackToApp client={grant.client} redirect={back} />;
+  const words = consentWords({ client: grant.client, gateway: grant.gateway, organization: activeAccount()?.organizationName ?? 'your organization', returnTo: grant.returnTo, self, agents: servers.length > 0, chosen });
+  const answer = (decision: Decision): void => {
+    send(consentAnswer(decision, chosen, consentScopes(grant.gateway, memory)));
+  };
   return (
     <FocusFrame title={TITLE} onClose={close}>
       <ConsentFrame>
         <FocusIntro title={words.title} text={words.text} />
-        <Group label={words.choice} note={words.note}>
-          {self ? <SelfChoice chosen={chosen === SELF} onChoose={() => { setChosen(SELF); }} /> : null}
-          {servers.map((server) => (
-            <AgentChoice key={server.id} server={server} chosen={chosen === server.id} onChoose={() => { setChosen(server.id); }} />
-          ))}
-        </Group>
-        <AccessGroup words={words} toggle={<CheckBox displayStyle="switch" name="Memory" value={memory} disabled={busy !== null} onChange={() => { setMemory(!memory); }} />} />
+        <WhoGroup words={words} servers={servers} self={self} chosen={chosen} onChoose={setChosen} />
+        {grant.gateway ? <ModelsGroup words={words} /> : <AccessGroup words={words} toggle={<CheckBox displayStyle="switch" name="Memory" value={memory} disabled={busy !== null} onChange={() => { setMemory(!memory); }} />} />}
         <Actions
           error={error}
+          note={words.caution}
           cancel={{ label: busy === 'deny' ? 'Declining…' : DECLINE, onPress: () => { answer('deny'); }, disabled: busy !== null }}
-          main={{ label: busy === 'allow' ? 'Connecting…' : CONNECT, busy: busy === 'allow', disabled: chosen === null || busy !== null, onPress: () => { answer('allow'); } }}
+          main={{ label: busy === 'allow' ? 'Connecting…' : words.allow, busy: busy === 'allow', disabled: chosen === null || busy !== null, onPress: () => { answer('allow'); } }}
         />
       </ConsentFrame>
     </FocusFrame>
@@ -175,5 +238,7 @@ export function AppConnectPage({ grant }: { grant: string }): ReactNode {
   if (request.error !== null) return <Refusal title="This sign-in is no longer open" text={queryError(request.error, 'Start again from the app.')} />;
   if (access.error !== null) return <Failure title="Could not read your access" error={access.error} retry={access.refetch} />;
   if (request.data === undefined || access.data === undefined) return <Waiting />;
-  return <Choices grant={request.data} admin={activeAccount()?.role === 'admin'} self={access.data !== null} />;
+  const admin = activeAccount()?.role === 'admin';
+  if (request.data.gateway && !admin && access.data?.gateway !== true) return <GatewayRefusal grant={request.data} />;
+  return <Choices grant={request.data} admin={admin} self={access.data !== null} />;
 }

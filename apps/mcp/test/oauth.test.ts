@@ -233,7 +233,7 @@ describe('token', () => {
   test('a declined grant goes back with access_denied and cannot be approved', async () => {
     const client = await clientId();
     const id = grantIdOf(await authorize(authorizeParams(client, pkce().challenge)));
-    const back = new URL(await denyGrant(held.db, id, now));
+    const back = new URL(await denyGrant(held.db, { id, owner: OWNER, membership: null, now }));
     expect(back.searchParams.get('error')).toBe('access_denied');
     await expect(approveGrant(held.db, { id, owner: OWNER, agent: AGENT, by: ADMIN, now, scopes: ['connectors'] })).rejects.toThrow('no longer open');
   });

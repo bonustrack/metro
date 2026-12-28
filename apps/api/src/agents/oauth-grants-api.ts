@@ -23,6 +23,7 @@ interface GrantView {
   client: string;
   returnTo: string;
   expiresAt: number;
+  requested: string[] | null;
 }
 
 const gone = (): ApiError => new ApiError('This sign-in request is no longer open. Start again from the app.', 404);
@@ -36,16 +37,18 @@ function returnToOf(uri: string): string {
   }
 }
 
-const SCOPES_HELP = `scopes must be a list of ${GRANT_SCOPES.join(' and ')}.`;
+const APP_SCOPES: readonly GrantScope[] = [...GRANT_SCOPES, 'gateway'];
+
+const SCOPES_HELP = `scopes must be a list of ${GRANT_SCOPES.join(' and ')}, or only gateway when the app asked for it.`;
 
 function scopesOf(body: unknown): GrantScope[] {
   const raw = isRecord(body) ? body.scopes : undefined;
   if (raw === undefined) return ['connectors'];
-  if (!Array.isArray(raw) || raw.some((value) => !GRANT_SCOPES.some((scope) => scope === value))) throw new ApiError(SCOPES_HELP, 400);
-  return GRANT_SCOPES.filter((scope) => raw.includes(scope));
+  if (!Array.isArray(raw) || raw.some((value) => !APP_SCOPES.some((scope) => scope === value))) throw new ApiError(SCOPES_HELP, 400);
+  return APP_SCOPES.filter((scope) => raw.includes(scope));
 }
 
-const grantView = (row: OauthGrantRow): GrantView => ({ id: row.id, client: row.clientName, returnTo: returnToOf(row.redirectUri), expiresAt: row.expiresAt });
+const grantView = (row: OauthGrantRow): GrantView => ({ id: row.id, client: row.clientName, returnTo: returnToOf(row.redirectUri), expiresAt: row.expiresAt, requested: row.requested });
 
 async function readGrant(deps: OauthGrantsDeps, session: Session, id: string): Promise<{ grant: GrantView; admin: boolean }> {
   const row = await pendingGrant(deps.db(), id, deps.now());
@@ -63,13 +66,17 @@ async function allowForSelf(deps: OauthGrantsDeps, session: Session, owner: stri
   return { redirect };
 }
 
+async function declineGrant(deps: OauthGrantsDeps, session: Session, owner: string, id: string): Promise<{ redirect: string }> {
+  const db = deps.db();
+  const seat = await membershipOf(db, owner, session.userId);
+  const redirect = await denyGrant(db, { id, owner, membership: seat?.id ?? null, now: deps.now() });
+  log.info({ owner, grant: id, by: session.userId }, 'oauth: an app sign-in was declined');
+  return { redirect };
+}
+
 async function answerGrant(deps: OauthGrantsDeps, session: Session, owner: string, id: string, body: unknown): Promise<{ redirect: string }> {
   const decision = isRecord(body) ? body.decision : undefined;
-  if (decision === 'deny') {
-    const redirect = await denyGrant(deps.db(), id, deps.now());
-    log.info({ owner, grant: id, by: session.userId }, 'oauth: an app sign-in was declined');
-    return { redirect };
-  }
+  if (decision === 'deny') return declineGrant(deps, session, owner, id);
   if (decision !== 'allow') throw new ApiError('decision must be allow or deny', 400);
   if (isRecord(body) && body.self === true) return allowForSelf(deps, session, owner, id, body);
   if (session.role !== 'admin') throw new ApiError('Only an admin of the organization can connect an app to an agent.', 403);
