@@ -75,11 +75,13 @@ describe('marking a chat as unread', () => {
     expect(stale(client, 'one')).toBe(true);
   });
 
-  test('a working chat keeps saying it works', async () => {
+  test('a working chat shows as unread once marked, and as working again once read', async () => {
     const client = cached(chat('one', 'working'));
     const { calls, save } = saver();
     await markChat(client, chat('one', 'working'), true, false, save);
     expect(calls).toEqual(['one:true']);
+    expect(listed(client)).toEqual(['one:unread']);
+    await markChat(client, chat('one', 'working'), false, false, save);
     expect(listed(client)).toEqual(['one:working']);
   });
 

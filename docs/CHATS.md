@@ -77,13 +77,15 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   the background, where react-query's focus follows `AppState`, `lib/app-focus.ts`). The migration
   marked every existing chat read for its starter, the people added and, for a chat shared with the
   organization, every member. Each listed chat carries `activity` (its newest message and its newest
-  person's message, found per chat through the `(chat, seq)` index): `working` while that person's
+  person's message, found per chat through the `(chat, seq)` index): `unread` when the newest message is
+  a reply past what this person has read, even while the agent or its workers still run (Less,
+  2026-12-28: "if there is a new message we should see a white bullet"); else `working` while that person's
   message has no reply answering it (`answered_by`, or a reply whose `reply_to` names it) and is under
   130 minutes old, counted from Try again too (it moves `updated_at`), so a message the box never got
-  does not look busy forever (the box's 2-hour cap plus its 10 minutes of save retries); else `unread`
-  when the newest message is a reply past what this person has read, else null. Reading a chat page also updates
+  does not look busy forever (the box's 2-hour cap plus its 10 minutes of save retries); else null. Reading a chat page also updates
   that chat's `activity` in the cached list at once. The list shows `working` as a gray dot that pulses in opacity only, and
-  `unread` as a still white dot (not for the chat open on screen); it re-reads as soon as the live
+  `unread` as a still white dot (not for the chat open on screen). A section's heading shows one dot at most, never a count (Less,
+  2026-12-28): white when it is folded over an unread chat, else gray while one of its chats works. The list re-reads as soon as the live
   stream says a chat changed (see Live notices from api.metro.box), once more when an open chat's reply
   is saved, and every minute as a safety net; with no live stream it re-reads every 10 s while a chat
   is working, else every 30 s.
@@ -91,7 +93,7 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   `0071_chat_marked_unread` adds `chat_reads.unread`): `PUT /api/chats/<id>/unread` sets the mark for
   the caller alone and `DELETE` clears it and moves `seen_seq` to the newest message (`markChat` in
   `chats/write.ts`; anyone who can open the chat, 404 otherwise). A marked chat's `activity` is
-  `unread` whatever its newest message is (`working` still wins), and any read that counts as seen
+  `unread` whatever its newest message is (it wins over `working`), and any read that counts as seen
   clears the mark (`markSeen`). On the page it is one entry of the chat's menu, Mark as unread or
   Mark as read (the chat list's right click or long press and the chat's three dots,
   `useChatActions`), and Mark as unread in a message's menu (`MarkUnreadContext`, only on the
@@ -788,7 +790,7 @@ Project (again similar than stage.box)".
   `LabelChip.tsx`: 23 px high, 8 px apart, 15 px text). They show only while a chat of the list is
   unread (Less: "only if there are unread"; Stage always shows them). Unread narrows what the saved
   filters already left, then groups, sorts and pins as usual, so an empty section goes and a folded
-  one keeps its count; a second press or All gives every chat back. It counts what the rows show with
+  one keeps its dot; a second press or All gives every chat back. It counts what the rows show with
   a dot (`unreadRows`): the chat on screen is out unless it was marked as unread, so a chat leaves the
   list as soon as it is opened. When the last unread chat is read the pills go and the choice goes
   back to All, so a later reply never narrows the list by itself. The choice stays in the browser
@@ -966,7 +968,7 @@ networks.
   each chat's calls in order; a failure is only logged. metro.box keeps `chats.workers_until`
   (migration `0055_chat_workers`): 15 minutes after the last `running: true` (`WORKERS_HOLD_MS`),
   null after `running: false`, and it never moves the chat up the list; `activityOf` answers
-  `working` while it lies ahead, so a box that dies without saying so leaves the dot on 15 minutes at
+  `working` while it lies ahead (a new reply still shows as `unread` first), so a box that dies without saying so leaves the dot on 15 minutes at
   most. A box older than this release never sends it, and its chats keep the dot of before.
 - **What the page reads** (2026-12-03, a live box on `0.1.0-beta.352` or later, `liveAllowed` in
   `lib/chat-live.ts`): `POST /api/chat/live {ticket, after}` (any ticket of the chat) answers

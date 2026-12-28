@@ -169,10 +169,10 @@ export const ALL_SEEN: Seen = { seq: Number.MAX_SAFE_INTEGER, unread: false };
 const NONE_SEEN: Seen = { seq: 0, unread: false };
 
 export function activityOf(last: LastMessage | undefined, seen: Seen, now: number, row: Pick<ChatRow, 'updatedAt' | 'workersUntil'>): ChatActivity {
+  if (last !== undefined && (seen.unread || (last.role === 'assistant' && last.seq > seen.seq))) return 'unread';
   if (row.workersUntil !== null && row.workersUntil > now) return 'working';
-  if (last === undefined) return null;
-  if (last.waiting !== null && now - Math.max(last.waiting, row.updatedAt) < WORKING_MS) return 'working';
-  return seen.unread || (last.role === 'assistant' && last.seq > seen.seq) ? 'unread' : null;
+  if (last === undefined || last.waiting === null) return null;
+  return now - Math.max(last.waiting, row.updatedAt) < WORKING_MS ? 'working' : null;
 }
 
 export function lastOf(rows: readonly MessageRow[]): LastMessage | undefined {

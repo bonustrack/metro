@@ -111,8 +111,8 @@ export async function putChat(client: QueryClient, chat: Chat): Promise<void> {
 const readAgain = (client: QueryClient, id: string): Promise<void> => client.invalidateQueries({ queryKey: chatKey(id), exact: true, refetchType: 'none' });
 
 function markedAs(chat: Chat, unread: boolean): ChatActivity {
-  if (chat.activity === 'working') return 'working';
-  return unread ? 'unread' : null;
+  if (unread) return 'unread';
+  return chat.activity === 'working' ? 'working' : null;
 }
 
 async function readSettled(client: QueryClient, id: string): Promise<void> {

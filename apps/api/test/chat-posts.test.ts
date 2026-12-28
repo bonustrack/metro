@@ -148,7 +148,7 @@ describe('a message the agent posts by itself', () => {
     const over = await post(ours, { chat, id: 'pover000000', after: message, reply: POST });
     expect([over.status, await over.json()]).toEqual([429, { error: `the agent already posted ${String(POSTS_PER_HOUR)} messages in this chat in the last hour`, code: 'post_limit' }]);
     const list = await api('GET', '/api/chats');
-    expect(field<{ activity: unknown }[]>(list.body, 'chats')[0]?.activity).toBe('working');
+    expect(field<{ activity: unknown }[]>(list.body, 'chats')[0]?.activity).toBe('unread');
     expect((await messagesOf(chat))[0]?.answeredBy).toBeNull();
     now += 61 * 60_000;
     expect((await post(ours, { chat, id: 'pover000000', after: message, reply: POST })).status).toBe(200);
@@ -228,6 +228,16 @@ describe('workers that run in a chat', () => {
     expect(field<{ id: string }[]>((await api('GET', '/api/chats')).body, 'chats').map((listed) => listed.id)).toEqual([second.chat, first.chat]);
     expect((await workers(ours, first.chat, false)).status).toBe(200);
     expect(await activityIn(first.chat)).toBeNull();
+  });
+
+  test('never hide a new reply: the chat is unread until it is opened, then working', async () => {
+    const { chat, message } = await start();
+    await workers(ours, chat, true);
+    expect(await activityIn(chat)).toBe('working');
+    await reply(ours, chat, message);
+    expect(await activityIn(chat)).toBe('unread');
+    expect(field<string>((await api('GET', `/api/chats/${chat}`)).body.chat, 'activity')).toBe('working');
+    expect(await activityIn(chat)).toBe('working');
   });
 
   test('stop counting 15 minutes after the last time the agent said they run', async () => {

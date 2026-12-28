@@ -374,7 +374,7 @@ describe('the agent’s reply', () => {
     const activity = async (who = ALICE): Promise<unknown> => field<{ activity: unknown }[]>((await api('GET', '/api/chats', undefined, who)).body, 'chats')[0]?.activity;
     const mark = (method: string, who = ALICE): Promise<{ status: number; body: Record<string, unknown> }> => api(method, `/api/chats/${chat}/unread`, undefined, who);
     expect(await mark('PUT')).toEqual({ status: 200, body: { unread: true } });
-    expect(await activity()).toBe('working');
+    expect(await activity()).toBe('unread');
     expect((await reply(ours, chat, message)).status).toBe(200);
     expect(await mark('DELETE', BOB)).toEqual({ status: 200, body: { unread: false } });
     expect(await activity(BOB)).toBeNull();
@@ -577,7 +577,7 @@ describe('messages sent while the agent answers', () => {
     expect(await verifyChatTicket(bobs.body.ticket, ticketKeys, now)).toMatchObject({ message: two, user: BOB, digest: textDigest('me too') });
     const three = await write(chat, 'and me');
     expect((await reply(ours, chat, message)).status).toBe(200);
-    expect(await activity(BOB)).toBe('working');
+    expect(await activity(BOB)).toBe('unread');
     expect(await retry(chat, two)).toBe(200);
     expect((await reply(ours, chat, three, REPLY, { answers: [two, three] })).status).toBe(200);
     const [first, second, third, answer, batch] = await rows(chat);
@@ -607,7 +607,7 @@ describe('messages sent while the agent answers', () => {
     const { chat, message } = await start();
     const dropped = await write(chat, 'forgotten by a restart');
     expect((await reply(ours, chat, message)).status).toBe(200);
-    expect(await activity()).toBe('working');
+    expect(await activity()).toBe('unread');
     const later = await write(chat, 'something else');
     expect((await reply(ours, chat, later)).status).toBe(200);
     expect(await retry(chat, dropped)).toBe(200);

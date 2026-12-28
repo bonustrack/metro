@@ -4,7 +4,6 @@ import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Icon } from '../Icon.js';
-import { CountPill } from '../ui/CountPill.js';
 import { useHover } from '../ui/hover.js';
 import { ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { ActivityDot } from './ActivityDot.js';
@@ -30,7 +29,7 @@ interface SectionHeadProps {
   pinned: boolean;
   collapsed: boolean;
   count: number;
-  unread: number;
+  unread: boolean;
   working: boolean;
   sectionHovered: boolean;
   onToggle: () => void;
@@ -63,8 +62,7 @@ export function SectionHead({ label, pinned, collapsed, count, unread, working, 
           <Text size="2xs" color={hovered ? 'link' : 'secondary'} numberOfLines={1} style={styles.caps}>{label}</Text>
           <SectionChevron collapsed={collapsed} shown={arrowShown(collapsed, sectionHovered, hovered)} color={color} />
           <Column weight={1} />
-          {unread > 0 ? <CountPill count={unread} /> : null}
-          {working ? <ActivityDot activity="working" /> : null}
+          <ActivityDot activity={unread ? 'unread' : working ? 'working' : null} />
         </Pressable>,
       )}
       {action === null ? null : <View style={styles.action}>{action}</View>}
