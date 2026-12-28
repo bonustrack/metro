@@ -10,6 +10,7 @@ import { Spinner } from '../Spinner.js';
 import { Ago } from '../discussions/Ago.js';
 import { groupJump, JUMP_GROUP_LABEL } from '../../lib/jump.js';
 import { allSides } from '../ui/edges.js';
+import { Marked } from '../ui/Marked.js';
 import { hoverColor } from '../../lib/theme.js';
 import { SHRINK } from '../../lib/style.js';
 import type { JumpItem } from './jump-entries.js';
@@ -40,13 +41,13 @@ function Lead({ item }: { item: JumpItem }): ReactNode {
   return icon === null ? null : <Icon name={icon} size={20} color={palette.text} />;
 }
 
-function Crumbs({ crumbs }: { crumbs: string[] }): ReactNode {
+function Crumbs({ crumbs, query }: { crumbs: string[]; query: string }): ReactNode {
   const palette = useKitPalette();
   return crumbs.map((crumb, at) => {
     const last = at === crumbs.length - 1;
     return (
       <Fragment key={`${String(at)}:${crumb}`}>
-        <Text size="md" color={last ? undefined : 'secondary'} numberOfLines={1} style={last ? SHRINK : undefined}>{crumb}</Text>
+        <Text size="md" color={last ? undefined : 'secondary'} numberOfLines={1} style={last ? SHRINK : undefined}><Marked text={crumb} query={query} /></Text>
         {last ? null : <Icon name="chevronRight" size={SEPARATOR} color={palette.sub} />}
       </Fragment>
     );
@@ -55,6 +56,7 @@ function Crumbs({ crumbs }: { crumbs: string[] }): ReactNode {
 
 interface RowProps {
   item: JumpItem;
+  query: string;
   active: boolean;
   busy: boolean;
   hints: boolean;
@@ -62,15 +64,15 @@ interface RowProps {
   onPick: () => void;
 }
 
-function JumpRow({ item, active, busy, hints, onHover, onPick }: RowProps): ReactNode {
+function JumpRow({ item, query, active, busy, hints, onHover, onPick }: RowProps): ReactNode {
   const palette = useKitPalette();
   const frame = StyleSheet.flatten([styles.row, active ? { backgroundColor: hoverColor(palette) } : null]);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={item.crumbs.join(', ')} accessibilityState={{ selected: active }} onHoverIn={onHover} onPress={onPick} style={frame}>
       <View style={styles.lead}><Lead item={item} /></View>
       <Row weight={1} minWidth={0} align="center" gap={8}>
-        <Crumbs crumbs={item.crumbs} />
-        {item.payload.sub === null ? null : <Text size="md" color="secondary" numberOfLines={1} style={SHRINK}>{item.payload.sub}</Text>}
+        <Crumbs crumbs={item.crumbs} query={query} />
+        {item.payload.sub === null ? null : <Text size="md" color="secondary" numberOfLines={1} style={SHRINK}><Marked text={item.payload.sub} query={query} /></Text>}
       </Row>
       {item.payload.at === undefined ? null : <Ago at={item.payload.at} />}
       {busy ? <Spinner /> : active && hints ? <Kbd label="↵" /> : null}
@@ -80,6 +82,7 @@ function JumpRow({ item, active, busy, hints, onHover, onPick }: RowProps): Reac
 
 interface ListProps {
   items: JumpItem[];
+  query: string;
   cursor: number;
   running: string | null;
   hints: boolean;
@@ -88,7 +91,7 @@ interface ListProps {
   onPick: (item: JumpItem) => void;
 }
 
-export function JumpList({ items, cursor, running, hints, caps = false, onCursor, onPick }: ListProps): ReactNode {
+export function JumpList({ items, query, cursor, running, hints, caps = false, onCursor, onPick }: ListProps): ReactNode {
   if (items.length === 0)
     return (
       <Column padding={{ x: 14, y: 24 }}>
@@ -104,7 +107,7 @@ export function JumpList({ items, cursor, running, hints, caps = false, onCursor
           </Column>
           {entries.map((item) => {
             const at = items.indexOf(item);
-            return <JumpRow key={item.key} item={item} active={hints && at === cursor} busy={running === item.key} hints={hints} onHover={() => { onCursor(at); }} onPick={() => { onPick(item); }} />;
+            return <JumpRow key={item.key} item={item} query={query} active={hints && at === cursor} busy={running === item.key} hints={hints} onHover={() => { onCursor(at); }} onPick={() => { onPick(item); }} />;
           })}
         </Column>
       ))}

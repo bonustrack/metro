@@ -4,7 +4,7 @@ import type { Chat } from '@metro-labs/client/api/chats';
 import type { Server } from '@metro-labs/client/api/servers';
 import { chatsOf, matchingChats } from '../src/components/jump/jump-entries.ts';
 import { withOlderChats } from '../src/lib/chat-queries.ts';
-import { groupJump, isJumpKey, jumpScore, moveCursor, rankJump, tokensOf, type JumpEntry } from '../src/lib/jump.ts';
+import { groupJump, isJumpKey, jumpScore, markMatches, moveCursor, rankJump, tokensOf, type JumpEntry } from '../src/lib/jump.ts';
 import { dialogOpen, listStep, plainKey } from '../src/lib/list-keys.ts';
 
 const entry = (key: string, group: JumpEntry<null>['group'], crumbs: string[], extra: Partial<JumpEntry<null>> = {}): JumpEntry<null> => ({ key, group, crumbs, payload: null, ...extra });
@@ -118,6 +118,22 @@ describe('chats in Jump', () => {
   test('older chats are added to the list of the sidebar once, and the list wins', () => {
     const listed = { id: 'one', agent: 'emma1', title: 'New name', updatedAt: 5, tags: { project: 'Travel', status: null, priority: null, labels: [] } } as unknown as Chat;
     expect(withOlderChats([listed], [chat('one', 'Old name', 4), chat('two', 'Older', 1)])).toEqual([chat('one', 'New name', 5, { project: 'Travel' }), chat('two', 'Older', 1)]);
+  });
+});
+
+describe('the marked text of a result', () => {
+  const marked = (text: string, query: string): string => markMatches(text, query).map((part) => (part.match ? `[${part.text}]` : part.text)).join('');
+
+  test('every word of the search is marked in any case and order, and the text stays whole', () => {
+    expect(marked('Agent keys for the agent', 'AGENT')).toBe('[Agent] keys for the [agent]');
+    expect(marked('Travel plan', 'plan tra')).toBe('[Tra]vel [plan]');
+    expect(marked('Été à Zürich', 'zür é')).toBe('[É]t[é] à [Zür]ich');
+    expect(marked('v1.2 and v1x2', '1.2')).toBe('v[1.2] and v1x2');
+  });
+
+  test('nothing is marked without a match or a search', () => {
+    expect(markMatches('Agents', '')).toEqual([{ text: 'Agents', match: false }]);
+    expect(markMatches('Agents', 'zzz')).toEqual([{ text: 'Agents', match: false }]);
   });
 });
 

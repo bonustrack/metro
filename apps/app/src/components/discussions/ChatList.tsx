@@ -61,6 +61,7 @@ const ROWS_PENDING = [
 ] as const;
 
 interface RowContext {
+  query: string;
   fields?: readonly ChatListField[];
   drafts: Readonly<Record<string, string>>;
   me: string | null;
@@ -79,7 +80,7 @@ const ChatLine = memo(function ChatLine({ chat, selected, sortable = false, row:
   };
   const { items, dialogs } = useChatActions(chat, selected, () => { edit.set(titleOf(chat)); });
   const row = (
-    <ChatRow chat={chat} title={saving ?? titleOf(chat)} fields={context.fields} draft={context.drafts[chat.id]} me={context.me} org={context.org} servers={context.servers}
+    <ChatRow chat={chat} title={saving ?? titleOf(chat)} query={context.query} fields={context.fields} draft={context.drafts[chat.id]} me={context.me} org={context.org} servers={context.servers}
       selected={selected || menuAt !== null} href={routeHash({ kind: 'chat', id: chat.id })} onContextMenu={setMenuAt}
       rename={save === undefined ? undefined : { edit, label: 'Rename this chat', onRename: save }} />
   );
@@ -199,19 +200,19 @@ function NoChats({ filtered, clear }: { filtered: boolean; clear: () => void }):
   );
 }
 
-function useRowContext(view: ChatListView): RowContext {
+function useRowContext(view: ChatListView, query: string): RowContext {
   const showLastMessage = hasChatField(view.fields, 'lastMessage');
   useChatPreviews(showLastMessage);
   const draftMap = useDraftMap(showLastMessage);
   const org = useOrganizationQuery().data;
   const servers = useServersQuery().data;
   const me = activeAccount()?.user.id ?? null;
-  return useMemo(() => ({ fields: view.fields, drafts: draftMap, me, org, servers }), [view.fields, draftMap, me, org, servers]);
+  return useMemo(() => ({ query, fields: view.fields, drafts: draftMap, me, org, servers }), [query, view.fields, draftMap, me, org, servers]);
 }
 
 function Results({ chats, view, options, selected, query = '', clear }: ResultsProps): ReactNode {
   const filters = view.filters ?? [];
-  const row = useRowContext(view);
+  const row = useRowContext(view, query);
   const shown = useShownChats(chats, filters);
   const unread = unreadRows(shown, selected, useKeptUnread());
   const unreadOnly = useUnreadOnly(unread.length > 0);

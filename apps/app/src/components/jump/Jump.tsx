@@ -146,7 +146,7 @@ function JumpPanel(): ReactNode {
       <SearchField query={query} sheet={sheet} onQuery={change} onMove={(by) => { setCursor((at) => moveCursor(at, by, items.length)); }} onEnter={() => { pick(items[cursor]); }} />
       {error === null ? null : <Column padding={{ bottom: 8 }}><Text size="md" color="danger">{error}</Text></Column>}
       <List style={styles.results} keyboardShouldPersistTaps="handled">
-        <JumpList items={items} cursor={cursor} running={running} hints={!sheet} onCursor={setCursor} onPick={pick} />
+        <JumpList items={items} query={query} cursor={cursor} running={running} hints={!sheet} onCursor={setCursor} onPick={pick} />
       </List>
     </Modal>
   );

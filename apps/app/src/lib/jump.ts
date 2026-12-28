@@ -23,6 +23,13 @@ const wordsOf = (text: string): string[] => text.toLowerCase().split(/[^\p{L}\p{
 
 export const tokensOf = (query: string): string[] => wordsOf(query);
 
+export function markMatches(text: string, query: string): { text: string; match: boolean }[] {
+  const tokens = tokensOf(query).sort((a, b) => b.length - a.length);
+  if (tokens.length === 0) return [{ text, match: false }];
+  const found = new RegExp(`(${tokens.map((token) => token.replaceAll('.', '\\.')).join('|')})`, 'giu');
+  return text.split(found).map((part, at) => ({ text: part, match: at % 2 === 1 })).filter((part) => part.text !== '');
+}
+
 function tokenScore(token: string, words: string[]): number {
   let best = 0;
   for (const word of words) {

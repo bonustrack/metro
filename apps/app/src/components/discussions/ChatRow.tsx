@@ -13,6 +13,7 @@ import type { ChatListField } from '@metro-labs/core/chat-tags';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { RouteLink } from '../RouteLink.js';
 import { InlineRename } from '../ui/InlineRename.js';
+import { Marked } from '../ui/Marked.js';
 import { LINE_ROW, type LineRename } from '../ui/LineRow.js';
 import { AVATAR_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { ActivityDot } from './ActivityDot.js';
@@ -84,6 +85,7 @@ function RowBody({ titleNode, updatedAt, preview, dot, visibleFields }: RowBodyP
 interface ChatRowProps {
   chat: Chat;
   title: string;
+  query: string;
   fields?: readonly ChatListField[];
   draft?: string;
   me: string | null;
@@ -124,7 +126,7 @@ function RenameRow({ title, rename, frame, leading, body }: { title: string; ren
   );
 }
 
-export function ChatRow({ chat, title, fields, draft, me, org, servers, selected, href, onContextMenu, rename }: ChatRowProps): ReactNode {
+export function ChatRow({ chat, title, query, fields, draft, me, org, servers, selected, href, onContextMenu, rename }: ChatRowProps): ReactNode {
   const palette = useKitPalette();
   const kept = useKeptUnread() === chat.id;
   const activity = selected && !kept && chat.activity === 'unread' ? null : chat.activity;
@@ -146,7 +148,7 @@ export function ChatRow({ chat, title, fields, draft, me, org, servers, selected
       {leading}
       {body(
         <>
-          <Text size="md" numberOfLines={1} style={SHRINK}>{title}</Text>
+          <Text size="md" numberOfLines={1} style={SHRINK}><Marked text={title} query={query} /></Text>
           <Column weight={1} />
         </>,
       )}

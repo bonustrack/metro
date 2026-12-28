@@ -88,7 +88,7 @@ export function OtherMatches({ query, listed }: { query: string; listed: readonl
   return (
     <Column gap={8} padding={{ x: PANE_GUTTER - JUMP_ROW_PAD, top: 16 }}>
       {error === null ? null : <Column padding={{ x: JUMP_ROW_PAD }}><Text size="xs" color="danger">{error}</Text></Column>}
-      <JumpList items={items} cursor={-1} running={running} hints={false} caps onCursor={() => undefined} onPick={pick} />
+      <JumpList items={items} query={query} cursor={-1} running={running} hints={false} caps onCursor={() => undefined} onPick={pick} />
     </Column>
   );
 }

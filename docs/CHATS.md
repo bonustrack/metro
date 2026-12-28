@@ -801,7 +801,8 @@ Project (again similar than stage.box)".
   narrow screen a field above the pills narrows this list in place, by chat title, agent name and
   project, with the matching of Jump. The filters and the pills keep applying, folded sections open
   while there is text, and the chats they hide come under the list, with the agents, pages and
-  actions Jump finds. See The Chats tab of a phone in `docs/rules/APP.md`.
+  actions Jump finds. The words searched are marked in Stage's yellow in the results, here and in
+  Jump (`ui/Marked.tsx`; dark text on it in both themes). See The Chats tab of a phone in `docs/rules/APP.md`.
   **Fields** (2026-12-23, `discussions/ChatViewMenu.tsx`, `discussions/ChatRow.tsx`,
   `discussions/ChatRowFields.tsx`, `lib/chat-fields.ts`) mirrors stage.box's channel row field
   picker: Members, Project, Status, Labels, Priority, Avatar and Last message. All are off by
