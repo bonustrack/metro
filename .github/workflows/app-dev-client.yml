@@ -12,7 +12,7 @@ name: App dev client APK
 # - Metro Dev, the dev client (EAS `development` profile, a debug build, id
 #   box.metro.dev, scheme metro-dev, metro-dev-client*.apk, the same signing
 #   key as before so it installs over the one people have): the only build
-#   that opens a branch preview from bundler.metro.box.
+#   that opens a branch preview, from its Updates page.
 # A pull request builds only the dev client.
 #
 # A push to main, or to a pull request, resolves the runtime. When no APK on
