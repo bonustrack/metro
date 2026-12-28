@@ -13,6 +13,7 @@ import { agentSeed, boxesOf, serverLabel, type BoxServer, type ServerStatus } fr
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { Icon } from '../Icon.js';
+import { underTip } from '../shell/RailTip.js';
 import { useHover } from '../ui/hover.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { AVATAR_SIZE, CHAT_WIDTH, ICON_SIZE, PAGE_PAD, PANE_GUTTER } from '../ui/sizes.js';
@@ -39,9 +40,10 @@ import { agentUsage, arrangeAgents, inOrder, keepAgent, lastAgent } from '../../
 import { keepProject, lastProject } from '../../lib/new-chat-project.js';
 import { privateAllowed, type PrivateChatSession } from '../../lib/private-chat.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
+import { hideRailTip } from '../../lib/rail-tip-store.js';
 import { hoverColor } from '../../lib/theme.js';
 import { useDocumentTitle } from '../../lib/title.js';
-import { SHRINK, WEB } from '../../lib/style.js';
+import { WEB } from '../../lib/style.js';
 
 const HOME_ROWS = 2;
 const EDGE = 40;
@@ -49,6 +51,7 @@ const EDGE = 40;
 const CHIP_PAD = 6;
 const CHIP_HEIGHT = AVATAR_SIZE.row + 2 * CHIP_PAD;
 const NAME_MAX = 180;
+const PRIVATE_TIP = 'Not saved, clears when you leave';
 
 const chipStyles = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: 8, height: CHIP_HEIGHT, paddingLeft: CHIP_PAD, paddingRight: 12, borderRadius: 10, maxWidth: '100%' },
@@ -120,14 +123,26 @@ function PrivateToggle({ active, onToggle }: { active: boolean; onToggle: () => 
     },
   ]);
   const color = active || hovered ? palette.text : palette.sub;
+  const shown = underTip(PRIVATE_TIP);
+  const enter = (event: { currentTarget: unknown }): void => {
+    hover.onHoverIn();
+    shown.onHoverIn(event);
+  };
+  const leave = (): void => {
+    hover.onHoverOut();
+    hideRailTip();
+  };
   return (
     <Pressable
       accessibilityRole="switch"
       accessibilityLabel="Private chat"
+      accessibilityHint={PRIVATE_TIP}
       accessibilityState={{ checked: active }}
       onPress={onToggle}
+      onPressIn={hideRailTip}
+      onHoverIn={enter}
+      onHoverOut={leave}
       style={style}
-      {...hover}
     >
       <Icon name="ghost" size={ICON_SIZE.sm} color={color} />
       <Text size="sm" color={active || hovered ? 'primary' : 'secondary'} fontWeight={active ? 'semibold' : undefined}>
@@ -210,14 +225,8 @@ function Start({ boxes, saved, initial, onPrivate }: StartProps): ReactNode {
           onSend={send}
         />
       </Column>
-      <Row align="center" justify="spaceBetween" gap={8}>
-        {ephemeral ? (
-          <Text size="sm" color="secondary" style={SHRINK}>
-            Clears when you leave. Metro keeps its model and token usage, never its messages. Memory is read-only.
-          </Text>
-        ) : (
-          <NewChatProject value={project} onChange={(next) => { setProject(next); keepProject(next); }} />
-        )}
+      <Row align="center" justify={ephemeral ? 'end' : 'spaceBetween'} gap={8}>
+        {ephemeral ? null : <NewChatProject value={project} onChange={(next) => { setProject(next); keepProject(next); }} />}
         {canHide ? <PrivateToggle active={ephemeral} onToggle={() => { setWantsPrivate((now) => !now); }} /> : null}
       </Row>
     </Column>

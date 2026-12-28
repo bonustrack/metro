@@ -1,5 +1,4 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { StyleSheet } from 'react-native';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
@@ -53,10 +52,6 @@ const LEAVE = 'Leave private chat';
 
 const modelsOf = ({ live }: PrivateChatState['talk']): readonly ChatModelUse[] => live.view?.models ?? NO_MODELS;
 
-const styles = StyleSheet.create({
-  banner: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12 },
-});
-
 function GhostMark(): ReactNode {
   const palette = useKitPalette();
   return (
@@ -91,18 +86,6 @@ function PrivateTop({ worker, sideOpen, onSide, onLeave }: PrivateTopProps): Rea
     <ChatBar title={title} sideOpen={sideOpen} onSide={onSide}>
       <RoundButton ghost label={LEAVE} icon="close" tip={underTip(LEAVE)} onPress={onLeave} />
     </ChatBar>
-  );
-}
-
-function PrivateBanner(): ReactNode {
-  const palette = useKitPalette();
-  return (
-    <Row align="center" gap={8} background={palette.inputBg} style={styles.banner}>
-      <Row><Icon name="ghost" size={ICON_SIZE.sm} color={palette.sub} /></Row>
-      <Text size="sm" color="secondary" style={SHRINK}>
-        This chat clears when you leave. Metro keeps its model and token usage, never its messages. Memory is read-only. Tools and model providers may retain data.
-      </Text>
-    </Row>
   );
 }
 
@@ -215,7 +198,7 @@ export function PrivateChatView({ session, onClose }: { session: PrivateChatSess
   const live = liveOf(talk);
   const stop = workerStop(talk);
   const page = { chat: { id: session.chat, guests: [] }, ticket: ticket(), people, models: [] };
-  const rows = worker === undefined ? [<PrivateBanner key="private" />, ...feedRows(page, talk, agent, { reply: actions.answer, post: actions.answerPost })] : null;
+  const rows = worker === undefined ? feedRows(page, talk, agent, { reply: actions.answer, post: actions.answerPost }) : null;
   const main = worker === undefined ? null : <WorkerBody chat="" live={live} agent={agent} />;
   const questions = <QuestionDock talk={talk} people={people} guests={NO_GUESTS} onReply={actions.answer} onPost={actions.answerPost} />;
   const dock = worker === undefined ? <PrivateDock agentId={session.server.id} agent={agent} state={state} gate={gate} above={questions} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={stop} />;

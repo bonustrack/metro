@@ -2265,8 +2265,8 @@ usable like a normal one. The Private toggle on a new chat needs a box on beta.4
   same chat. The chat is in no list, and has no title, tags, unread mark or push.
 - **It looks like a normal chat** (Less, 2026-12-27; `discussions/PrivateChatView.tsx`): the top bar, feed,
   composer, sidebar and worker pages are the normal chat's own components (`ChatBar`, `ChatLayout`,
-  `WorkerStack`). The top bar has the ghost, "Private chat", the sidebar button and Leave, and the notice
-  is the first row of the feed. The sidebar shows Members (the agent and the person, with no pencil),
+  `WorkerStack`). The top bar has the ghost, "Private chat", the sidebar button and Leave. The only
+  notice is the tooltip of the Private toggle (Less, 2026-12-28). The sidebar shows Members (the agent and the person, with no pencil),
   Workers and Usage, and its filter lists only those three. Usage is the normal chat's
   (`ModelUsage`): the page adds the replies' and the workers' token counts, and the models with their
   cost come live from the box (Usage below). An agent whose box sends no `tokens` with a finished reply
