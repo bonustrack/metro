@@ -17,11 +17,13 @@ const clean = (raw: string): string => Array.from(raw.replace(/\s+/g, ' ').trim(
 
 const filesLabel = (files: readonly ChatFile[]): string => (files.length === 1 ? (files[0]?.name ?? '') : files.length > 1 ? `${String(files.length)} files` : '');
 
-function textFromParts(parts: readonly ChatPart[], allowNote: boolean): string {
+type Shown = (text: string) => string;
+
+function textFromParts(parts: readonly ChatPart[], allowNote: boolean, shown: Shown): string {
   for (let i = parts.length - 1; i >= 0; i -= 1) {
     const part = parts[i];
     if (part?.type !== 'text' || (!allowNote && part.note === true)) continue;
-    const text = clean(part.text);
+    const text = clean(shown(part.text));
     if (text !== '') return text;
   }
   return '';
@@ -35,23 +37,23 @@ function fileFromParts(parts: readonly ChatPart[]): string {
   return '';
 }
 
-function assistantPreview(body: unknown): string | null {
+function assistantPreview(body: unknown, shown: Shown): string | null {
   const reply = chatReplyOf(body);
   if (reply === null) return null;
-  const text = textFromParts(reply.parts, false) || textFromParts(reply.parts, true) || fileFromParts(reply.parts) || (reply.error === null ? '' : clean(reply.error));
+  const text = textFromParts(reply.parts, false, shown) || textFromParts(reply.parts, true, shown) || fileFromParts(reply.parts) || (reply.error === null ? '' : clean(reply.error));
   return text === '' ? null : text;
 }
 
-function userPreview(body: unknown): string | null {
+function userPreview(body: unknown, shown: Shown): string | null {
   if (!isRecord(body)) return null;
-  const text = typeof body.text === 'string' ? clean(body.text) : '';
+  const text = typeof body.text === 'string' ? clean(shown(body.text)) : '';
   if (text !== '') return text;
   const label = clean(filesLabel(chatFilesOf(body.files) ?? []));
   return label === '' ? null : label;
 }
 
-export function previewTextOf(role: ChatPreviewRole, body: unknown): string | null {
-  return role === 'assistant' ? assistantPreview(body) : userPreview(body);
+export function previewTextOf(role: ChatPreviewRole, body: unknown, shown: Shown = (text) => text): string | null {
+  return role === 'assistant' ? assistantPreview(body, shown) : userPreview(body, shown);
 }
 
 export function chatLastMessageOf(raw: unknown): ChatLastMessage | null {

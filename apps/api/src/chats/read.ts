@@ -43,7 +43,8 @@ import {
 import { markSeen, placeOf, seenOf, type ChatPlace, type Seen } from '../db/chat-reads.js';
 import { messagesBetween } from '../db/chat-window.js';
 import type { LiveNotices } from '../live/notices.js';
-import { mentionable } from './mentions.js';
+import { withTitles } from './links.js';
+import { mentionable, wordsOnly } from './mentions.js';
 import { replyModelsOf, type ReplyModels } from './reply-models.js';
 import {
   chatKeysOf,
@@ -211,10 +212,15 @@ export async function listChats(deps: ChatsDeps, caller: Caller, preview = false
     preview ? lastMessageBodiesOf(deps.db(), ids) : Promise.resolve(null),
   ]);
   const emails = await guestEmails(deps, [...seats.values()].flat());
+  const listed = new Map(rows.map((row) => [row.id, row]));
+  const titleOf = (id: string): string | null => {
+    const row = listed.get(id);
+    return row === undefined ? null : openTitle(keys, row);
+  };
   const viewOf = (row: ChatRow): ChatView => {
     const reach = { seats: seats.get(row.id) ?? [], roles: roles.get(row.id) ?? [], held };
     const viewer = viewerOf(caller, memberAccess(row, user, reach) ?? 'read');
-    const lastMessage = previews === null ? undefined : lastMessagePreview(keys, row, previews.get(row.id));
+    const lastMessage = previews === null ? undefined : lastMessagePreview(keys, row, previews.get(row.id), titleOf);
     return chatView(keys, row, viewer, { ...reach, emails, pinned: pins.has(row.id), activity: activities.get(row.id) ?? null, tags: tags.get(row.id) ?? NO_CHAT_TAGS, lastMessage });
   };
   return { chats: rows.map(viewOf) };
@@ -260,9 +266,9 @@ export async function createChat(deps: ChatsDeps, caller: Caller, body: unknown)
   const now = deps.now();
   const id = newId();
   const messageId = newId();
-  const row: ChatRow = { id, owner: caller.owner, agent, createdBy: caller.session.userId, title: sealTitle(keys, caller.owner, id, chatTitleOf(input.text === '' ? (input.files[0]?.name ?? '') : input.text)), shared: 'private', orgAccess: 'write', public: false, createdAt: now, updatedAt: now, workersUntil: null };
+  const row: ChatRow = { id, owner: caller.owner, agent, createdBy: caller.session.userId, title: sealTitle(keys, caller.owner, id, chatTitleOf(input.text === '' ? (input.files[0]?.name ?? '') : wordsOnly(input.text))), shared: 'private', orgAccess: 'write', public: false, createdAt: now, updatedAt: now, workersUntil: null };
   const members = await validMembers(deps, caller.owner, caller.session.userId, isRecord(body) && body.members !== undefined ? body.members : []);
-  const mentions = mentionsIn(input.text, await mentionable(deps.db(), row, members, caller.session.userId));
+  const mentions = mentionsIn(wordsOnly(input.text), await mentionable(deps.db(), row, members, caller.session.userId));
   const first = { id: messageId, chat: id, seq: 1, role: 'user' as const, author: caller.session.userId, replyTo: null, answeredBy: null, body: sealBody(keys, caller.owner, id, messageId, bodyOf(input, mentions)), at: now };
   const sender = await callerSender(deps, caller);
   const project = await projectAtStart(deps, caller, body);
@@ -342,10 +348,12 @@ export interface ChatWindow {
   earlier: (from: number) => Promise<MessageView[]>;
 }
 
-async function earlierViews(deps: ChatsDeps, keys: ChatKeys, row: ChatRow, window: readonly MessageRow[], events: boolean, from: number): Promise<MessageView[]> {
+const readerOf = (caller: Caller): string | null => (caller.guest === true ? null : caller.session.userId);
+
+async function earlierViews(deps: ChatsDeps, keys: ChatKeys, row: ChatRow, user: string | null, window: readonly MessageRow[], events: boolean, from: number): Promise<MessageView[]> {
   const rows = await messagesBetween(deps.db(), row.id, from, window[0]?.seq ?? 1);
   const shown = events ? rows : rows.filter((m) => m.role !== 'event');
-  return withAnswers(shown, [...shown, ...window]).map((m) => messageView(keys, row.owner, m));
+  return withTitles(deps.db(), keys, { owner: row.owner, user }, withAnswers(shown, [...shown, ...window]).map((m) => messageView(keys, row.owner, m)));
 }
 
 export async function readChatWindow(deps: ChatsDeps, caller: Caller, rawId: string, seen = true, events = false): Promise<{ page: ChatPage; window: ChatWindow }> {
@@ -358,7 +366,8 @@ export async function readChatWindow(deps: ChatsDeps, caller: Caller, rawId: str
     placeOf(deps.db(), row.id, caller.session.userId),
     guestEmails(deps, seats),
   ]);
-  const { rows, messages } = chatMessages(keys, row, all, events);
+  const { rows, messages: stored } = chatMessages(keys, row, all, events);
+  const messages = await withTitles(deps.db(), keys, { owner: row.owner, user: readerOf(caller) }, stored);
   const [people, replyModels] = await Promise.all([chatPeople(deps, row, guest ? [] : seats, messages, [caller.session.userId]), guest ? [] : replyModelsOf(deps.db(), row, all, deps.now())]);
   const me = people.find((person) => person.id === caller.session.userId);
   const ctx = { chat: row, session: caller.session, ...senderOf(me), admin: isAdmin(caller), group: isGroup(row, seats.map((seat) => seat.user), roles), guest };
@@ -373,7 +382,7 @@ export async function readChatWindow(deps: ChatsDeps, caller: Caller, rawId: str
     replyModels,
     place,
   };
-  return { page, window: { from: all[0]?.seq ?? 1, earlier: (from) => earlierViews(deps, keys, row, all, events, from) } };
+  return { page, window: { from: all[0]?.seq ?? 1, earlier: (from) => earlierViews(deps, keys, row, readerOf(caller), all, events, from) } };
 }
 
 export const readChat = async (deps: ChatsDeps, caller: Caller, rawId: string, seen = true, events = false): Promise<ChatPage> => (await readChatWindow(deps, caller, rawId, seen, events)).page;

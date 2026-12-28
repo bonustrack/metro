@@ -111,7 +111,7 @@ let view = first;
 let chats = loaded([]);
 let options = loaded({ projects: [], statuses: [], labels: [] });
 const queries = await import('./src/lib/chat-queries.ts');
-mock.module('./src/lib/chat-queries.js', () => ({ ...queries, useChatViewQuery: () => view, useChatsQuery: () => chats, useTagOptionsQuery: () => options, useBoxStatus: () => undefined, useChatPreviews: none }));
+mock.module('./src/lib/chat-queries.js', () => ({ ...queries, useChatViewQuery: () => view, useChatsQuery: () => chats, useEveryChat: () => [], useTagOptionsQuery: () => options, useBoxStatus: () => undefined, useChatPreviews: none }));
 const account = await import('./src/lib/queries.ts');
 mock.module('./src/lib/queries.js', () => ({ ...account, useServersQuery: () => loaded([{ kind: 'box', id: 'emma0000001', host: 'emma.example', name: 'Emma', slug: 'emma', avatar: null, machine: true, addedAt: 'now' }]), useOrganizationQuery: () => loaded(undefined) }));
 const tanstack = await import('@tanstack/react-query');

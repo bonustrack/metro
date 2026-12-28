@@ -1,4 +1,5 @@
 import { chatEventOf, chatFilesOf, chatReplyOf, chatSentModelOf, type ChatEvent, type ChatFile, type ChatReply, type SentModel } from '@metro-labs/core/chat';
+import { chatLinkLabel, SOME_CHAT, withChatLinks } from '@metro-labs/core/chat-links';
 import { chatMentionsOf, type ChatMention } from '@metro-labs/core/chat-mentions';
 import { previewTextOf, type ChatLastMessage } from '@metro-labs/core/chat-preview';
 import type { ChatTags } from '@metro-labs/core/chat-tags';
@@ -144,10 +145,12 @@ export function messageView(keys: ChatKeys, owner: string, row: MessageRow): Mes
   return { ...base, role: row.role, text: null, files: [], reply: chatReplyOf(body) ?? UNREADABLE };
 }
 
-export function lastMessagePreview(keys: ChatKeys, row: ChatRow, raw: LastMessageBody | undefined): ChatLastMessage | null {
+const linkWords = (title: string | null): string => (title === null ? SOME_CHAT : `#${chatLinkLabel(title)}`);
+
+export function lastMessagePreview(keys: ChatKeys, row: ChatRow, raw: LastMessageBody | undefined, titleOf: (id: string) => string | null): ChatLastMessage | null {
   if (raw === undefined || raw.body === null) return null;
   try {
-    const text = previewTextOf(raw.role, openSecret(keys.seal, row.owner, `${row.id}/${raw.id}`, raw.body, 'chat'));
+    const text = previewTextOf(raw.role, openSecret(keys.seal, row.owner, `${row.id}/${raw.id}`, raw.body, 'chat'), (words) => withChatLinks(words, ({ id }) => linkWords(titleOf(id))));
     return text === null ? null : { role: raw.role, author: raw.author, text };
   } catch {
     log.warn({ chat: row.id, message: raw.id }, 'chats: a last message preview could not be opened');

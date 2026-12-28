@@ -8,6 +8,7 @@ import { guestChats, reachIn, seatsOf, type ChatAccess, type Reach } from '../db
 import { chatAgentOf, chatById, messagesOf, type ChatRow } from '../db/chats.js';
 import { organizationNameOf } from '../db/directory-rows.js';
 import { ID } from '../server-route.js';
+import { withTitles } from './links.js';
 import { chatView, guestAccess, memberAccess, openTitle, type Viewer } from './model.js';
 import { activityOf, ALL_SEEN, chatMessages, chatPeople, keysOf, lastOf, readChat, withoutEmails, type Caller, type ChatPage, type ChatsDeps } from './read.js';
 import { knownRev, sinceKnown } from './since.js';
@@ -69,7 +70,8 @@ const outside = (page: ChatPage, shared: Shared): SharedPage => ({ ...page, mess
 
 async function publicPage(deps: ChatsDeps, row: ChatRow): Promise<SharedPage> {
   const keys = keysOf(deps);
-  const { rows, messages } = chatMessages(keys, row, await messagesOf(deps.db(), row.id), false);
+  const { rows, messages: stored } = chatMessages(keys, row, await messagesOf(deps.db(), row.id), false);
+  const messages = await withTitles(deps.db(), keys, { owner: row.owner, user: null }, stored);
   const people = withoutEmails(await chatPeople(deps, row, [], messages));
   const activity = activityOf(lastOf(rows), ALL_SEEN, deps.now(), row);
   const chat = chatView(keys, row, PUBLIC_VIEWER, { seats: [], roles: [], emails: new Map(), pinned: false, activity, tags: NO_CHAT_TAGS });

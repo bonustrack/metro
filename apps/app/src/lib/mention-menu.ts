@@ -1,3 +1,4 @@
+import { chatLinkSpans } from '@metro-labs/core/chat-links';
 import { mentionNameOf, mentionSpans, type ChatMention } from '@metro-labs/core/chat-mentions';
 import type { Chat, ChatPerson } from '@metro-labs/client/api/chats';
 import type { Inserted, Span } from './skill-menu.js';
@@ -34,10 +35,10 @@ function tier(name: string, wanted: string): number {
   return lower.includes(wanted) ? 1 : -1;
 }
 
-export function matchPeople(people: readonly MentionChoice[], typed: string, limit = MENTION_ROWS): MentionChoice[] {
+export function matchPeople<T extends { name: string }>(people: readonly T[], typed: string, limit = MENTION_ROWS): T[] {
   const wanted = typed.toLowerCase();
   if (wanted === '') return people.slice(0, limit);
-  const tiers: MentionChoice[][] = [[], []];
+  const tiers: T[][] = [[], []];
   for (const person of people) tiers[tier(person.name, wanted)]?.push(person);
   return tiers.flat().slice(0, limit);
 }
@@ -48,7 +49,7 @@ export function insertMention(text: string, range: Span, name: string): Inserted
   return { text: `${head}${tail.startsWith(' ') ? '' : ' '}${tail}`, caret: head.length + 1 };
 }
 
-export function activeMention(matches: readonly MentionChoice[], key: string, active: { key: string; id: string }): number {
+export function activeMention(matches: readonly { id: string }[], key: string, active: { key: string; id: string }): number {
   if (active.key !== key) return 0;
   return Math.max(0, matches.findIndex((person) => person.id === active.id));
 }
@@ -57,13 +58,15 @@ export function codeSpans(text: string): Span[] {
   return [...text.matchAll(CODE)].map((found) => ({ start: found.index, end: found.index + found[0].length }));
 }
 
+export const fixedSpans = (text: string): Span[] => [...codeSpans(text), ...chatLinkSpans(text)];
+
 export const inCode = (code: readonly Span[], at: number): boolean => code.some((block) => at >= block.start && at < block.end);
 
 export const plainMarkdown = (text: string): string => text.replace(SPECIAL, '\\$&');
 
 export function mentionMarkdown(text: string, mentions: readonly ChatMention[]): string {
   if (mentions.length === 0) return text;
-  const code = codeSpans(text);
+  const code = fixedSpans(text);
   const spans = mentionSpans(text, mentions).filter((span) => !inCode(code, span.start));
   let out = '';
   let at = 0;

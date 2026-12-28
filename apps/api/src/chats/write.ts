@@ -27,7 +27,7 @@ import { dropChatSessions } from '../db/agent-sessions.js';
 import { tagsOfChat } from '../db/chat-tags.js';
 import type { Database } from '../db/client.js';
 import { canManage, canShareOutside, chatView, isGroup, messageView, openTitle, pageTickets, sealBody, sealTitle, senderOf, sendTicket, type ChatKeys, type ChatView, type MessageView, type PageTickets } from './model.js';
-import { contextBefore, mentionable } from './mentions.js';
+import { contextBefore, mentionable, wordsOnly } from './mentions.js';
 import { activitiesOf, callerSender, guestEmails, isAdmin, openChat, bodyOf, messageInputOf, viewerOf, writable, type Caller, type ChatsDeps, type MessageInput, type OpenChat } from './read.js';
 import { guestSeats, memberSeats, orgAccessOf, roleSeats } from './sharing.js';
 
@@ -273,10 +273,11 @@ export async function postMessage(deps: ChatsDeps, caller: Caller, rawId: string
   writable(open);
   const input = guestInput(caller, messageInputOf(body));
   const people = caller.guest === true ? [] : await mentionable(deps.db(), open.row, open.members, caller.session.userId, open.roles, open.seats.filter((seat) => seat.guest));
-  const aside = isAside(input.text, people, open.row.agent);
+  const words = wordsOnly(input.text);
+  const aside = isAside(words, people, open.row.agent);
   const now = deps.now();
   const id = newId();
-  const sealed = sealBody(open.keys, caller.owner, open.row.id, id, bodyOf(input, mentionsIn(input.text, people)));
+  const sealed = sealBody(open.keys, caller.owner, open.row.id, id, bodyOf(input, mentionsIn(words, people)));
   const row = { id, chat: open.row.id, role: aside ? ('aside' as const) : ('user' as const), author: caller.session.userId, replyTo: null, answeredBy: null, body: sealed, at: now };
   const seq = await appendMessage(deps.db(), row);
   if (seq === null) throw new ApiError(`${String(WAITING_MAX)} messages already wait for the agent in this chat. Wait for its reply, or use Try again on one of them.`, 409);
@@ -296,7 +297,7 @@ async function retried(deps: ChatsDeps, caller: Caller, chat: string, rawMessage
   return message;
 }
 
-export async function retryTicket(deps: ChatsDeps, caller: Caller, rawId: string, rawMessage: string): Promise<{ ticket: string; context?: string }> {
+export async function retryTicket(deps: ChatsDeps, caller: Caller, rawId: string, rawMessage: string): Promise<{ ticket: string; text: string; context?: string }> {
   const open = await openChat(deps, caller, rawId);
   writable(open);
   const message = await retried(deps, caller, open.row.id, rawMessage);
@@ -307,7 +308,7 @@ export async function retryTicket(deps: ChatsDeps, caller: Caller, rawId: string
   const admins = await adminsAmong(deps.db(), caller.owner, author === undefined ? [] : [author.id]);
   const ctx = { chat: open.row, session: caller.session, author: message.author, ...senderOf(author), admin: author !== undefined && admins.has(author.id), group: groupOf(open), guest: caller.guest === true, authorGuest: isGuest(open, message.author) };
   const context = await contextBefore(deps.db(), open, message.seq);
-  return { ticket: sendTicket(open.keys, ctx, message.id, { text, files }, deps.now(), context), ...withContext(context) };
+  return { ticket: sendTicket(open.keys, ctx, message.id, { text, files }, deps.now(), context), text, ...withContext(context) };
 }
 
 export async function watchTicket(deps: ChatsDeps, caller: Caller, rawId: string): Promise<PageTickets> {

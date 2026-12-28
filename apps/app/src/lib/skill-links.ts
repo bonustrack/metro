@@ -5,7 +5,7 @@ import type { SkillChoice } from '@metro-labs/client/api/chat-skills';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
 import { routeHash } from '@metro-labs/client/route';
 import { parsedInput } from './chat-words.js';
-import { codeSpans, inCode, plainMarkdown } from './mention-menu.js';
+import { fixedSpans, inCode, plainMarkdown } from './mention-menu.js';
 import type { Span } from './skill-menu.js';
 
 export type SkillLinks = ReadonlyMap<string, string>;
@@ -25,7 +25,7 @@ const NO_LINKS: SkillLinks = new Map();
 export const SkillLinksContext = createContext<SkillLinks>(NO_LINKS);
 
 export function skillSpans(text: string): SkillSpan[] {
-  const code = codeSpans(text);
+  const code = fixedSpans(text);
   const spans: SkillSpan[] = [];
   for (const found of text.matchAll(RUN)) {
     const start = found.index + (found[1]?.length ?? 0);

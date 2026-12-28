@@ -26,6 +26,7 @@ export interface Caret {
 
 export interface Inserted {
   text: string;
+  shown?: string;
   caret: number;
 }
 
