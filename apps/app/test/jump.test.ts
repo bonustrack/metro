@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ChatTitle } from '@metro-labs/client/api/chat-titles';
 import type { Chat } from '@metro-labs/client/api/chats';
 import type { Server } from '@metro-labs/client/api/servers';
-import { chatsOf } from '../src/components/jump/jump-entries.ts';
+import { chatsOf, matchingChats } from '../src/components/jump/jump-entries.ts';
 import { withOlderChats } from '../src/lib/chat-queries.ts';
 import { groupJump, isJumpKey, jumpScore, moveCursor, rankJump, tokensOf, type JumpEntry } from '../src/lib/jump.ts';
 import { dialogOpen, listStep, plainKey } from '../src/lib/list-keys.ts';
@@ -102,6 +102,17 @@ describe('chats in Jump', () => {
     const entries = [...ENTRIES.map((e) => ({ ...e, payload: chatsOf([chat('x', '', 1)], [])[0]?.payload })), ...chatsOf([chat('one', 'Ask Emma', 1)], [EMMA])];
     expect(groupJump(rankJump(entries, 'emma')).map((g) => g.group)).toEqual(['agents', 'chats', 'pages', 'actions']);
     expect(groupJump(rankJump(entries, '')).map((g) => g.group)).toEqual(['agents', 'pages']);
+  });
+
+  test('the search of the phone chat list matches as Jump does, and keeps the order of the list', () => {
+    const listed = (id: string, title: string, extra: Partial<Chat> = {}): Chat => ({ id, agent: 'emma1', title, updatedAt: 1, tags: { project: null, status: null, priority: null, labels: [] }, ...extra }) as unknown as Chat;
+    const chats = [listed('one', 'Plan the offsite', { tags: { project: 'Travel', status: null, priority: null, labels: [] } }), listed('two', 'Fix the login', { agent: 'gone', updatedAt: 9 }), listed('three', 'Ask Emma')];
+    const ids = (query: string): string[] => matchingChats(chats, [EMMA], query).map((one) => one.id);
+    expect(ids('')).toEqual(['one', 'two', 'three']);
+    expect(ids('emma')).toEqual(['one', 'three']);
+    expect(ids('travel PLAN')).toEqual(['one']);
+    expect(ids('login')).toEqual(['two']);
+    expect(ids('zurich')).toEqual([]);
   });
 
   test('older chats are added to the list of the sidebar once, and the list wins', () => {

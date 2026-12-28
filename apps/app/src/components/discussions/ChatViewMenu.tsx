@@ -8,6 +8,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { CHAT_LIST_FIELDS, CHAT_SORT_DIRECTIONS, CHAT_SORT_KEYS, type ChatListView, type ChatSortBy, type ChatSortDirection } from '@metro-labs/core/chat-tags';
 import { DropdownPanels, DropdownTrigger, type MenuPosition, type MenuSide } from '../Dropdown.js';
 import { Icon, type IconName } from '../Icon.js';
+import { BAR_ICON_PRESS, BarIcon } from '../shell/PhonePane.js';
 import { ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { ChatFilterMenu } from './ChatFilterMenu.js';
 import { CHAT_FIELD_ICONS } from './ChatRowFields.js';
@@ -120,7 +121,7 @@ interface Opening {
 
 const Controls = createContext<{ opened?: string; open: (menu: Opening) => void; count: number } | null>(null);
 
-export function ViewOptions({ saved, children }: { saved: ChatListView; children: (view: ChatListView, clear: () => void) => ReactNode }): ReactNode {
+export function ViewOptions({ saved, children }: { saved: ChatListView; children: (view: ChatListView, clear: () => void, error: ReactNode) => ReactNode }): ReactNode {
   const client = useQueryClient();
   const [menu, open] = useState<Opening | null>(null);
   const draft = useHeldDraft<ChatListView>((next) => changeChatView(client, next), 'The view was not saved.', 'chat list view');
@@ -132,10 +133,21 @@ export function ViewOptions({ saved, children }: { saved: ChatListView; children
   };
   return (
     <Controls.Provider value={{ opened: menu?.id, open, count: view.filters?.length ?? 0 }}>
-      {draft.error === null ? null : <Column padding={{ x: PANE_GUTTER }}><Text size="xs" color="danger">{draft.error}</Text></Column>}
-      {children(view, () => { draft.save({ ...view, filters: [] }); })}
+      {children(view, () => { draft.save({ ...view, filters: [] }); }, draft.error === null ? null : <Column padding={{ x: PANE_GUTTER }}><Text size="xs" color="danger">{draft.error}</Text></Column>)}
       {menu === null ? null : <DropdownPanels position={menu.position} close={close} menu={(_, room, side) => <ViewMenu view={view} onChange={draft.hold} onClose={close} room={room} side={side} />} />}
     </Controls.Provider>
+  );
+}
+
+const buttonLabel = (count: number): string => (count === 0 ? 'View options' : `View options, ${String(count)} active ${count === 1 ? 'filter' : 'filters'}`);
+
+export function ViewBarButton({ ready }: { ready: boolean }): ReactNode {
+  const controls = useContext(Controls);
+  if (controls === null) return null;
+  return (
+    <DropdownTrigger label={buttonLabel(controls.count)} style={BAR_ICON_PRESS} opened={controls.opened === 'bar'} onOpen={(position) => { if (ready) controls.open({ id: 'bar', position }); }}>
+      {(lit: boolean) => <BarIcon name="sliders" lit={lit} />}
+    </DropdownTrigger>
   );
 }
 
@@ -143,10 +155,8 @@ export function ViewButton({ id, first, shown, onClose }: { id: string; first: b
   const palette = useKitPalette();
   const controls = useContext(Controls);
   if (controls === null) return null;
-  const count = first ? controls.count : 0;
-  const label = count === 0 ? 'View options' : `View options, ${String(count)} active ${count === 1 ? 'filter' : 'filters'}`;
   return (
-    <DropdownTrigger label={label} align="start" style={styles.button} opened={controls.opened === id} onOpen={(position) => { controls.open({ id, position, onClose }); }}>
+    <DropdownTrigger label={buttonLabel(first ? controls.count : 0)} align="start" style={styles.button} opened={controls.opened === id} onOpen={(position) => { controls.open({ id, position, onClose }); }}>
       {(lit: boolean) => (
         <View style={shown || lit ? styles.shown : styles.hidden}>
           <Icon name="filter" size={ICON_SIZE.sm} color={lit ? palette.link : palette.sub} />

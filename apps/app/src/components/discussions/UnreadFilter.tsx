@@ -5,6 +5,7 @@ import { Pressable } from '@stage-labs/kit/react-native/pressable';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { PANE_GUTTER } from '../ui/sizes.js';
+import { useIsNarrow } from '../../lib/media.js';
 import { setUnreadOnly } from '../../lib/unread-filter.js';
 
 const styles = StyleSheet.create({
@@ -23,7 +24,7 @@ function Pill({ label, selected, onPress }: { label: string; selected: boolean; 
 
 export function UnreadFilter({ on }: { on: boolean }): ReactNode {
   return (
-    <Row gap={8} padding={{ x: PANE_GUTTER, top: 8, bottom: 14 }}>
+    <Row gap={8} padding={{ x: PANE_GUTTER, top: useIsNarrow() ? 14 : 8, bottom: 14 }}>
       <Pill label="All" selected={!on} onPress={() => { setUnreadOnly(false); }} />
       <Pill label="Unread" selected={on} onPress={() => { setUnreadOnly(!on); }} />
     </Row>

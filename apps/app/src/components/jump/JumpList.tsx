@@ -21,6 +21,7 @@ const SEPARATOR = 14;
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10, minHeight: 48 },
   lead: { width: LEAD, alignItems: 'center' },
+  caps: { letterSpacing: 1, textTransform: 'uppercase' },
 });
 
 export function Kbd({ label }: { label: string }): ReactNode {
@@ -82,11 +83,12 @@ interface ListProps {
   cursor: number;
   running: string | null;
   hints: boolean;
+  caps?: boolean;
   onCursor: (at: number) => void;
   onPick: (item: JumpItem) => void;
 }
 
-export function JumpList({ items, cursor, running, hints, onCursor, onPick }: ListProps): ReactNode {
+export function JumpList({ items, cursor, running, hints, caps = false, onCursor, onPick }: ListProps): ReactNode {
   if (items.length === 0)
     return (
       <Column padding={{ x: 14, y: 24 }}>
@@ -98,7 +100,7 @@ export function JumpList({ items, cursor, running, hints, onCursor, onPick }: Li
       {groupJump(items).map(({ group, entries }) => (
         <Column key={group} gap={2}>
           <Column padding={{ x: 14, bottom: 6 }}>
-            <Text size="xs" color="secondary">{JUMP_GROUP_LABEL[group]}</Text>
+            <Text size={caps ? '2xs' : 'xs'} color="secondary" style={caps ? styles.caps : undefined}>{JUMP_GROUP_LABEL[group]}</Text>
           </Column>
           {entries.map((item) => {
             const at = items.indexOf(item);

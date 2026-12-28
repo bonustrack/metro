@@ -72,7 +72,7 @@ function useFocusBack(): void {
   useEffect(() => () => { field?.focus({ preventScroll: true }); }, [field]);
 }
 
-function usePicker(): { running: string | null; error: string | null; pick: (item: JumpItem | undefined) => void } {
+export function usePicker(): { running: string | null; error: string | null; pick: (item: JumpItem | undefined) => void } {
   const [running, setRunning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const pick = (item: JumpItem | undefined): void => {

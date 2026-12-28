@@ -21,7 +21,9 @@ import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 import * as react from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { NO_CHAT_LIST_VIEW } from '@metro-labs/core/chat-tags';
+import { NO_CHAT_LIST_VIEW, NO_CHAT_TAGS } from '@metro-labs/core/chat-tags';
+import { clearAccount } from '@metro-labs/client/auth/account';
+import { installTestAccount } from '../../packages/client/test/account-fixture.ts';
 import { configurePlatform, memoryKeyValue, readItem } from '@metro-labs/client/platform';
 configurePlatform({ kv: memoryKeyValue() });
 const { createElement } = react;
@@ -34,12 +36,12 @@ mock.module('react-native', () => ({
   Platform: { OS: 'web', select: (choices) => choices.web ?? choices.default },
   Dimensions: { get: () => ({ width: 390, height: 844 }), addEventListener: () => ({ remove: () => undefined }) },
 }));
-const kit = { badge: { Badge: ({ label }) => label + ' ' }, pressable: { Pressable: (props) => createElement('div', null, props['aria-pressed'] ? '*' : '', props.children) }, column: { Column: wrap }, row: { Row: wrap }, text: { Text: none }, button: { Button: none }, 'theme-context': { useKitPalette: () => ({}) } };
+const kit = { badge: { Badge: ({ label }) => label + ' ' }, pressable: { Pressable: (props) => createElement('div', null, props['aria-pressed'] ? '*' : '', props.children) }, column: { Column: wrap }, row: { Row: wrap }, text: { Text: wrap }, button: { Button: none }, 'theme-context': { useKitPalette: () => ({}) } };
 for (const [name, parts] of Object.entries(kit)) mock.module('@stage-labs/kit/react-native/' + name, () => parts);
 const replace = (path, parts) => mock.module('./src/components/' + path + '.js', () => parts);
 const empty = (parts) => { for (const [path, names] of Object.entries(parts)) replace(path, Object.fromEntries(names.map((name) => [name, none]))); };
 empty({
-  Dropdown: ['PointMenu'], 'ui/ErrorState': ['ErrorState'], 'ui/LineRow': ['LineRowSkeleton'], 'ui/NavRow': ['NavRow'], 'ui/Skeleton': ['Skeleton', 'SkeletonText'],
+  Dropdown: ['PointMenu'], 'ui/ErrorState': ['ErrorState'], 'ui/LineRow': ['LineRowSkeleton'], 'ui/Skeleton': ['Skeleton', 'SkeletonText'],
   'discussions/ChatTop': ['titleOf'], 'discussions/PinDrag': ['PinItem', 'PinList'],
 });
 replace('ui/InlineRename', { useRenameEdit: () => ({ set: none }) });
@@ -47,8 +49,11 @@ replace('discussions/ChatMenu', { useRenameChat: none, useChatActions: () => ({ 
 replace('discussions/SectionDrag', { SectionItem: wrap, SectionList: wrap, sectionHandle: none, useFailedOrder: () => [null, none] });
 replace('discussions/ChatSectionHead', { SectionHead: ({ label }) => label + ' ', HEAD_TOP: 0, HEAD_BOTTOM: 0 });
 replace('discussions/ChatRow', { ChatRow: ({ chat }) => chat.id + ' ' });
-replace('discussions/ChatViewMenu', { ViewButton: none, ViewOptions: ({ saved, children }) => children(saved, none) });
+replace('discussions/ChatViewMenu', { ViewButton: () => 'filter ', ViewOptions: ({ saved, children }) => children(saved, none, null) });
+replace('discussions/PhoneChatTop', { ChatBar: none, ChatSearchField: none, OtherMatches: ({ query, listed }) => 'more for ' + query + ' than ' + listed.length });
 replace('shell/ListPane', { ListPane: wrap });
+replace('shell/PhonePane', { PhonePane: wrap });
+replace('ui/NavRow', { NavRow: ({ title }) => title + ' ' });
 mock.module('./src/lib/use-now.js', () => ({ useNow: () => 1 }));
 let chats = [];
 const loaded = (data) => ({ data, error: null, isPending: false, isError: false, isFetched: true });
@@ -58,12 +63,20 @@ const account = await import('./src/lib/queries.ts');
 mock.module('./src/lib/queries.js', () => ({ ...account, useServersQuery: () => loaded([]), useOrganizationQuery: () => loaded(undefined) }));
 const { ChatList } = await import('./src/components/discussions/ChatList.tsx');
 const { setUnreadOnly } = await import('./src/lib/unread-filter.ts');
-const chat = (id, activity = null, pinned = false) => ({ id, agent: 'a', title: id, createdBy: 'ann', shared: 'private', members: [], pinned, manage: true, activity, createdAt: 1, updatedAt: 1 });
+const { setChatSearch } = await import('./src/lib/chat-search.ts');
+const { toggleChatSection } = await import('./src/lib/chat-sections.ts');
+const chat = (id, activity = null, pinned = false) => ({ id, agent: 'a', title: id, createdBy: 'ann', shared: 'private', members: [], tags: NO_CHAT_TAGS, pinned, manage: true, activity, createdAt: 1, updatedAt: 1 });
 const shows = (next, selected = null) => { chats = next; return renderToStaticMarkup(createElement(ChatList, { selected })).replace(/<[^>]*>/g, '').trim(); };
 `;
 
+function run(code: string): void {
+  const result = Bun.spawnSync([process.execPath, '--eval', `${page}${code}`], { cwd: join(import.meta.dir, '..'), stdout: 'pipe', stderr: 'pipe' });
+  if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+  expect(result.exitCode).toBe(0);
+}
+
 test('the pills show only with an unread chat, and the list goes back to All when the last one is read', () => {
-  const code = `
+  run(`
 const pin = chat('pin', null, true);
 assert.equal(shows([pin, chat('one')]), 'Pinned pin Recent one');
 assert.equal(shows([pin, chat('one', 'unread'), chat('two')]), '*All Unread Pinned pin Recent one two');
@@ -74,8 +87,29 @@ assert.equal(shows([pin, chat('one', 'unread'), chat('two', 'unread')], 'one'), 
 assert.equal(shows([pin, chat('one'), chat('two', 'unread')], 'two'), 'Pinned pin Recent one two');
 assert.equal(readItem('metro.chats.unread'), null);
 assert.equal(shows([pin, chat('one', 'unread')]), '*All Unread Pinned pin Recent one');
-`;
-  const result = Bun.spawnSync([process.execPath, '--eval', `${page}${code}`], { cwd: join(import.meta.dir, '..'), stdout: 'pipe', stderr: 'pipe' });
-  if (result.exitCode !== 0) throw new Error(result.stderr.toString());
-  expect(result.exitCode).toBe(0);
+`);
+});
+
+test('a search on a phone narrows the list in place, opens a folded section and keeps the filters', () => {
+  run(`
+const list = [chat('plan', null, true), chat('planet', 'unread'), chat('two', 'unread'), chat('plane')];
+installTestAccount();
+toggleChatSection('recent');
+assert.equal(shows(list), '*All Unread Pinned plan Recent');
+setChatSearch(' - ');
+assert.equal(shows(list), '*All Unread Pinned plan Recent');
+setChatSearch('PLAN');
+assert.equal(shows(list), '*All Unread Pinned plan Recent planet plane more for PLAN than 3');
+setUnreadOnly(true);
+assert.equal(shows(list), 'All *Unread Recent planet more for PLAN than 1');
+setChatSearch('zurich');
+assert.equal(shows(list), 'All *Unread more for zurich than 0');
+assert.equal(shows([]), 'more for zurich than 0');
+installTestAccount({ org_id: 'org_01OTHER00000000000' });
+assert.equal(shows([]), 'No chat yet.');
+installTestAccount();
+assert.equal(shows([]), 'more for zurich than 0');
+clearAccount();
+assert.equal(readItem('metro.chats.search'), null);
+`);
 });

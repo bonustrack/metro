@@ -1408,6 +1408,7 @@ Package `packages/threema`, `@metro-labs/threema` (Less, 2026-09-10: "create a n
 - **The model switch line**: until 2026-12-18 it was a centered line with an arrow and no author.
 - **Tool calls**: until 2026-12-16 a single call stayed a boxed row and a worker's page drew its runs open; until 2026-12-17 a worker's row was a bordered row.
 - **The chats list's time**: until 2026-12-14 it showed the hour today, the weekday this week, else the date.
+- **The chats list on a phone**: until 2026-12-28 it had the sidebar's logo and its New chat, Search and Scheduled rows, and a filter icon on the first section.
 - **The new chat page**: until 2026-12-18 its composer sat 60 px above the middle of the page.
 - **The chat page layout**: from 2026-11-27 to 2026-12-01 a chat page was a centred column of 760 px.
 - **People's pictures**: before 2026-12-01 a chat sent only the sign-in picture, so an uploaded one never showed.

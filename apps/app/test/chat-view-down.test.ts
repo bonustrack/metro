@@ -144,7 +144,7 @@ empty({
   Dropdown: ['PointMenu'], 'ui/LineRow': ['LineRowSkeleton'], 'ui/NavRow': ['NavRow'], 'ui/InlineRename': ['useRenameEdit'],
   'discussions/ChatMenu': ['useChatActions', 'useRenameChat'], 'discussions/ChatRow': ['ChatRow'], 'discussions/ChatTop': ['titleOf'], 'discussions/ChatSectionHead': ['SectionHead', 'HEAD_TOP', 'HEAD_BOTTOM'],
   'discussions/PinDrag': ['PinItem', 'PinList'], 'discussions/SectionDrag': ['SectionItem', 'SectionList', 'sectionHandle', 'useFailedOrder'],
-  'discussions/UnreadFilter': ['UnreadFilter'],
+  'discussions/UnreadFilter': ['UnreadFilter'], 'discussions/PhoneChatTop': ['ChatBar', 'ChatSearchField', 'OtherMatches'], 'shell/PhonePane': ['PhonePane'],
 });
 mock.module('./src/components/shell/ListPane.js', () => ({ ListPane: wrap }));
 mock.module('./src/components/ui/Skeleton.js', () => ({ Skeleton: show('skeleton'), SkeletonText: none }));

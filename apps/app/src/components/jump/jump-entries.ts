@@ -1,13 +1,14 @@
 import { releaseAvailability } from '@metro-labs/client/api/metro-release';
 import { boxesOf, serverLabel, type BoxServer, type Server, type ServerStatus } from '@metro-labs/client/api/servers';
+import type { Chat } from '@metro-labs/client/api/chats';
 import type { ChatTitle } from '@metro-labs/client/api/chat-titles';
 import { connectorLabel } from '@metro-labs/client/api/connectors';
 import type { Selection } from '@metro-labs/client/selection';
 import type { IconName } from '../Icon.js';
 import { SECTION_ICONS } from '../shell/section-icons.js';
 import { AGENT_TABS, type AgentPage, type AgentTabId } from '../../lib/agent-tabs.js';
-import { useEveryChat } from '../../lib/chat-queries.js';
-import type { JumpEntry } from '../../lib/jump.js';
+import { useEveryChat, withOlderChats } from '../../lib/chat-queries.js';
+import { jumpScore, tokensOf, type JumpEntry } from '../../lib/jump.js';
 import { useMetroRelease } from '../../lib/metro-release.js';
 import { useOrgConnectorsQuery } from '../../lib/org-connector-queries.js';
 import { useServerStatuses, useServersQuery } from '../../lib/queries.js';
@@ -41,14 +42,23 @@ const STATE_WORD: Record<ServerStatus['state'], string> = { live: 'Online', offl
 
 const go = (target: Selection, icon: IconName | null): JumpTarget => ({ icon, server: null, sub: null, action: { kind: 'go', target } });
 
+export const chatJumpKey = (id: string): string => `chat:${id}`;
+
 export function chatsOf(chats: readonly ChatTitle[], servers: readonly Server[]): JumpItem[] {
   const agents = new Map(servers.map((server) => [server.id, server]));
   return [...chats]
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .map(({ id, agent, title, project, updatedAt }): JumpItem => {
       const server = agents.get(agent) ?? null;
-      return { key: `chat:${id}`, group: 'chats', crumbs: [title === '' ? 'Chat' : title], words: [server === null ? '' : serverLabel(server), project ?? ''], payload: { ...go({ kind: 'chat', id }, 'chat'), server, sub: project, at: updatedAt } };
+      return { key: chatJumpKey(id), group: 'chats', crumbs: [title === '' ? 'Chat' : title], words: [server === null ? '' : serverLabel(server), project ?? ''], payload: { ...go({ kind: 'chat', id }, 'chat'), server, sub: project, at: updatedAt } };
     });
+}
+
+export function matchingChats(chats: Chat[], servers: readonly Server[] = [], query = ''): Chat[] {
+  const tokens = tokensOf(query);
+  if (tokens.length === 0) return chats;
+  const found = new Set(chatsOf(withOlderChats(chats, []), servers).flatMap((entry) => (jumpScore(entry, tokens) === null ? [] : [entry.key])));
+  return chats.filter((chat) => found.has(chatJumpKey(chat.id)));
 }
 
 function pagesOf(server: Server): JumpItem[] {

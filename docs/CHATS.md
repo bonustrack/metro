@@ -764,10 +764,11 @@ Project (again similar than stage.box)".
 - **Each person groups their chat list by project, label, status or priority** (Less, 2026-12-17,
   priority 2026-12-18, like
   Stage's Group by; `discussions/ChatViewMenu.tsx`, `lib/chat-groups.ts`). A filter icon shows at
-  the right end of a section head on mouse over (on a touch screen, on the first section only) and
-  opens a menu with `Group by: <choice>`, `Sort by: <choice>` and `Filter`, each opening its own
-  page with a View row to go back: Group by lists Project, Label, Status, Priority and No
-  grouping, a check on the current one, and a pick closes the menu.
+  the right end of a section head on mouse over (on a wide touch screen, on the first section only;
+  on a narrow screen it is in the top bar, never on a section head) and opens a menu with
+  `Group by: <choice>`, `Sort by: <choice>` and `Filter`, each opening its own page with a View row
+  to go back: Group by lists Project, Label, Status, Priority and No grouping, a check on the
+  current one, and a pick closes the menu.
   **Each person also sorts their chat list** (2026-12-18, like Stage's Sort by, `lib/chat-sort.ts`):
   Status, Created, Updated or Priority, Ascending or Descending, and a pick keeps the menu open.
   Updated, newest first, is the default and the order the api already gives. The sort orders the
@@ -784,7 +785,8 @@ Project (again similar than stage.box)".
   their filters. Dragging a filtered pin leaves hidden pins in place. The optional `filters` list
   lives alongside the orders in `chat_views.section_order`; omitting it when saving keeps it,
   and `[]` clears it. While filters are active, the first header keeps the filter icon visible
-  and its accessible label includes the count. Only the menu shows filter counts.
+  (the top bar on a narrow screen) and its accessible label includes the count. Only the menu
+  shows filter counts.
   **All and Unread** (2026-12-27, `discussions/UnreadFilter.tsx`, `lib/unread-filter.ts`) are two
   pills above the first section, at every width, copied from stage.box (`home/labelbar.tsx`,
   `LabelChip.tsx`: 23 px high, 8 px apart, 15 px text). They show only while a chat of the list is
@@ -795,6 +797,11 @@ Project (again similar than stage.box)".
   list as soon as it is opened. When the last unread chat is read the pills go and the choice goes
   back to All, so a later reply never narrows the list by itself. The choice stays in the browser
   (`metro.chats.unread`), never in the saved view.
+  **Search on a phone** (2026-12-28, `discussions/PhoneChatTop.tsx`, `lib/chat-search.ts`): on a
+  narrow screen a field above the pills narrows this list in place, by chat title, agent name and
+  project, with the matching of Jump. The filters and the pills keep applying, folded sections open
+  while there is text, and the chats they hide come under the list, with the agents, pages and
+  actions Jump finds. See The Chats tab of a phone in `docs/rules/APP.md`.
   **Fields** (2026-12-23, `discussions/ChatViewMenu.tsx`, `discussions/ChatRow.tsx`,
   `discussions/ChatRowFields.tsx`, `lib/chat-fields.ts`) mirrors stage.box's channel row field
   picker: Members, Project, Status, Labels, Priority, Avatar and Last message. All are off by

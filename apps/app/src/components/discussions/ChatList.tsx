@@ -18,6 +18,9 @@ import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { PANE_GUTTER } from '../ui/sizes.js';
 import { NavRow } from '../ui/NavRow.js';
 import { ListPane } from '../shell/ListPane.js';
+import { PhonePane } from '../shell/PhonePane.js';
+import { matchingChats } from '../jump/jump-entries.js';
+import { ChatBar, ChatSearchField, OtherMatches } from './PhoneChatTop.js';
 import { useChatActions, useRenameChat } from './ChatMenu.js';
 import { ChatRow } from './ChatRow.js';
 import { titleOf } from './ChatTop.js';
@@ -29,10 +32,12 @@ import { PinItem, PinList } from './PinDrag.js';
 import { SectionItem, SectionList, sectionHandle, useFailedOrder } from './SectionDrag.js';
 import { UnreadFilter } from './UnreadFilter.js';
 import { useDraftMap } from '../../lib/chat-drafts.js';
+import { useChatSearch } from '../../lib/chat-search.js';
 import { hasChatField } from '../../lib/chat-fields.js';
 import { chatListSections, type ChatListSection } from '../../lib/chat-groups.js';
 import { useChatPreviews, useChatsQuery, useChatViewQuery, useTagOptionsQuery } from '../../lib/chat-queries.js';
 import { openJump } from '../../lib/jump-store.js';
+import { tokensOf } from '../../lib/jump.js';
 import { useKeptUnread } from '../../lib/kept-unread.js';
 import { toggleChatSection, useCollapsedSections } from '../../lib/chat-sections.js';
 import { unreadCount, unreadRows, useShownChats } from '../../lib/shown-chats.js';
@@ -103,8 +108,9 @@ function SectionRows({ section, selected, collapsed, row }: { section: ChatListS
   return sortable ? <PinList ids={section.chats.map((chat) => chat.id)}>{rows}</PinList> : rows;
 }
 
-function Section({ section, selected, first, movable = false, row }: { section: ChatListSection; selected: string | null; first: boolean; movable?: boolean; row: RowContext }): ReactNode {
-  const collapsed = useCollapsedSections().has(section.id);
+function Section({ section, selected, first, movable = false, searching, row }: { section: ChatListSection; selected: string | null; first: boolean; movable?: boolean; searching: boolean; row: RowContext }): ReactNode {
+  const collapsed = useCollapsedSections().has(section.id) && !searching;
+  const narrow = useIsNarrow();
   const touch = useIsTouch();
   const [hovered, hover] = useHover();
   return (
@@ -112,18 +118,18 @@ function Section({ section, selected, first, movable = false, row }: { section: 
       <SectionHead label={section.label} pinned={section.id === 'pinned'} collapsed={collapsed} count={section.chats.length}
         unread={collapsed && unreadCount(section.chats) > 0}
         working={section.chats.some((chat) => chat.activity === 'working')}
-        sectionHovered={hovered} onToggle={() => { toggleChatSection(section.id); }} action={touch && !first ? null : <ViewButton id={section.id} first={first} shown={touch || hovered} onClose={hover.onHoverOut} />}
+        sectionHovered={hovered} onToggle={() => { toggleChatSection(section.id); }} action={narrow || (touch && !first) ? null : <ViewButton id={section.id} first={first} shown={touch || hovered} onClose={hover.onHoverOut} />}
         wrapToggle={movable ? sectionHandle : undefined} />
       <SectionRows section={section} selected={selected} collapsed={collapsed} row={row} />
     </View>
   );
 }
 
-function Sections({ sections, by, selected, row }: { sections: readonly ChatListSection[]; by: ChatGroupBy; selected: string | null; row: RowContext }): ReactNode {
+function Sections({ sections, by, selected, searching, row }: { sections: readonly ChatListSection[]; by: ChatGroupBy; selected: string | null; searching: boolean; row: RowContext }): ReactNode {
   const [failed, setFailed] = useFailedOrder();
   const first = sections[0]?.id;
   const groups = sections.filter((section) => section.id !== 'pinned');
-  const shown = (section: ChatListSection, movable = false): ReactNode => <Section key={section.id} section={section} selected={selected} first={section.id === first} movable={movable} row={row} />;
+  const shown = (section: ChatListSection, movable = false): ReactNode => <Section key={section.id} section={section} selected={selected} first={section.id === first} movable={movable} searching={searching} row={row} />;
   return (
     <Column>
       {failed === null ? null : (
@@ -171,72 +177,103 @@ interface ResultsProps {
   view: ChatListView;
   options: ChatTagOptions;
   selected: string | null;
+  query?: string;
   clear: () => void;
 }
 
-function Results({ chats, view, options, selected, clear }: ResultsProps): ReactNode {
-  const filters = view.filters ?? [];
+function NoChats({ filtered, clear }: { filtered: boolean; clear: () => void }): ReactNode {
+  const narrow = useIsNarrow();
+  if (!filtered) return (
+    <Column padding={{ x: PANE_GUTTER, top: HEAD_TOP }}>
+      <Text size="xs" color="secondary">No chat yet.</Text>
+    </Column>
+  );
+  return (
+    <Column gap={10} padding={{ top: HEAD_TOP }}>
+      <Row align="center" padding={{ left: PANE_GUTTER }}>
+        <Column weight={1}><Text size="xs" color="secondary">No chats match.</Text></Column>
+        {narrow ? null : <ViewButton id="empty" first shown />}
+      </Row>
+      <Row padding={{ x: PANE_GUTTER }}><Button color="secondary" size="sm" label="Clear filters" onPress={clear} /></Row>
+    </Column>
+  );
+}
+
+function useRowContext(view: ChatListView): RowContext {
   const showLastMessage = hasChatField(view.fields, 'lastMessage');
   useChatPreviews(showLastMessage);
   const draftMap = useDraftMap(showLastMessage);
   const org = useOrganizationQuery().data;
   const servers = useServersQuery().data;
   const me = activeAccount()?.user.id ?? null;
-  const row = useMemo<RowContext>(() => ({ fields: view.fields, drafts: draftMap, me, org, servers }), [view.fields, draftMap, me, org, servers]);
+  return useMemo(() => ({ fields: view.fields, drafts: draftMap, me, org, servers }), [view.fields, draftMap, me, org, servers]);
+}
+
+function Results({ chats, view, options, selected, query = '', clear }: ResultsProps): ReactNode {
+  const filters = view.filters ?? [];
+  const row = useRowContext(view);
   const shown = useShownChats(chats, filters);
   const unread = unreadRows(shown, selected, useKeptUnread());
   const unreadOnly = useUnreadOnly(unread.length > 0);
-  if (shown.length === 0) return (
-    <Column gap={10} padding={{ top: HEAD_TOP }}>
-      <Row align="center" padding={{ left: PANE_GUTTER }}>
-        <Column weight={1}><Text size="xs" color="secondary">No chats match.</Text></Column>
-        <ViewButton id="empty" first shown />
-      </Row>
-      <Row padding={{ x: PANE_GUTTER }}><Button color="secondary" size="sm" label="Clear filters" onPress={clear} /></Row>
-    </Column>
-  );
+  const searching = query !== '';
+  if (shown.length === 0 && !searching) return <NoChats filtered={filters.length > 0} clear={clear} />;
+  const listed = matchingChats(unreadOnly ? unread : shown, row.servers, query);
   const order = view.groupBy === null ? [] : view.sections[view.groupBy];
   return (
     <Column>
       {unread.length > 0 ? <UnreadFilter on={unreadOnly} /> : null}
-      <Sections sections={chatListSections(unreadOnly ? unread : shown, view.groupBy, options, view.sort, order)} by={view.groupBy} selected={selected} row={row} />
+      <Sections sections={chatListSections(listed, view.groupBy, options, view.sort, order)} by={view.groupBy} selected={selected} searching={searching} row={row} />
+      {searching ? <OtherMatches query={query} listed={listed} /> : null}
     </Column>
   );
 }
 
-function Body({ selected }: { selected: string | null }): ReactNode {
+function Body({ view, children }: { view: ListView | null; children: (chats: Chat[], view: ListView) => ReactNode }): ReactNode {
   const { data, error, refetch } = useChatsQuery();
-  const view = useListView();
   if (error !== null && data === undefined)
     return (
       <Column padding={{ x: PANE_GUTTER, top: 22 }}>
         <ErrorState title="Could not load the chats" text={queryError(error, 'metro.box did not answer.')} onRetry={refetch} />
       </Column>
     );
-  if (data === undefined || view === null) return <ChatsSkeleton />;
-  const { options, ...saved } = view;
+  return data === undefined || view === null ? <ChatsSkeleton /> : children(data, view);
+}
+
+function PhoneChats({ view, selected }: { view: ListView | null; selected: string | null }): ReactNode {
+  const { options, ...saved } = view ?? { ...NO_CHAT_LIST_VIEW, options: NO_TAG_OPTIONS };
+  const typed = useChatSearch();
+  const query = tokensOf(typed).length === 0 ? '' : typed;
   return (
     <ViewOptions saved={saved}>
-      {(current, clear) => data.length === 0 && !current.filters?.length ? (
-        <Column padding={{ x: PANE_GUTTER, top: HEAD_TOP }}>
-          <Text size="xs" color="secondary">No chat yet.</Text>
-        </Column>
-      ) : <Results chats={data} view={current} options={options} selected={selected} clear={clear} />}
+      {(current, clear, error) => (
+        <PhonePane actions={<ChatBar ready={view !== null} />}>
+          <ChatSearchField query={typed} />
+          {error}
+          <Body view={view}>{(chats) => <Results chats={chats} view={current} options={options} selected={selected} query={query} clear={clear} />}</Body>
+        </PhonePane>
+      )}
     </ViewOptions>
   );
 }
 
 export function ChatList({ selected = null, nav = null }: { selected?: string | null; nav?: ChatNav }): ReactNode {
-  const narrow = useIsNarrow();
+  const view = useListView();
+  if (useIsNarrow()) return <PhoneChats view={view} selected={selected} />;
   return (
     <ListPane title="Chats" home={{ label: 'Metro', to: routeHash({ kind: 'chat-home' }) }}>
       <Column gap={NAV_GAP}>
         <Column>
-          <NavRow title="New chat" icon="compose" selected={nav === 'new-chat'} href={routeHash({ kind: narrow ? 'chat-new' : 'chat-home' })} />
+          <NavRow title="New chat" icon="compose" selected={nav === 'new-chat'} href={routeHash({ kind: 'chat-home' })} />
           <NavRow title="Search" icon="search" onPress={openJump} />
           <NavRow title="Scheduled" icon="clock" selected={nav === 'scheduled'} href={routeHash({ kind: 'org-scheduled' })} />
         </Column>
-        <Body selected={selected} />
+        <Body view={view}>
+          {(chats, { options, ...saved }) => (
+            <ViewOptions saved={saved}>
+              {(current, clear, error) => <>{error}<Results chats={chats} view={current} options={options} selected={selected} clear={clear} /></>}
+            </ViewOptions>
+          )}
+        </Body>
       </Column>
     </ListPane>
   );

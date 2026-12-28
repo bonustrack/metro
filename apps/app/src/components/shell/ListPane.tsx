@@ -20,7 +20,7 @@ const BACK_PULL = (GHOST_BUTTON_WIDTH - ICON_SIZE.lg) / 2;
 const LOGO_MAX = 24;
 const LOGO = LOGO_MAX / LOGO_ASPECT;
 
-const styles = StyleSheet.create({ scroll: { flex: 1 }, content: { paddingTop: HEAD_GAP, paddingBottom: 24 }, logo: { marginLeft: PANE_AXIS - PANE_GUTTER - LOGO_MAX / 2 } });
+const styles = StyleSheet.create({ scroll: { flex: 1 }, content: { paddingBottom: 24 }, logo: { marginLeft: PANE_AXIS - PANE_GUTTER - LOGO_MAX / 2 } });
 
 const SELF_SCROLL = StyleSheet.flatten([styles.scroll, styles.content, webOnly({ overflowY: 'auto', minHeight: 0 })]);
 
@@ -31,11 +31,12 @@ export interface PaneLink {
   to: string;
 }
 
-function PaneScroll({ children }: { children: ReactNode }): ReactNode {
+export function PaneScroll({ top = HEAD_GAP, children }: { top?: number; children: ReactNode }): ReactNode {
   const swipes = useSwipesTabs();
-  if (Platform.OS === 'web') return <View style={swipes ? SWIPED_SCROLL : SELF_SCROLL}>{children}</View>;
+  const room = { paddingTop: top };
+  if (Platform.OS === 'web') return <View style={[swipes ? SWIPED_SCROLL : SELF_SCROLL, room]}>{children}</View>;
   return (
-    <List style={styles.scroll} contentContainerStyle={styles.content}>
+    <List style={styles.scroll} contentContainerStyle={StyleSheet.flatten([styles.content, room])} keyboardShouldPersistTaps="handled">
       {children}
     </List>
   );
