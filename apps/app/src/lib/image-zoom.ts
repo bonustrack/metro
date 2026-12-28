@@ -65,4 +65,7 @@ export const glided = (zoom: Zoom, velocity: Point): Zoom => ({ scale: zoom.scal
 export const doubleTapped = (zoom: Zoom, at: Point, shown: Size, screen: Size): Zoom =>
   isZoomed(zoom) ? UNZOOMED : settled(pinched(UNZOOMED, SCALE_TAP, at, at), shown, screen);
 
+export const outside = (at: Point, zoom: Zoom, shown: Size): boolean =>
+  Math.abs(at.x - zoom.x) > (shown.width * zoom.scale) / 2 || Math.abs(at.y - zoom.y) > (shown.height * zoom.scale) / 2;
+
 export const decodeWhole = (image: Size | null): boolean => image !== null && image.width * image.height <= SHARP_PIXELS;

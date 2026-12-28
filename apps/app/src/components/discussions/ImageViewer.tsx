@@ -1,5 +1,5 @@
 import { createContext, Fragment, type ReactNode, useContext, useEffect, useState } from 'react';
-import { Animated, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { withAlpha } from '@stage-labs/kit/badge';
@@ -25,6 +25,7 @@ const VIEW_PAD = 48;
 const EDGE_GAP = 16;
 const ARROW_ROOM = 2 * EDGE_GAP + ROUND_BUTTON_SIZE;
 const BACKDROP_ALPHA = 0.92;
+const UNSEEN: Size = { width: 0, height: 0 };
 const UNSHOWN = 'The image could not be shown.';
 
 const styles = StyleSheet.create({
@@ -43,16 +44,13 @@ export function ChatGallery({ talk, children }: { talk: Conversation; children: 
 }
 
 interface SurfaceProps {
-  touch: boolean;
   gesture: ImageZoom['gesture'];
-  onClose: () => void;
   children: ReactNode;
 }
 
-function Surface({ touch, gesture, onClose, children }: SurfaceProps): ReactNode {
+function Surface({ gesture, children }: SurfaceProps): ReactNode {
   const palette = useKitPalette();
   const box = StyleSheet.flatten([styles.fill, { backgroundColor: withAlpha(palette.bg, BACKDROP_ALPHA) }]);
-  if (!touch) return <Pressable accessibilityRole="button" accessibilityLabel="Close the image" onPress={onClose} style={box}>{children}</Pressable>;
   return (
     <GestureDetector gesture={gesture}>
       <View style={box}>{children}</View>
@@ -106,25 +104,24 @@ interface ShownProps {
   opened: string | null;
   screen: Size;
   area: Size;
-  touch: boolean;
   onClose: () => void;
   onStep: (delta: number) => void;
 }
 
-function Shown({ image, opened, screen, area, touch, onClose, onStep }: ShownProps): ReactNode {
+function Shown({ image, opened, screen, area, onClose, onStep }: ShownProps): ReactNode {
   const read = useImageUri(image.file, image.settled);
   const uploads = useUploads(image.message ?? '');
   const [broken, setBroken] = useState(false);
   const failure = broken ? new Error(UNSHOWN) : opened === null ? read.failure : null;
   const measured = useImageSize(opened ?? read.uri);
-  const { gesture, transform } = useImageZoom({ shown: fitted(measured?.size ?? null, area), screen, onClose, onStep });
+  const { gesture, transform } = useImageZoom({ shown: failure !== null || measured === null ? UNSEEN : fitted(measured.size, area), screen, onClose, onStep });
   const retry = (): void => {
     setBroken(false);
     read.retry();
   };
   return (
     <Fragment>
-      <Surface touch={touch} gesture={gesture} onClose={onClose}>
+      <Surface gesture={gesture}>
         {failure === null ? <Picture image={measured} name={image.file.name} area={area} transform={transform} onBroken={() => { setBroken(true); }} /> : null}
       </Surface>
       {failure === null ? null : (
@@ -181,7 +178,7 @@ export function ImageViewer({ file, settled, opened, onClose }: ViewerProps): Re
   const corner = StyleSheet.flatten([styles.edge, { top: insets.top + EDGE_GAP, right: insets.right + EDGE_GAP }]);
   return (
     <Modal open onClose={onClose} animationType="none" fullBleedPanel gestureRoot>
-      <Shown key={shown.file.id} image={shown} opened={shown.file.id === file.id ? opened : null} screen={screen} area={viewArea(screen, arrows)} touch={touch} onClose={onClose} onStep={step} />
+      <Shown key={shown.file.id} image={shown} opened={shown.file.id === file.id ? opened : null} screen={screen} area={viewArea(screen, arrows)} onClose={onClose} onStep={step} />
       {arrows ? <Arrows before={before} after={after} onStep={step} /> : null}
       <Column style={corner}>
         <RoundButton label="Close" icon="close" onPress={onClose} />

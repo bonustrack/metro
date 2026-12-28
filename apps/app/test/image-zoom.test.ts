@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { decodeWhole, doubleTapped, dragged, fitted, isZoomed, pinched, settled, UNZOOMED } from '../src/lib/image-zoom.ts';
+import { decodeWhole, doubleTapped, dragged, fitted, isZoomed, outside, pinched, settled, UNZOOMED } from '../src/lib/image-zoom.ts';
+import { wheelFactor } from '../src/lib/wheel-zoom.ts';
 
 const screen = { width: 400, height: 800 };
 const shown = { width: 300, height: 600 };
@@ -29,6 +30,22 @@ describe('zooming an opened picture', () => {
     const past = dragged({ scale: 2, x: 100, y: 0 }, { x: 100, y: 0 }, shown, screen).x;
     expect(past).toBeGreaterThan(100);
     expect(past).toBeLessThan(200);
+  });
+
+  test('a click is outside only past the edges of the picture as it is shown', () => {
+    expect(outside({ x: 140, y: 0 }, UNZOOMED, shown)).toBe(false);
+    expect(outside({ x: 160, y: 0 }, UNZOOMED, shown)).toBe(true);
+    expect(outside({ x: 160, y: 0 }, { scale: 1.2, x: 0, y: 0 }, shown)).toBe(false);
+    expect(outside({ x: 0, y: -390 }, { scale: 1.2, x: 0, y: 0 }, shown)).toBe(true);
+  });
+
+  test('the wheel zooms in upwards and out downwards, and a trackpad pinch goes faster', () => {
+    const turn = (deltaY: number, ctrlKey = false, deltaMode = 0): number => wheelFactor({ deltaY, deltaMode, ctrlKey });
+    expect(turn(-100)).toBeGreaterThan(1);
+    expect(turn(-100) * turn(100)).toBeCloseTo(1);
+    expect(turn(-10, true)).toBeGreaterThan(turn(-10));
+    expect(turn(-3, false, 1)).toBe(turn(-48));
+    expect(turn(-5000)).toBe(turn(-120));
   });
 
   test('a double tap zooms in, and the next one zooms out', () => {

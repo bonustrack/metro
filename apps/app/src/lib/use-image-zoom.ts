@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { AccessibilityInfo, Animated } from 'react-native';
-import { Gesture, type ComposedGesture } from 'react-native-gesture-handler';
+import { Gesture, PointerType, type ComposedGesture } from 'react-native-gesture-handler';
 import { swipeStep } from './chat-gallery.js';
-import { doubleTapped, dragged, glided, isZoomed, pinched, settled, UNZOOMED, type Point, type Size, type Zoom } from './image-zoom.js';
+import { doubleTapped, dragged, glided, isZoomed, outside, pinched, settled, UNZOOMED, type Point, type Size, type Zoom } from './image-zoom.js';
 import { logError } from './log.js';
 import { useStable } from './use-stable.js';
+import { useWheelZoom } from './wheel-zoom.js';
 
 const SPRING = { damping: 26, stiffness: 240, overshootClamping: true, useNativeDriver: false };
 const TAP_SLOP = 12;
@@ -78,6 +79,10 @@ export function useImageZoom({ shown, screen, onClose, onStep }: ZoomOptions): I
   useEffect(() => {
     place(UNZOOMED);
   }, [place, screen.width, screen.height]);
+  useWheelZoom((factor, { x, y }) => {
+    const at = { x: x - screen.width / 2, y: y - screen.height / 2 };
+    place(settled(pinched(hold(), factor, at, at), shown, screen, at));
+  });
   const gesture = useMemo(() => {
     const hand = { from: UNZOOMED, start: { x: 0, y: 0 }, last: { x: 0, y: 0 }, pinching: false, moves: false };
     const fromMiddle = (x: number, y: number): Point => ({ x: x - sizes().screen.width / 2, y: y - sizes().screen.height / 2 });
@@ -128,10 +133,16 @@ export function useImageZoom({ shown, screen, onClose, onStep }: ZoomOptions): I
     const once = Gesture.Tap()
       .runOnJS(true)
       .maxDistance(TAP_SLOP)
-      .onEnd((_event, success) => {
-        if (success && !isZoomed(zoom.current)) close();
+      .onEnd(({ x, y, pointerType }, success) => {
+        if (success && pointerType !== PointerType.MOUSE && !isZoomed(zoom.current) && !outside(fromMiddle(x, y), zoom.current, sizes().shown)) close();
       });
-    return Gesture.Race(Gesture.Simultaneous(pinch, drag), Gesture.Exclusive(twice, once));
+    const beside = Gesture.Tap()
+      .runOnJS(true)
+      .maxDistance(TAP_SLOP)
+      .onEnd(({ x, y }, success) => {
+        if (success && outside(fromMiddle(x, y), zoom.current, sizes().shown)) close();
+      });
+    return Gesture.Race(Gesture.Simultaneous(pinch, drag), Gesture.Simultaneous(beside, Gesture.Exclusive(twice, once)));
   }, [zoom, place, hold, settle, close, step, sizes]);
   const transform = useMemo(() => [{ translateX: values.x }, { translateY: values.y }, { scale: values.scale }], [values]);
   return { gesture, transform };
