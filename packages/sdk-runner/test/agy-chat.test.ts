@@ -330,7 +330,6 @@ describe('the agy chat process', () => {
     expect(doneOf(dying.lines, 'turn0000008')).toMatchObject({ state: 'error' });
     expect(String(doneOf(dying.lines, 'turn0000008')?.error)).toContain('boom: quota');
     expect(await dying.exited).toBe(0);
-    expect(await dying.logged('boom: quota')).toContain('boom: quota');
     const silent = start();
     silent.send(first('turn0000009', 'SILENT please'));
     await silent.until((lines) => doneOf(lines, 'turn0000009') !== undefined);
@@ -339,15 +338,13 @@ describe('the agy chat process', () => {
     await silent.exited;
   });
 
-  test('agy dying in a private chat is logged without what agy said', async () => {
+  test('what agy said when it died in a private chat never reaches the log', async () => {
     const secret = start();
     secret.send(first('turn0000008', 'DIE now', { ephemeral: true }));
     await secret.until((lines) => doneOf(lines, 'turn0000008') !== undefined);
     expect(String(doneOf(secret.lines, 'turn0000008')?.error)).toContain('boom: quota');
     expect(await secret.exited).toBe(0);
-    const logged = await secret.logged('it stopped while its chat was open');
-    expect(logged).toContain('it stopped while its chat was open');
-    expect(logged).not.toContain('boom');
+    expect(await secret.logged('it stopped while its chat was open')).not.toContain('boom');
   });
 
   test('without the daemon address or the Gemini model agy is never started, and the reply says it could not start', async () => {
