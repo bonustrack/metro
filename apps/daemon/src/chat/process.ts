@@ -6,6 +6,7 @@ import type { RunnerRuntime } from '@metro-labs/core/runner-link';
 import { CappedLines } from './lines.js';
 import type { ChatQueues, TurnInput } from './queue.js';
 import { SentFiles } from './sent-files.js';
+import { streamEnded } from './stream-ended.js';
 import type { Turn } from './turn.js';
 
 const LINE_MAX = 1024 * 1024;
@@ -246,6 +247,7 @@ export class ChatProcess {
   private exit(code: number | null): void {
     this.exited = true;
     this.code = code;
+    streamEnded(this.stream);
     if (!this.drained) {
       this.later(this.grace, () => {
         log.warn({ chat: this.tag }, 'chat: the agent process exited but its output is still held open, so what is left of it is killed');

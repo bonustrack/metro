@@ -158,6 +158,7 @@ export async function createMetroMcp(options: { liveEvents?: boolean; publish?: 
   setLiveEvents: (on: boolean) => void;
   switchModel: (model: string | null, models: string[]) => boolean;
   liveJobs: (stream: string) => number;
+  endStream: (stream: string) => void;
 }> {
   await activeSlot?.close();
   await activeSides?.closeAll();
@@ -225,5 +226,5 @@ export async function createMetroMcp(options: { liveEvents?: boolean; publish?: 
 
   const switchModel = (model: string | null, models: string[]): boolean => noticeModel(slot.current, model, models);
 
-  return { httpHandler, startInbound, setLiveEvents, switchModel, liveJobs: (stream) => sides.liveJobs(stream) };
+  return { httpHandler, startInbound, setLiveEvents, switchModel, liveJobs: (stream) => sides.liveJobs(stream), endStream: sides.endStream };
 }

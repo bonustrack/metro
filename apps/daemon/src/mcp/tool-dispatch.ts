@@ -298,13 +298,13 @@ function connectorToolHandler(req: CallRequest, hooks: ToolHooks): Promise<Conne
   return hooks.chat === true ? chatConnectorCall(req, args, hooks) : sessionConnectorCall(args);
 }
 
-function computerToolHandler(req: CallRequest, hooks: ToolHooks): Promise<ComputerResult> {
+function computerToolHandler(req: CallRequest, hooks: ToolHooks, cancel?: AbortSignal): Promise<ComputerResult> {
   const name = req.params.name;
   const session = hooks.computer;
   if (session === undefined) return Promise.resolve(errResult(`unknown tool: ${name}`));
   const args = req.params.arguments ?? {};
   settlePromptsFor(name, args);
-  return runComputerTool(name, args, session);
+  return runComputerTool(name, args, session, undefined, cancel);
 }
 
 const chatToolHandler = (req: CallRequest, hooks: ToolHooks): Promise<ToolResult> => {
@@ -329,6 +329,7 @@ export interface SchemaNotice {
 
 interface NotifyingExtra {
   sendNotification: (n: { method: string }) => Promise<void>;
+  signal?: AbortSignal;
 }
 
 export function registerToolHandlers(
@@ -351,7 +352,7 @@ export function registerToolHandlers(
       );
       const name = req.params.name;
       if (OLD_MEMORY_TOOLS.has(name)) return Promise.resolve(errorResult(OLD_MEMORY_TOOL));
-      if (COMPUTER_TOOLS.has(name)) return computerToolHandler(req, hooks);
+      if (COMPUTER_TOOLS.has(name)) return computerToolHandler(req, hooks, extra.signal);
       if (CHAT_TOOLS.has(name)) return chatToolHandler(req, hooks);
       if (SESSION_TOOLS.has(name) || WORKER_TOOLS.has(name)) return sessionToolHandler(req, hooks);
       if (SERVER_TOOLS.has(name)) return connectorToolHandler(req, hooks);

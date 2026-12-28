@@ -55,6 +55,7 @@ export interface RunOptions {
   out: Capture;
   err: Capture;
   input?: string;
+  stop?: AbortSignal | undefined;
 }
 
 export interface Ran {
@@ -79,6 +80,7 @@ export function runBounded([cmd, argv]: Command, options: RunOptions): Promise<R
       if (done) return false;
       done = true;
       for (const timer of timers) clearTimeout(timer);
+      options.stop?.removeEventListener('abort', kill);
       return true;
     };
     const finish = (status: number | null, signal: string | null): void => {
@@ -89,14 +91,19 @@ export function runBounded([cmd, argv]: Command, options: RunOptions): Promise<R
       child.stderr.destroy();
       finish(status, signal);
     };
-    timers.push(setTimeout(() => {
-      timedOut = true;
+    const kill = (): void => {
       child.kill('SIGTERM');
       timers.push(setTimeout(() => {
         child.kill('SIGKILL');
         cutLoose(null, 'SIGKILL');
       }, options.graceMs));
+    };
+    timers.push(setTimeout(() => {
+      timedOut = true;
+      kill();
     }, options.timeoutMs));
+    if (options.stop?.aborted === true) kill();
+    else options.stop?.addEventListener('abort', kill, { once: true });
     child.stdout.on('data', (chunk: Buffer) => {
       options.out.push(chunk);
     });
