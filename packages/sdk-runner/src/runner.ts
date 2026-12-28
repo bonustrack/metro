@@ -18,6 +18,7 @@ import { METRO_SERVER, type MetroTools } from './tool-proxy.js';
 import { debugFailure, failureSummary, SessionError, StartupDiagnostics } from './errors.js';
 import { appended, AUTO_MEMORY_OFF } from './memory.js';
 import { rulesSection } from './session-rules.js';
+import { ownWorkersOnly, PEER_TOOLS_OFF, PEERS_REFUSED } from './own-workers.js';
 import { BUNDLED_SKILLS_OFF, NATIVE_SKILLS_OFF, SKILL_TOOL_OFF, UNUSED_TOOLS_OFF } from './skills-off.js';
 import { needHook } from './stage.js';
 import type { WorkerSearch } from './worker-search.js';
@@ -49,9 +50,10 @@ export function runnerOptions(cfg: RunnerConfig, tools: MetroTools, canUseTool: 
     settingSources: ['user', 'project', 'local'],
     systemPrompt: { type: 'preset', preset: 'claude_code', append: appended([cfg.prompt, rulesSection(rules), memory, FRONT_RULES]) },
     mcpServers: { [METRO_SERVER]: tools.config },
-    disallowedTools: [...SKILL_TOOL_OFF, ...UNUSED_TOOLS_OFF],
+    disallowedTools: [...SKILL_TOOL_OFF, ...UNUSED_TOOLS_OFF, ...PEER_TOOLS_OFF],
     ...NATIVE_SKILLS_OFF,
-    hooks: { PreToolUse: [tools.threads, needHook(cfg)] },
+    ...PEERS_REFUSED,
+    hooks: { PreToolUse: [tools.threads, ownWorkersOnly(), needHook(cfg)] },
     permissionMode: cfg.permissionMode,
     allowDangerouslySkipPermissions: cfg.permissionMode === 'bypassPermissions',
     canUseTool,

@@ -8,6 +8,7 @@ import { computerImages, imagesIn, userContentWith, type TurnFile } from '../src
 import { turnContent, requestOf, type ChatRequest } from '../src/chat-request.ts';
 import { chatOptions, MACHINE_TOOLS } from '../src/chat-turn.ts';
 import { runnerConfig } from '../src/config.ts';
+import { PEER_TOOLS_OFF } from '../src/own-workers.ts';
 import { projectFolder } from '../src/session-store.ts';
 import { shareAnswer } from '../src/share-file.ts';
 import { fetchFile, localPathOf, needFor, stageFor } from '../src/stage-file.ts';
@@ -23,7 +24,7 @@ const deny = (): Promise<{ behavior: 'deny'; message: string }> => Promise.resol
 
 const PINNED_SDK = '0.3.290';
 const PINNED_TOOLS = ['Bash', 'CronCreate', 'CronDelete', 'CronList', 'DesignSync', 'Edit', 'EnterWorktree', 'ExitWorktree', 'ListAgents', 'Monitor', 'NotebookEdit', 'PushNotification', 'Read', 'SendMessage', 'Skill', 'Task', 'TaskStop', 'WebFetch', 'WebSearch', 'Write'];
-const KEPT = ['CronCreate', 'CronDelete', 'CronList', 'DesignSync', 'ListAgents', 'PushNotification', 'SendMessage', 'Skill', 'Task', 'TaskStop', 'WebSearch', 'Agent', 'TodoWrite', 'ToolSearch', 'AskUserQuestion', 'TaskOutput'];
+const KEPT = ['CronCreate', 'CronDelete', 'CronList', 'DesignSync', 'PushNotification', 'SendMessage', 'Skill', 'Task', 'TaskStop', 'WebSearch', 'Agent', 'TodoWrite', 'ToolSearch', 'AskUserQuestion', 'TaskOutput'];
 
 afterAll(() => {
   rmSync(HOME, { recursive: true, force: true });
@@ -46,10 +47,10 @@ describe('a chat process that runs in the runner sandbox', () => {
     expect(typeof onBox.systemPrompt === 'object' && onBox.systemPrompt.type === 'preset' ? onBox.systemPrompt.append : '').not.toContain("Metro's computer tools");
   });
 
-  test("every tool of the pinned Claude Code is either a machine tool or kept, so a new one waits for a decision", () => {
+  test("every tool of the pinned Claude Code is a machine tool, a peer tool or kept, so a new one waits for a decision", () => {
     const pin = (JSON.parse(readFileSync(join(import.meta.dir, '..', 'package.json'), 'utf8')) as { dependencies: Record<string, string> }).dependencies['@anthropic-ai/claude-agent-sdk'];
     expect(pin).toBe(PINNED_SDK);
-    expect(PINNED_TOOLS.filter((tool) => !MACHINE_TOOLS.includes(tool) && !KEPT.includes(tool))).toEqual([]);
+    expect(PINNED_TOOLS.filter((tool) => !MACHINE_TOOLS.includes(tool) && !PEER_TOOLS_OFF.includes(tool) && !KEPT.includes(tool))).toEqual([]);
   });
 
   test("reads a turn's images through the computer's read_file and inlines them, and lists the rest", async () => {
