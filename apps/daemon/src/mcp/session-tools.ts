@@ -47,6 +47,10 @@ const NO_ANSWER = 'metro.box did not answer, so nothing is known. Try again late
 const UNSURE = 'metro.box did not answer in time, so the message may have been sent. Read the other chat before you send it again.';
 const NOT_HANDED = 'The message is in that chat, but its session could not start, so nobody works on it yet. A person can write there to go on.';
 
+const READ_ARGS = '{"chat": "<id>"}';
+const SEND_ARGS = '{"chat": "<id>", "text": "<message>"}';
+const HOW = `Read one with ${SESSION_READ_TOOL} ${READ_ARGS}, write to one with ${SESSION_SEND_TOOL} ${SEND_ARGS}.`;
+
 let host: SessionToolsHost | null = null;
 
 export function setSessionToolsHost(next: SessionToolsHost | null): void {
@@ -67,7 +71,7 @@ function chatLine(chat: Record<string, unknown>): string {
 function listText(said: Record<string, unknown>): string {
   const chats = recordsOf(said.chats);
   const project = JSON.stringify(str(said.project));
-  return chats.length === 0 ? `No other chat of yours in the project ${project} is open to this person.` : [`Your other chats in the project ${project}:`, ...chats.map(chatLine)].join('\n');
+  return chats.length === 0 ? `No other chat of yours in the project ${project} is open to this person.` : [`Your other chats in the project ${project}:`, ...chats.map(chatLine), HOW].join('\n');
 }
 
 function readText(said: Record<string, unknown>): string {
@@ -87,6 +91,11 @@ async function answerOf(act: Act, args: Record<string, unknown>, asking: { chat:
   return ok(`Sent to ${str(sent.link)}. Its session works on it now. Do not wait here: an answer, if you asked for one, comes as a message in this chat.`);
 }
 
+function missingArgs(act: Act, args: Record<string, unknown>): string | null {
+  if (act === 'read' && str(args.chat) === '') return `chat is missing. Call it with ${READ_ARGS}.`;
+  return act === 'send' && (str(args.chat) === '' || str(args.text).trim() === '') ? `chat and text are both needed. Call it with ${SEND_ARGS}.` : null;
+}
+
 const failureOf = (act: Act, err: unknown): string => {
   if (err instanceof ApiError && err.status < 500) return err.message;
   return act === 'send' ? UNSURE : NO_ANSWER;
@@ -101,6 +110,8 @@ export async function runSessionTool(name: string, args: Record<string, unknown>
   if (using === null || chat === null || act === undefined) return errResult(NO_CHAT);
   const by = onlyAsker(askers);
   if (by === null) return errResult(NO_ASKER);
+  const missing = missingArgs(act, args);
+  if (missing !== null) return errResult(missing);
   try {
     return await answerOf(act, args, { chat, by }, using);
   } catch (err) {

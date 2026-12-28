@@ -54,6 +54,9 @@ const NO_ASKER = 'Metro cannot tell which one person this work is for, so it sta
 const NO_WORKER = 'No worker with this id runs in this chat.';
 const FAILED = 'Metro could not do this right now. Try again later.';
 
+const START_ARGS = '{"description": "<a few words>", "prompt": "<the whole task>", "model": "<choice>"}';
+const STOP_ARGS = '{"worker": "<id>"}';
+
 let host: WorkerToolsHost | null = null;
 
 export function setWorkerToolsHost(next: WorkerToolsHost | null): void {
@@ -75,11 +78,12 @@ function optionsText(found: Record<string, unknown>): string {
     'Models:', ...matches,
     ...(typeof found.next === 'number' ? [`More with offset ${String(found.next)}.`] : []),
     ...notes,
+    `Start one with ${WORKER_START_TOOL} ${START_ARGS}.`,
   ].join('\n');
 }
 
 const taskRefusal = (title: string, task: string, model: string): string | null => {
-  if (title === '' || task === '' || model === '') return 'description, prompt and model are required.';
+  if (title === '' || task === '' || model === '') return `description, prompt and model are all needed. Call it with ${START_ARGS}.`;
   if (title.length > WORKER_TITLE_MAX) return `description is ${String(WORKER_TITLE_MAX)} characters at most.`;
   return task.length > WORKER_TASK_MAX ? `prompt is ${String(WORKER_TASK_MAX)} characters at most. Write the long part to a file and name its path.` : null;
 };
@@ -94,6 +98,7 @@ async function startWorker(args: Record<string, unknown>, call: WorkerCall & { c
 
 async function answerOf(name: string, args: Record<string, unknown>, call: WorkerCall & { chat: string }, using: WorkerToolsHost): Promise<ToolResult> {
   if (name === WORKER_START_TOOL) return startWorker(args, call, using);
+  if (name === WORKER_STOP_TOOL && str(args.worker) === '') return errResult(`worker is missing. Call it with ${STOP_ARGS}.`);
   if (name === WORKER_STOP_TOOL) return using.stop(call.chat, str(args.worker)) ? ok('The worker is stopping. It sends no report.') : errResult(NO_WORKER);
   return ok(optionsText(await using.options(call, str(args.query), typeof args.offset === 'number' ? args.offset : 0)));
 }

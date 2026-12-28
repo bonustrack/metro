@@ -31,7 +31,7 @@ describe('the worker tools', () => {
   test('list the models, start a worker for the one person of the turn, and stop it', async () => {
     setWorkerToolsHost(HOST);
     const list = (await run('worker_options', {})).text;
-    for (const part of ['- gemini:gemini-4-neon: Gemini 4 Neon\n', 'not available now: Signed out.', 'offset 20', 'codex: note']) expect(list).toContain(part);
+    for (const part of ['- gemini:gemini-4-neon: Gemini 4 Neon\n', 'not available now: Signed out.', 'offset 20', 'codex: note', 'worker_start {"description"']) expect(list).toContain(part);
     expect((await run('worker_start', TASK)).text).toStartWith('Worker worker00001 started on gemini:gemini-4-neon.');
     expect(started).toEqual([[{ stream: STREAM, by: 'user_01ALICE', chat: 'chat0000001' }, { title: 'Count', task: 'Count the files.', model: TASK.model }]]);
     expect((await run('worker_stop', { worker: 'worker00001' })).bad).toBe(false);
@@ -44,6 +44,8 @@ describe('the worker tools', () => {
     for (const askers of [[], ['a', 'b']]) expect((await run('worker_start', TASK, askers)).bad).toBe(true);
     for (const bad of [{ prompt: '' }, { model: 3 }, { description: 'x'.repeat(81) }, { prompt: 'x'.repeat(60_001) }]) expect((await run('worker_start', { ...TASK, ...bad })).bad).toBe(true);
     expect(started).toEqual([]);
+    expect((await run('worker_start', { task: 'Count' })).text).toContain('"model": "<choice>"');
+    expect((await run('worker_stop', { id: 'worker00001' })).text).toContain('{"worker": "<id>"}');
   });
 
   test('say why Metro refused, and hide any other failure', async () => {
