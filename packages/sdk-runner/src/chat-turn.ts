@@ -10,6 +10,7 @@ import { projectFolder } from './session-store.js';
 import { CHAT_SERVER, MEMORY_ROUTINE_TOOL, RENAME_TOOL, SHARE_TOOL, TAGS_TOOL } from './share-file.js';
 import { appended, AUTO_MEMORY_OFF } from './memory.js';
 import { METRO_TOOLS, STARTERS, type ChatAskers } from './chat-askers.js';
+import { ownWorkersOnly, PEER_TOOLS_OFF, PEERS_REFUSED } from './own-workers.js';
 import { BUNDLED_SKILLS_OFF, NATIVE_SKILLS_OFF, SKILL_TOOL_OFF, UNUSED_TOOLS_OFF } from './skills-off.js';
 import { WORKER_MODEL_RULE } from './rules.js';
 import { CHAT_APPROVAL_RULE, CHAT_INTRO, CHAT_PEOPLE_RULES, EPHEMERAL_CHAT_RULE, MEMORY_RULE, WORK_THROUGH_RULE, WORKER_UPDATES } from './chat-rules.js';
@@ -56,7 +57,7 @@ function workerOptions(cfg: RunnerConfig, live: boolean, askers: ChatAskers | nu
   const worker = live ? inBackground : inForeground;
   const asked = askers === null ? [] : [STARTERS, METRO_TOOLS].map((matcher) => ({ matcher, hooks: [askers.hook] }));
   return {
-    hooks: { PreToolUse: [{ matcher: WORKER_TOOLS.join('|'), hooks: [askers === null ? worker : askers.withHook(worker)] }, ...asked, needFor(cfg)] },
+    hooks: { PreToolUse: [{ matcher: WORKER_TOOLS.join('|'), hooks: [askers === null ? worker : askers.withHook(worker)] }, ...asked, ownWorkersOnly(), needFor(cfg)] },
     ...(live ? { perTaskStopAffordance: true } : {}),
   };
 }
@@ -83,8 +84,9 @@ export function chatOptions(cfg: RunnerConfig, metro: McpSdkServerConfigWithInst
     settingSources: ['user', 'project', 'local'],
     systemPrompt: { type: 'preset', preset: 'claude_code', append: promptAppend(cfg, memory, ephemeral) },
     ...chatServers(metro, chat, ephemeral),
-    disallowedTools: [...BLOCKING_TOOLS, ...(live ? [] : [QUESTION_TOOL]), ...SKILL_TOOL_OFF, ...UNUSED_TOOLS_OFF, ...machineOff(cfg)],
+    disallowedTools: [...BLOCKING_TOOLS, ...(live ? [] : [QUESTION_TOOL]), ...SKILL_TOOL_OFF, ...UNUSED_TOOLS_OFF, ...PEER_TOOLS_OFF, ...machineOff(cfg)],
     ...NATIVE_SKILLS_OFF,
+    ...PEERS_REFUSED,
     permissionMode: cfg.permissionMode,
     allowDangerouslySkipPermissions: cfg.permissionMode === 'bypassPermissions',
     canUseTool,

@@ -1089,12 +1089,13 @@ counted by name only:
 | WebFetch | 127 | `web_fetch` |
 | `share_file`, `rename_chat`, `chat_tags` | 95, 1, 1 | unchanged (the chat's own tools) |
 | TaskStop | 54 | kept |
-| ListAgents | 6 | **was missing** from the runner's list (kept since 2026-12-21) |
+| ListAgents | 6 | off everywhere since 2026-12-28 (`own-workers.ts`) |
 | Glob, Grep, Monitor, NotebookEdit | 0 | the agent searches with Bash |
 
 ### What must change before measuring
 
-1. **SendMessage and ListAgents join the runner's tools.** They touch no machine (SendMessage writes
+1. **SendMessage and ListAgents join the runner's tools** (ListAgents is off again, on the box too,
+   since 2026-12-28: a session writes only to its own workers). They touch no machine (SendMessage writes
    to a worker or a session, ListAgents lists them), and Emma sent 319 messages to her workers in
    a week: a move without them loses a tool (Decision 7). **The list becomes Claude Code's tools of
    a chat on the box minus the machine tools.** Built (2026-12-21): the runner no longer names the
@@ -1180,8 +1181,8 @@ counted by name only:
 
 ### The bar (Decision 7)
 
-- In the runner, every task answers right, every tool in the table works (SendMessage and
-  ListAgents included) and no more tool calls fail than on the box.
+- In the runner, every task answers right, every tool in the table works (SendMessage
+  included) and no more tool calls fail than on the box.
 - The p50 time to the first delta and the p50 time to the end, over the ten tasks, are not slower
   in the runner, on each agent (Decision 16).
 - If it passes, step 6 sends every Claude chat of an agent with a runner there (the Memory routine

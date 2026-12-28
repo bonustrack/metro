@@ -221,7 +221,7 @@ describe('organization skills come from the metro server, never from disk', () =
     for (const options of [runner, chat]) expect(options.additionalDirectories ?? []).not.toContain(join(cfg.claudeDir, 'metro-skills'));
     expect(runner.additionalDirectories).toBeUndefined();
     expect(runner.hooks?.PreToolUse?.[0]).toEqual(threads);
-    expect(runner.hooks?.PreToolUse?.map((entry) => entry.matcher)).toEqual(['mcp__metro__.*', 'SendMessage|Read']);
+    expect(runner.hooks?.PreToolUse?.map((entry) => entry.matcher)).toEqual(['mcp__metro__.*', 'Agent|Task|SendMessage', 'SendMessage|Read']);
   });
 
   test('Claude Code keeps tool descriptions up to 10,000 characters, so the skill list is not cut at 2,048, unless the box chose a value', () => {
@@ -242,20 +242,21 @@ describe("Claude Code's own skills are off in the runner and in chats", () => {
     const chat = chatOptions(cfg, tools.config, null, allow, { CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: '0' });
     for (const options of [runner, chat]) {
       expect(options.disallowedTools).toContain('Skill');
+      expect(options.settings).toEqual({ crossSessionInbound: 'refuse' });
       expect(options.managedSettings).toEqual({ strictPluginOnlyCustomization: ['skills'] });
       expect(options.env).toMatchObject({ CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: '1' });
       expect(options.settingSources).toEqual(['user', 'project', 'local']);
     }
-    expect(chat.disallowedTools).toEqual(['ExitPlanMode', 'EnterPlanMode', 'AskUserQuestion', 'Skill', 'Workflow', 'ScheduleWakeup', 'ReportFindings']);
+    expect(chat.disallowedTools).toEqual(['ExitPlanMode', 'EnterPlanMode', 'AskUserQuestion', 'Skill', 'Workflow', 'ScheduleWakeup', 'ReportFindings', 'ListAgents']);
     const live = chatOptions(cfg, tools.config, null, allow, {}, null, true);
-    expect(live.disallowedTools).toEqual(['ExitPlanMode', 'EnterPlanMode', 'Skill', 'Workflow', 'ScheduleWakeup', 'ReportFindings']);
+    expect(live.disallowedTools).toEqual(['ExitPlanMode', 'EnterPlanMode', 'Skill', 'Workflow', 'ScheduleWakeup', 'ReportFindings', 'ListAgents']);
   });
 
   test('no Workflow, ScheduleWakeup or ReportFindings: 29,400 characters of tool text no agent ever called, sent with every main and chat call', () => {
     const runner = runnerOptions(cfg, tools, allow, null, {});
     const chat = chatOptions(cfg, tools.config, null, allow, {});
-    for (const options of [runner, chat]) expect(options.disallowedTools).toEqual(expect.arrayContaining(['Workflow', 'ScheduleWakeup', 'ReportFindings']));
-    expect(runner.disallowedTools).toEqual(['Skill', 'Workflow', 'ScheduleWakeup', 'ReportFindings']);
+    for (const options of [runner, chat]) expect(options.disallowedTools).toEqual(expect.arrayContaining(['Workflow', 'ScheduleWakeup', 'ReportFindings', 'ListAgents']));
+    expect(runner.disallowedTools).toEqual(['Skill', 'Workflow', 'ScheduleWakeup', 'ReportFindings', 'ListAgents']);
   });
 
   test('the runner session is marked for the hooks, so the session-start hook leaves the rules to the system prompt', () => {
@@ -292,7 +293,7 @@ describe('the session thinks with the one model the Gateway page picked', () => 
     expect(options.env).toEqual(expect.objectContaining({ PATH: '/usr/bin', DISABLE_AUTOUPDATER: '1' }));
     expect(Object.keys(options.env ?? {})).not.toContain('ANTHROPIC_MODEL');
     expect(Object.keys(options.env ?? {})).not.toContain('CLAUDE_CODE_SUBAGENT_MODEL');
-    expect('settings' in options).toBe(false);
+    expect(options.settings).toEqual({ crossSessionInbound: 'refuse' });
     const unpicked = runnerConfig(base, '/tmp');
     expect(unpicked.model).toBeNull();
     expect('model' in runnerOptions(unpicked, tools, allow, null, {})).toBe(false);
