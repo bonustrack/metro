@@ -16,8 +16,10 @@ import { AttachButton, PickedChips } from './ComposerFiles.js';
 import { DictateButton, DictationBar, joinDictationMenu } from './ComposerDictation.js';
 import { JumpToLatest } from './JumpToLatest.js';
 import type { SkillSource } from '@metro-labs/client/api/chat-skills';
-import { MentionMenuView, useComposerMenus, type FieldMenu } from './ComposerMentions.js';
+import { ChatMenuView, MentionMenuView, useComposerMenus, type FieldMenu } from './ComposerMentions.js';
 import { SkillMenuAnchor } from './ComposerSkills.js';
+import type { ChatLinkChoice } from '../../lib/chat-link-choices.js';
+import { useWireText, type WireText } from '../../lib/use-wire-text.js';
 import type { MentionChoice } from '../../lib/mention-menu.js';
 import { addPicked, type PickedFile } from '../../lib/chat-files.js';
 import { composerAction } from '../../lib/chat-order.js';
@@ -70,6 +72,7 @@ interface ComposerProps {
   draft?: { read: () => string; keep: (text: string) => void };
   skillsOf?: SkillSource | null;
   mentionsOf?: readonly MentionChoice[] | null;
+  chatsOf?: readonly ChatLinkChoice[];
 }
 
 const plainEnter = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): boolean => {
@@ -136,7 +139,7 @@ function Action({ filled, ready, busy, onSend, onStop, stopping, sendFirst }: Ac
 
 interface FieldProps {
   rows: number;
-  text: string;
+  value: WireText;
   setText: (text: string) => void;
   placeholder: string;
   autoFocus: boolean;
@@ -146,7 +149,7 @@ interface FieldProps {
   menu: FieldMenu;
 }
 
-function Field({ rows, text, setText, placeholder, autoFocus, history, onEnter, input, menu }: FieldProps): ReactNode {
+function Field({ rows, value: { wire, setWire, text }, setText, placeholder, autoFocus, history, onEnter, input, menu }: FieldProps): ReactNode {
   const tall = LINE * rows + 2 * INLINE_PAD;
   const palette = useKitPalette();
   const [placed, setPlaced] = useState(false);
@@ -154,11 +157,11 @@ function Field({ rows, text, setText, placeholder, autoFocus, history, onEnter, 
   const browse = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): boolean => {
     const native: ArrowEvent = event.nativeEvent;
     const key = arrowOf(native);
-    const moved = key === null ? null : recallStep(history, recall, text, key, onFirstLine(native, text));
+    const moved = key === null ? null : recallStep(history, recall, wire, key, onFirstLine(native, text));
     if (moved === null) return false;
     event.preventDefault();
     setRecall(moved.state);
-    setText(moved.text);
+    setWire(moved.text);
     return true;
   };
   const keys = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): void => {
@@ -341,17 +344,14 @@ const fieldPlaceholder = (phase: ComposerDictationState['phase'], fallback: stri
 export function Composer(props: ComposerProps): ReactNode {
   const { docked = false, attach = false, onSend } = props;
   const narrow = useIsNarrow();
-  const [text, setShown] = useState(() => props.draft?.read() ?? '');
-  const setText = (next: string): void => {
-    setShown(next);
-    props.draft?.keep(next);
-  };
+  const value = useWireText(props.draft);
+  const { wire, setWire, text, setText } = value;
   const picked = useComposerFiles(attach && props.pending !== true, props.fileMax ?? CHAT_FILE_MAX);
   const files = attach ? picked.files : [];
-  const latest = useRef<Draft>({ text, files });
-  latest.current = { text, files };
+  const latest = useRef<Draft>({ text: wire, files });
+  latest.current = { text: wire, files };
   const sending = useSending(props.keepUntilSent === true, () => latest.current, (draft) => {
-    setText(draft.text);
+    setWire(draft.text);
     picked.put(draft.files);
   });
   const block = blockWords(props);
@@ -362,12 +362,12 @@ export function Composer(props: ComposerProps): ReactNode {
   const dictateOff = dictateDisabled(sending.busy, props);
   const dictation = useComposerDictation({ text, setText, disabled: dictateOff, input });
   const send = (): void => {
-    const nextText = dictation.commitForSend();
+    const nextText = value.wireOf(dictation.commitForSend());
     if (!sendable(filledDraft(nextText, files), sending.busy, props)) return;
     sending.start({ text: nextText, files }, () => onSend(nextText.trim(), files));
   };
   const buttons = attachOf(props, sending.busy, picked.pick);
-  const { skills, mentions, field: rawMenu } = useComposerMenus(props, text, setText, input);
+  const { skills, mentions, chats, field: rawMenu } = useComposerMenus(props, value, input);
   const menu = joinDictationMenu(dictation, rawMenu);
   const editText = (next: string): void => {
     dictation.onUserEdit();
@@ -377,12 +377,13 @@ export function Composer(props: ComposerProps): ReactNode {
     <Frame docked={docked} above={props.above}>
       <SkillMenuAnchor menu={skills}>
         <MentionMenuView menu={mentions} />
+        <ChatMenuView menu={chats} />
         <Box
           hint={block.hint}
           notes={<Notes blocked={block.note} refused={picked.refused} failed={sending.failed ?? dictation.error} />}
           under={<Under buttons={buttons} footer={props.footer} dictation={dictation} disabled={dictateOff} />}
           floating={docked}
-          field={<Field rows={props.rows ?? 1} text={text} setText={editText} placeholder={fieldPlaceholder(dictation.phase, props.placeholder)} autoFocus={props.autoFocus === true && !narrow} history={props.history ?? NO_HISTORY} onEnter={send} input={input} menu={menu} />}
+          field={<Field rows={props.rows ?? 1} value={value} setText={editText} placeholder={fieldPlaceholder(dictation.phase, props.placeholder)} autoFocus={props.autoFocus === true && !narrow} history={props.history ?? NO_HISTORY} onEnter={send} input={input} menu={menu} />}
           action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} sendFirst={props.sendWhileAnswering === true} />}
           chips={<PickedChips files={files} onRemove={picked.remove} />}
           onFocus={() => { input.current?.focus(); }}

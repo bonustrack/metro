@@ -77,8 +77,8 @@ function useChatActions(page: ChatPage, host: string | null, waiting: Waiting, l
   };
   const resend = async (message: ChatMessage): Promise<void> => {
     try {
-      const { ticket, context } = await retrySend(chat.id, message.id);
-      rememberSend(message.id, ticket, message.text ?? '', message.files, context);
+      const { ticket, text, context } = await retrySend(chat.id, message.id);
+      rememberSend(message.id, ticket, text ?? message.text ?? '', message.files, context);
       if (host !== null) handSent(host, chat.id, message.id);
     } catch (err) {
       if (err instanceof HttpError && err.status === 409) await refreshChat(client, chat.id);

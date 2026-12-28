@@ -380,9 +380,9 @@ export async function postChatMessage(id: string, text: string, files: readonly 
   return { message: toChatMessage(body.message), ticket: ticketOf(body), context: contextOf(body) };
 }
 
-export async function retrySend(id: string, message: string): Promise<{ ticket: string; context: string | null }> {
+export async function retrySend(id: string, message: string): Promise<{ ticket: string; text: string | null; context: string | null }> {
   const body = await call({ method: 'POST', base: `${chatUrl(id)}/messages/${message}/ticket` });
-  return { ticket: ticketOf(body), context: contextOf(body) };
+  return { ticket: ticketOf(body), text: isRecord(body) && typeof body.text === 'string' ? body.text : null, context: contextOf(body) };
 }
 
 export const retryTicket = async (id: string, message: string): Promise<string> => (await retrySend(id, message)).ticket;

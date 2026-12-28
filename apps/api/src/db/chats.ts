@@ -88,12 +88,23 @@ const pinPlace = (user: string) =>
 
 const notARun = sql`not exists (select 1 from ${routineRuns} where ${routineRuns.chat} = ${chats.id})`;
 
+const openTo = (user: string) => or(eq(chats.createdBy, user), eq(chats.shared, 'organization'), memberOf(user), viaRole(user));
+
+export async function chatsOpenTo(db: Database, owner: string, user: string, ids: readonly string[]): Promise<ChatRow[]> {
+  if (ids.length === 0) return [];
+  return db
+    .select(chatColumns)
+    .from(chats)
+    .innerJoin(agents, and(eq(agents.id, chats.agent), eq(agents.owner, chats.owner)))
+    .where(and(inArray(chats.id, [...ids]), eq(chats.owner, owner), openTo(user)));
+}
+
 export async function visibleChats(db: Database, owner: string, user: string, limit = CHATS_LISTED_MAX): Promise<ChatRow[]> {
   return db
     .select(chatColumns)
     .from(chats)
     .innerJoin(agents, and(eq(agents.id, chats.agent), eq(agents.owner, chats.owner)))
-    .where(and(eq(chats.owner, owner), notARun, or(eq(chats.createdBy, user), eq(chats.shared, 'organization'), memberOf(user), viaRole(user))))
+    .where(and(eq(chats.owner, owner), notARun, openTo(user)))
     .orderBy(desc(pinnedBy(user)), pinPlace(user), desc(chats.updatedAt), asc(chats.id))
     .limit(limit);
 }

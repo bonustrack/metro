@@ -2110,6 +2110,33 @@ networks.
   light), with no underline and no link; `mentionMarkdown` marks it, and never inside code. A
   message still being sent is coloured from the people the page knows.
 
+## Naming another chat with `#` (2026-12-28)
+
+Less: "exactly like on stage.box where I can type # and some autocomplete dropdown come with the
+list". Step 2 of `docs/METRO-WORKERS.md`. It needs no update of the agents.
+
+- **What is stored** is a link in the text, `[#Title](https://metro.box/#/<org>/chat/<id>)`, one
+  shape for the page, api.metro.box and the tests (`@metro-labs/core/chat-links`). The title loses
+  what would break the link (brackets, parentheses, backticks). Only that address with a name that
+  starts with `#` counts; any other link is left alone. The agent reads the title and the id in the
+  message. Naming a chat sends nothing there.
+- **The field shows `#Title`, and keeps the link** (`lib/chat-link-text.ts`, `use-wire-text.ts`):
+  the composer's text, its draft and what it sends are the stored form; only the field and its menus
+  see the short one. Changing the name in the field makes it plain text again.
+- **The `#` list** (`useSiblingChats`): the chats of the same agent and the same project that the
+  person can open, the newest first, 6 at most, with the keys of the `@` list. A chat without a
+  project has none; a new chat has one when its project is chosen; a private chat has none.
+- **api.metro.box writes the title of now on each read** (`withTitles` in `apps/api/src/chats/links.ts`),
+  in messages and in replies, so a renamed chat shows its new name on every page and phone. **A
+  reader who cannot open the chat gets `a chat you cannot open` instead of the link**, and so does
+  everyone once it is deleted. A guest and a reader of a public link never get a title. The list's
+  preview says `#Title`, or `another chat` when it is not in the reader's own list, and the first
+  title of a new chat always says `another chat`.
+- **Two answers carry the stored text**: Try again (`text` beside the ticket, since the ticket is
+  signed for that text) and the asides signed into a message's `context`. The page sends them to the
+  box and never shows them.
+- A name inside a chat's title mentions nobody and never makes an aside (`wordsOnly`).
+
 ## Routines made on metro.box (2026-12-18)
 
 A person adds a routine on the Scheduled page: an agent, a name, what the agent does (a message), and

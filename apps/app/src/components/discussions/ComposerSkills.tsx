@@ -71,7 +71,7 @@ export function useTyped(text: string, setText: (text: string) => void, input: R
       if (query === null) return;
       const next = trigger.insert(text, query.range, choice.name);
       setText(next.text);
-      setCaret({ at: next.caret, text: next.text });
+      setCaret({ at: next.caret, text: next.shown ?? next.text });
       setPlaced({ start: next.caret, end: next.caret });
       input.current?.focus();
     };

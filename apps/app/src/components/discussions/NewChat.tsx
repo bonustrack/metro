@@ -29,6 +29,7 @@ import { keepModel, modelFor, type ModelChoice } from '../../lib/chat-choice.js'
 import { effortFor, keepEffort, type EffortChoice } from '../../lib/chat-effort.js';
 import { fileInputOf, fileMaxOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { handSent } from '../../lib/chat-handover.js';
+import { useSiblingChats } from '../../lib/chat-link-choices.js';
 import { changeChatTags, changeChatView, chatGate, holdSent, putChat, skillsSourceOf, useBoxStatus, useChatsQuery, useChatViewQuery } from '../../lib/chat-queries.js';
 import { logError } from '../../lib/log.js';
 import { useKeyboardShown } from '../../lib/keyboard-shown.js';
@@ -79,13 +80,15 @@ interface StartBoxProps {
   server: BoxServer | undefined;
   status: ServerStatus | undefined;
   ephemeral: boolean;
+  project: string | null;
   footer: ReactNode;
   onSend: (text: string, files: PickedFile[]) => Promise<void>;
 }
 
-function StartBox({ server, status, ephemeral, footer, onSend }: StartBoxProps): ReactNode {
+function StartBox({ server, status, ephemeral, project, footer, onSend }: StartBoxProps): ReactNode {
   const gate = chatGate(server, status);
   const touch = useIsTouch();
+  const chats = useSiblingChats(server?.id ?? null, ephemeral ? null : project);
   return (
     <Composer
       placeholder={askWords(server, ephemeral)}
@@ -99,6 +102,7 @@ function StartBox({ server, status, ephemeral, footer, onSend }: StartBoxProps):
       autoFocus={WEB}
       keepUntilSent
       skillsOf={server === undefined ? null : skillsSourceOf(server.id, gate)}
+      chatsOf={chats}
       footer={footer}
       onSend={onSend}
     />
@@ -201,6 +205,7 @@ function Start({ boxes, saved, initial, onPrivate }: StartProps): ReactNode {
           server={server}
           status={status}
           ephemeral={ephemeral}
+          project={project}
           footer={<ChatControls agent={picked} host={source.host} status={status} effort={effort} onEffort={setEffort} model={model} onModel={setModel} scope="new" />}
           onSend={send}
         />

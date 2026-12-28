@@ -49,6 +49,7 @@ import { chatTokens, latestWorkerParts, modelNames, modelProviders } from '../..
 import { answeredReplies, type AnsweredBy } from '../../lib/chat-answered.js';
 import { dockState, type LiveTurn } from '../../lib/chat-turn.js';
 import { mentionChoices, type MentionChoice } from '../../lib/mention-menu.js';
+import { useSiblingChats } from '../../lib/chat-link-choices.js';
 import { MentionPeopleContext } from '../../lib/mention-people.js';
 import { holdsSkillStep, SkillLinksContext } from '../../lib/skill-links.js';
 import { go } from '../../lib/nav.js';
@@ -65,6 +66,7 @@ const READ_ONLY: ChatGate = { kind: 'closed', why: 'You can read this chat. Only
 
 interface DockProps {
   chat: string;
+  project: string | null;
   agentId: string;
   agent: AgentFace;
   talk: Conversation;
@@ -76,7 +78,7 @@ interface DockProps {
 
 const modelSourceOf = (agent: string, talk: Conversation): { agent: string; host: string | null } => ({ agent, host: talk.reads ? null : talk.host });
 
-function Dock({ chat, agentId, agent, talk, gate, people, above, onSend }: DockProps): ReactNode {
+function Dock({ chat, project, agentId, agent, talk, gate, people, above, onSend }: DockProps): ReactNode {
   const me = activeAccount()?.user.id ?? null;
   const { reply, watched, queue, status } = talk;
   const { waiting, stoppable } = dockState(reply.live, watched, queue, talk.reads);
@@ -84,6 +86,7 @@ function Dock({ chat, agentId, agent, talk, gate, people, above, onSend }: DockP
   const source = modelSourceOf(agentId, talk);
   const model = useComposerModel(chat, source, talk.shown.messages, status);
   const touch = useIsTouch();
+  const chats = useSiblingChats(agentId, project, chat);
   const sentWith = useSentModel(source, model.pick);
   return (
     <Composer
@@ -101,6 +104,7 @@ function Dock({ chat, agentId, agent, talk, gate, people, above, onSend }: DockP
       draft={{ read: () => draftOf(me, chat), keep: (text) => { keepDraft(me, chat, text); } }}
       skillsOf={gate === READ_ONLY ? null : skillsSourceOf(agentId, gate)}
       mentionsOf={people}
+      chatsOf={gate === READ_ONLY ? undefined : chats}
       onSend={(text, files) => onSend(text, files, sentWith)}
       onStop={stoppable ? reply.stop : undefined}
       stopping={reply.stopping}
@@ -286,7 +290,7 @@ function Conversation({ page, server, worker: asked }: ConversationProps): React
   const rows = worker === undefined ? feedRows(page, talk, agent, answers, false, answeredBy) : null;
   const gate = gateOf(chat, server, status);
   const question = <QuestionDock talk={talk} people={page.people} guests={page.chat.guests.map((guest) => guest.id)} onReply={answers.reply} onPost={answers.post} />;
-  const dock = worker === undefined ? <Dock chat={chat.id} agentId={chat.agent} agent={agent} talk={talk} gate={gate} people={mentions} above={question} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={stop} />;
+  const dock = worker === undefined ? <Dock chat={chat.id} project={chat.tags.project} agentId={chat.agent} agent={agent} talk={talk} gate={gate} people={mentions} above={question} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={stop} />;
   const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, stop, tokens: chatTokens(page.messages, workers), spend: page.spend, models: page.models, names: modelNames(page.messages) };
   const layout = (
     <WorkerScope workers={workers} worker={worker}>

@@ -1,4 +1,5 @@
 import { clip } from '@metro-labs/core/chat';
+import { SOME_CHAT, withChatLinks } from '@metro-labs/core/chat-links';
 import { ASIDE_TEXT_MAX, CHAT_ASIDES_MAX, mentionNameOf, type ChatAside, type ChatMention } from '@metro-labs/core/chat-mentions';
 import { roleUsers, signedInSince, type ChatSeat, type RoleSeat } from '../db/chat-seats.js';
 import { asidesBefore, chatAgentOf, chatAuthors, organizationPeople, peopleOf, type ChatRow, type Person } from '../db/chats.js';
@@ -11,6 +12,8 @@ const named = (id: string, person: { name: string | null; email: string | null }
   const name = mentionNameOf(person);
   return name === null ? [] : [{ id, name }];
 };
+
+export const wordsOnly = (text: string): string => withChatLinks(text, () => SOME_CHAT);
 
 export async function mentionable(db: Database, chat: Pick<ChatRow, 'id' | 'owner' | 'agent' | 'createdBy' | 'shared'>, members: readonly string[], author: string, roles: readonly RoleSeat[] = [], guests: readonly ChatSeat[] = []): Promise<ChatMention[]> {
   const inRoles = (): Promise<string[]> => roleUsers(db, chat.owner, roles.map((seat) => seat.role));
