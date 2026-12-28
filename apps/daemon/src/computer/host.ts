@@ -8,7 +8,7 @@ export interface ShellPlace {
 
 export interface ComputerHost {
   home: string;
-  shell: (command: string, place: ShellPlace, timeoutMs: number, out: Capture, err: Capture) => Promise<Ran>;
+  shell: (command: string, place: ShellPlace, timeoutMs: number, out: Capture, err: Capture, stop?: AbortSignal) => Promise<Ran>;
   script: (script: string, args: readonly string[], out: Capture, err: Capture, input?: string) => Promise<Ran>;
   job: (command: string, dir: string) => Command;
 }
@@ -37,8 +37,8 @@ export const shellCommand = (user: AgentUser, command: string, place: ShellPlace
   asUserSession(user, TIMEOUT, timeoutArgs(command, place, timeoutMs));
 
 export function timedShell(build: (command: string, place: ShellPlace, timeoutMs: number) => Command): ComputerHost['shell'] {
-  return async (command, place, timeoutMs, out, err) => {
-    const ran = await runBounded(build(command, place, timeoutMs), { timeoutMs: timeoutMs + BACKSTOP_MS, graceMs: GRACE_MS, out, err });
+  return async (command, place, timeoutMs, out, err, stop) => {
+    const ran = await runBounded(build(command, place, timeoutMs), { timeoutMs: timeoutMs + BACKSTOP_MS, graceMs: GRACE_MS, out, err, stop });
     const stopped = ran.status !== null && TIMED_OUT_EXITS.has(ran.status) && ran.ms >= timeoutMs;
     return { ...ran, timedOut: ran.timedOut || stopped };
   };

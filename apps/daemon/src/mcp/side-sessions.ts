@@ -9,7 +9,7 @@ import type { JobEnd } from '@metro-labs/core/chat-job';
 import { computerFor, type ComputerMode, type ComputerSession } from '../computer/session.js';
 import { channelLog, sessionTransport } from './session.js';
 
-export const SIDE_MAX = 8;
+export const SIDE_MAX = 48;
 export const SIDE_IDLE_MS = 10 * 60_000;
 
 export interface SideMark {
@@ -46,6 +46,8 @@ interface Side {
   machine: ComputerSession | undefined;
 }
 
+const held = (side: Side): boolean => side.busy > 0 || (side.stream !== null && (side.machine?.jobs.live ?? 0) > 0);
+
 export class SideSessions {
   private readonly open = new Map<string, Side>();
   private readonly byTransport = new WeakMap<StreamableHTTPServerTransport, Side>();
@@ -64,6 +66,15 @@ export class SideSessions {
   liveJobs(stream: string): number {
     return [...this.open.values()].reduce((sum, side) => sum + (side.stream === stream ? (side.machine?.jobs.live ?? 0) : 0), 0);
   }
+
+  readonly endStream = (stream: string): void => {
+    for (const [id, side] of this.open) {
+      if (side.stream !== stream) continue;
+      this.drop(id).catch((err: unknown) => {
+        channelLog('session: closing the side session of an ended chat process failed', errMsg(err));
+      });
+    }
+  };
 
   find(id: string): StreamableHTTPServerTransport | undefined {
     this.sweep();
@@ -123,13 +134,13 @@ export class SideSessions {
 
   private leastRecent(count: number): string[] {
     if (count <= 0) return [];
-    return [...this.open].filter(([, side]) => side.busy === 0).sort((a, b) => a[1].usedAt - b[1].usedAt).slice(0, count).map(([id]) => id);
+    return [...this.open].filter(([, side]) => !held(side)).sort((a, b) => a[1].usedAt - b[1].usedAt).slice(0, count).map(([id]) => id);
   }
 
   private sweep(): void {
     const cutoff = this.now() - SIDE_IDLE_MS;
     for (const [id, side] of this.open) {
-      if (side.busy === 0 && side.usedAt < cutoff) {
+      if (!held(side) && side.usedAt < cutoff) {
         this.drop(id).catch((err: unknown) => {
           channelLog('session: closing an idle side session failed', errMsg(err));
         });

@@ -59,6 +59,7 @@ import { ChatFiles, startChatFileReaper } from '../chat/files.js';
 import { ChatGate } from '../chat/tickets.js';
 import { ChatSessions } from '../chat/sessions.js';
 import { moveOldChatSessions } from '../chat/sessions-move.js';
+import { setStreamEnded } from '../chat/stream-ended.js';
 import { ChatTurns } from '../chat/turns.js';
 import { WorkersReport } from '../chat/workers-report.js';
 import { signalChatTurn, spawnChatTurn } from '../claude/chat-process.js';
@@ -233,6 +234,7 @@ async function main(): Promise<void> {
   });
   const metroMcp = await createMetroMcp({ liveEvents: liveEvents(), publish: emit, jobEnded: (stream, job) => { chatTurns.jobEnded(stream, job); workerPool.jobEnded(stream, job); } });
   liveJobs = metroMcp.liveJobs;
+  setStreamEnded(metroMcp.endStream);
   watchModelChanges(models, metroMcp.switchModel);
   webhookServer = await startWebhookServer(
     emit,

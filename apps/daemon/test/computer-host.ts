@@ -12,7 +12,7 @@ export const SYSTEM_PATH = '/usr/bin:/bin';
 
 export const localHost = (home: string, path = SYSTEM_PATH): ComputerHost => ({
   home,
-  shell: (command, place, timeoutMs, out, err) => runBounded(['/usr/bin/env', [`HOME=${home}`, ...shellArgs(command, place)]], { timeoutMs, graceMs: 200, out, err }),
+  shell: (command, place, timeoutMs, out, err, stop) => runBounded(['/usr/bin/env', [`HOME=${home}`, ...shellArgs(command, place)]], { timeoutMs, graceMs: 200, out, err, stop }),
   job: (command, dir) => ['/usr/bin/env', [`HOME=${home}`, ...jobArgs(command, dir)]],
   script: (script, args, out, err, input) =>
     runBounded(['/usr/bin/env', ['-i', `HOME=${home}`, `PATH=${path}`, 'LC_ALL=C', '/bin/sh', '-c', script, 'metro', ...args]], {

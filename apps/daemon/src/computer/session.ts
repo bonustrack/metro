@@ -14,6 +14,7 @@ const DIR_MAX = 4096;
 export class ComputerSession {
   private folder: string | null = null;
   readonly jobs: Jobs;
+  private readonly over = new AbortController();
 
   constructor(readonly mode: ComputerMode = 'base', ended?: (job: JobEnd) => void) {
     this.jobs = new Jobs(Date.now, ended);
@@ -27,7 +28,12 @@ export class ComputerSession {
     if (dir.startsWith('/') && dir.length <= DIR_MAX && !dir.includes('\n') && !dir.includes('\0')) this.folder = dir;
   }
 
+  stopFor(cancel?: AbortSignal): AbortSignal {
+    return cancel === undefined ? this.over.signal : AbortSignal.any([this.over.signal, cancel]);
+  }
+
   close(): void {
+    this.over.abort();
     this.jobs.stopAll();
   }
 }

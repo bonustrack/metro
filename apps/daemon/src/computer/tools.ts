@@ -218,12 +218,14 @@ export async function runComputerTool(
   args: Record<string, unknown>,
   session: ComputerSession,
   host: ComputerHost | null = agentComputer(),
+  cancel?: AbortSignal,
 ): Promise<ComputerResult> {
   const handler = HANDLERS.get(name);
   if (handler === undefined || (CODEX_TOOLS.has(name) && session.mode !== 'codex')) return errResult(`unknown tool: ${name}`);
   if (host === null) return errResult(NO_AGENT_USER);
   const started = Date.now();
-  const result = await handler(host, args, session);
+  const stop = session.stopFor(cancel);
+  const result = await handler({ ...host, shell: (command, place, timeoutMs, out, err) => host.shell(command, place, timeoutMs, out, err, stop) }, args, session);
   log.debug({ tool: name, ms: Date.now() - started, ok: result.isError !== true }, 'computer: tool call');
   return result;
 }
