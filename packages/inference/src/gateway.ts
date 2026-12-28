@@ -83,6 +83,7 @@ export interface ModelDeps {
   named?: boolean;
   mayPick?: boolean;
   workers?: WorkerAccess;
+  lend?: (connection: string) => Promise<ModelSetup>;
 }
 
 export interface GatewayDeps extends ModelDeps {

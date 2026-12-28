@@ -107,3 +107,34 @@ describe('the Gemini API route on gateway.metro.box', () => {
     expect((await ask({})).status).toBe(401);
   });
 });
+
+describe('a worker of a chat on a Gemini account the agent does not route to', () => {
+  const OTHER = 'connGemini2';
+  const PERSON = 'user_01WORKERBOSS';
+  const FOR_WORKER = { 'x-metro-chat': CHAT, 'x-metro-chat-users': PERSON, 'x-claude-code-agent-id': 'worker00001' };
+  const askOther = (headers: Record<string, string>): Promise<Response> =>
+    fetch(`${app.base}/v1/gemini/${OTHER}/${MODEL}/v1beta/models/${MODEL}:streamGenerateContent?alt=sse`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${boxToken}`, ...headers }, body: '{"contents":[]}' });
+  let mayPick = true;
+
+  beforeEach(async () => {
+    mayPick = true;
+    await addConnection(held.db, OTHER, 'gemini', { kind: 'gemini', accessToken: 'ya29.gem-at-2', refreshToken: '1//gem-rt-2', expiresAt: Date.now() + 3_600_000, project: 'assigned-project-2' }, MODEL);
+    app.deps.askersMayPick = () => Promise.resolve(mayPick);
+  });
+
+  test('gets that account when its person may choose models, and its call is kept with the worker', async () => {
+    const res = await askOther(FOR_WORKER);
+    expect(res.status).toBe(200);
+    await res.text();
+    expect(seen.map((s) => s.headers.authorization)).toEqual(['Bearer ya29.gem-at-2']);
+    expect((await rows())[0]).toMatchObject({ chat: CHAT, worker: 'worker00001', connection: OTHER, provider: 'gemini' });
+  });
+
+  test('gets nothing for a chat that is no worker, or a person who may not choose', async () => {
+    const { 'x-claude-code-agent-id': _, ...chatOnly } = FOR_WORKER;
+    expect((await askOther(chatOnly)).status).toBe(400);
+    mayPick = false;
+    expect((await askOther(FOR_WORKER)).status).toBe(400);
+    expect(seen).toHaveLength(0);
+  });
+});

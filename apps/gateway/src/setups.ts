@@ -1,13 +1,14 @@
 import { WORKER_PREFIX, workerChoice } from '@metro-labs/core/worker-choice';
+import type { WorkerStart } from '@metro-labs/core/worker-choice';
 import type { FetchLike } from '@metro-labs/core/stations/oauth';
 import type { Database } from '@metro-labs/connectors/db/database';
 import { agentModelSetup } from '@metro-labs/connectors/db/model-delivery';
 import { connectionsOf, orgModelStore } from '@metro-labs/connectors/db/models';
 import { agentConnection, agentModelsOf } from '@metro-labs/connectors/model-agent';
 import { refreshModelConnection, type ModelRefreshDeps } from '@metro-labs/connectors/model-refresh';
-import { WorkerCatalog, workerRoutes, searchWorkers } from './worker-catalog.js';
+import { WorkerCatalog, workerRoutes, searchWorkers, workerStart } from './worker-catalog.js';
 import { deliveredOf, refreshedConnection, setupOf } from '@metro-labs/inference/delivered';
-import { prefixedModel, type Route, type Connection, type ModelSetup } from '@metro-labs/inference/model-config';
+import { connectionOf, prefixedModel, type Route, type Connection, type ModelSetup } from '@metro-labs/inference/model-config';
 import { callerScope, type Caller } from './callers.js';
 
 const SETUP_TTL_MS = 10_000;
@@ -48,10 +49,25 @@ export class Setups {
     return searchWorkers(await this.accounts(caller, setup), input);
   }
 
-  async workers(caller: Caller, setup: ModelSetup, choice: string): Promise<Route[]> {
+  private chosen(caller: Caller, setup: ModelSetup, choice: string) {
     const provider = workerChoice(WORKER_PREFIX + choice) === choice ? prefixedModel(choice)?.provider : undefined;
-    const accounts = provider === undefined ? [] : await this.accounts(caller, setup, provider);
-    return workerRoutes(accounts, choice);
+    return provider === undefined ? Promise.resolve([]) : this.accounts(caller, setup, provider);
+  }
+
+  async workers(caller: Caller, setup: ModelSetup, choice: string): Promise<Route[]> {
+    return workerRoutes(await this.chosen(caller, setup, choice), choice);
+  }
+
+  async start(caller: Caller, setup: ModelSetup, choice: string): Promise<WorkerStart> {
+    return workerStart(await this.chosen(caller, setup, choice), choice);
+  }
+
+  async lend(caller: Caller, setup: ModelSetup, id: string): Promise<ModelSetup> {
+    if (connectionOf(setup, id) !== null) return setup;
+    const rows = (await connectionsOf(this.deps.db(), caller.owner)).filter((row) => row.id === id);
+    const lent = (await this.catalog.read(rows, setup)).map((account) => account.connection);
+    this.deps.loaded?.(caller.owner, lent);
+    return { ...setup, connections: [...setup.connections, ...lent] };
   }
 
   private refreshDeps(): ModelRefreshDeps {

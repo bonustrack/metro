@@ -86,6 +86,8 @@ function targetOf(url: string): Target | null {
   return { connection, model: found[2] ?? '', asked: found[3] ?? null, method: found[4] ?? null };
 }
 
+export const geminiConnectionId = (url: string): string | null => targetOf(url)?.connection ?? null;
+
 function geminiConnection(deps: GeminiApiDeps, target: Target): Connection {
   const setup = deps.setup();
   const conn = connectionOf(setup, target.connection);

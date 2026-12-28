@@ -30,6 +30,7 @@ interface ResponsesDeps {
   codex?: Partial<CodexDeps>;
   onCall?: OnCall;
   mayPick?: boolean;
+  lend?: (connection: string) => Promise<ModelSetup>;
 }
 
 type Body = Record<string, unknown>;
@@ -130,9 +131,9 @@ async function passThrough(res: ServerResponse, pass: Pass): Promise<void> {
 }
 
 export async function answerResponses(req: IncomingMessage, res: ServerResponse, deps: ResponsesDeps): Promise<void> {
-  const setup = deps.setup();
   const body = parseJson(await readBody(req));
   const pick = pickOf(req, body, deps);
+  const setup = pick === null || deps.lend === undefined ? deps.setup() : await deps.lend(pick.connection);
   const route = routeOf(pick, setup);
   log.info({ route: routeLabel(route), connection: route.connection.label, path: RESPONSES }, 'gateway: routing');
   const mark = holdMark();
