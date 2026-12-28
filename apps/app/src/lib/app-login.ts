@@ -2,6 +2,7 @@ import { openAuthSessionAsync } from 'expo-web-browser';
 import { CryptoDigestAlgorithm, CryptoEncoding, digestStringAsync, getRandomBytes } from 'expo-crypto';
 import { exchangeHandoff, loginUrl, type Intent, type Provider } from '@metro-labs/client/api/auth';
 import { handoffCode } from '@metro-labs/client/auth/account';
+import { takeLoginReturn } from '@metro-labs/client/auth/login-route';
 import { appScheme } from './app-kind.js';
 import { land } from './land.js';
 
@@ -26,5 +27,5 @@ export async function appLogin(provider: Provider, intent: Intent): Promise<void
     return;
   }
   await exchangeHandoff(code, verifier);
-  land('#/');
+  land(takeLoginReturn());
 }

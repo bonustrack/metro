@@ -28,6 +28,9 @@ cd apps/app && bun run start      # Metro bundler for the dev client on a phone
   `app-dev-client` release. `App preview` publishes each push as an EAS Update on the
   branch's channel; open its `metro://expo-development-client/?url=...` link on the phone.
   Both need the `EXPO_TOKEN` secret and the EAS project id in `app.config.js`.
+- Links: `metro://<path>` opens the page of `https://metro.box/#/<path>` in the app, and
+  `metro-dev://<path>` in the dev client (`src/lib/app-link.ts`). Try one with
+  `adb shell am start -a android.intent.action.VIEW -d "metro-dev://settings"`.
 - App ids: `box.metro.dev` for the dev build, `box.metro` with `APP_VARIANT=prod`.
 - Phone notifications need Firebase's `google-services.json` as the EAS file variable
   `GOOGLE_SERVICES_JSON` (never committed; the app builds without it) and a dev client
