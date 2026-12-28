@@ -13,6 +13,7 @@ import { MiniPane } from './MiniPane.js';
 import { OwnBackContext } from './own-back.js';
 import { PaneFooter } from './PaneFooter.js';
 import { PhoneFooter } from './PhoneFooter.js';
+import { PhoneBackBar } from './PhonePane.js';
 import { SettingsPane } from './SettingsPane.js';
 import { RailTipLayer } from './RailTipLayer.js';
 import { SwipeBack } from './SwipeBack.js';
@@ -105,18 +106,15 @@ function PhonePage({ selection, dock, fill = false, children }: { selection: Sel
   const insets = useSafeAreaInsets();
   const [own, setOwn] = useState(false);
   const back = own ? null : phoneBack(selection);
-  const top = insets.top + (dock && back === null ? 0 : PHONE_TOP);
   if (dock)
     return (
-      <Column weight={fill ? 1 : undefined} padding={{ top }} style={FILL_VIEWPORT}>
-        <Column padding={{ x: PHONE_PAD }}>
-          <PhoneBack back={back} />
-        </Column>
+      <Column weight={fill ? 1 : undefined} padding={{ top: insets.top }} style={FILL_VIEWPORT}>
+        {back === null ? null : <PhoneBackBar to={routeHash(back)} label="Back to Chats" />}
         <OwnBackContext.Provider value={setOwn}>{children}</OwnBackContext.Provider>
       </Column>
     );
   return (
-    <Column gap={24} padding={{ x: PHONE_PAD, top, bottom: PHONE_BOTTOM + (phoneTabOf(selection) === null ? insets.bottom : 0) }}>
+    <Column gap={24} padding={{ x: PHONE_PAD, top: insets.top + PHONE_TOP, bottom: PHONE_BOTTOM + (phoneTabOf(selection) === null ? insets.bottom : 0) }}>
       <Column>
         <PhoneBack back={back} />
       </Column>
