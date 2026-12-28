@@ -161,7 +161,7 @@ describe('share_file', () => {
     expect(server).toMatchObject({ type: 'sdk', name: 'chat' });
     const options = chatOptions(cfg, METRO_CONFIG, null, () => Promise.resolve({ behavior: 'deny', message: 'no' }), {}, server);
     expect(Object.keys(options.mcpServers ?? {})).toEqual(['metro', 'chat']);
-    expect(options.allowedTools).toEqual([SHARE_TOOL, RENAME_TOOL, TAGS_TOOL, MEMORY_ROUTINE_TOOL]);
+    expect(options.allowedTools).toEqual([SHARE_TOOL, RENAME_TOOL, TAGS_TOOL, MEMORY_ROUTINE_TOOL, 'mcp__metro__session_list', 'mcp__metro__session_read', 'mcp__metro__session_send']);
     expect(SHARE_TOOL).toBe('mcp__chat__share_file');
     expect(RENAME_TOOL).toBe('mcp__chat__rename_chat');
     expect(TAGS_TOOL).toBe('mcp__chat__chat_tags');

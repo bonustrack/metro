@@ -11,7 +11,9 @@ export interface LinkReader {
 
 const partTexts = (parts: readonly ChatPart[]): string[] => parts.flatMap((part) => (part.type === 'text' ? [part.text] : []));
 
-const textsOf = (view: MessageView): string[] => [...(view.text === null ? [] : [view.text]), ...partTexts(view.reply?.parts ?? [])];
+const wroteTo = (view: MessageView): string[] => (view.event?.kind === 'wrote' ? [view.event.to] : []);
+
+const textsOf = (view: MessageView): string[] => [...(view.text === null ? [] : [view.text]), ...(view.via === undefined ? [] : [view.via]), ...wroteTo(view), ...partTexts(view.reply?.parts ?? [])];
 
 const namesChat = (view: MessageView): boolean => textsOf(view).some((text) => chatLinkSpans(text).length > 0);
 
@@ -25,6 +27,8 @@ async function titlesFor(db: Database, keys: ChatKeys, reader: LinkReader, views
 const shownTo = (view: MessageView, titles: ReadonlyMap<string, string>): MessageView => ({
   ...view,
   text: view.text === null ? null : retitled(view.text, titles),
+  ...(view.via === undefined ? {} : { via: retitled(view.via, titles) }),
+  ...(view.event?.kind === 'wrote' ? { event: { ...view.event, to: retitled(view.event.to, titles) } } : {}),
   reply: view.reply === null ? null : { ...view.reply, parts: view.reply.parts.map((part) => (part.type === 'text' ? { ...part, text: retitled(part.text, titles) } : part)) },
 });
 

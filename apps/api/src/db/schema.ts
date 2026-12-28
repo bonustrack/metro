@@ -183,8 +183,10 @@ export const chatMessages = pgTable(
     answeredBy: text('answered_by'),
     body: text('body').notNull(),
     at: bigint('at', { mode: 'number' }).notNull(),
+    fromChat: text('from_chat'),
+    hops: integer('hops'),
   },
-  (t) => [uniqueIndex('chat_messages_seq_idx').on(t.chat, t.seq), uniqueIndex('chat_messages_reply_idx').on(t.chat, t.replyTo)],
+  (t) => [uniqueIndex('chat_messages_seq_idx').on(t.chat, t.seq), uniqueIndex('chat_messages_reply_idx').on(t.chat, t.replyTo), index('chat_messages_from_idx').on(t.fromChat, t.at).where(sql`${t.fromChat} is not null`)],
 );
 
 export const chatReads = pgTable(

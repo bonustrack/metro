@@ -6,7 +6,9 @@ import { log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { sendJson } from '@metro-labs/http/api-http';
 import type { AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';
-import { agentFailure, signedRequest, type AgentRequestDeps } from '../agent-request.js';
+import { agentFailure, signedRequest } from '../agent-request.js';
+import { agentChat, type AgentChatsDeps } from './agent-chat.js';
+import { BETWEEN } from './between.js';
 import type { Database } from '../db/client.js';
 import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
 import { agentRenamesSince, appendMessage, appendPost, chatOf, messageOf, replaceReply, replyOf, setWorkersUntil, updateChat, userMessagesAmong, type ChatRow, type MessageRow } from '../db/chats.js';
@@ -17,7 +19,7 @@ import { setRunState } from '../db/routines.js';
 import { chatSessionIdOf } from '@metro-labs/core/session-paths';
 import { chatHistory } from './agent-history.js';
 import { chatTitleOf, noteRename } from './write.js';
-import { keysOf, type ChatsDeps } from './read.js';
+import { keysOf } from './read.js';
 import { saveChatTags, tagsChangeOf } from './tags.js';
 import { tagOptions, tagsOfChat } from '../db/chat-tags.js';
 
@@ -43,7 +45,7 @@ const TOO_MANY = `the agent already posted ${String(POSTS_PER_HOUR)} messages in
 const TOO_MANY_TAG_CHANGES = `the agent already changed this chat ${String(TAG_CHANGES_PER_HOUR)} times in the last hour`;
 const TOO_MANY_RENAMES = `the agent already renamed this chat ${String(RENAMES_PER_HOUR)} times in the last hour`;
 
-export type AgentChatsDeps = ChatsDeps & AgentRequestDeps;
+export type { AgentChatsDeps } from './agent-chat.js';
 
 const NOT_FOUND = 'no such chat message for this agent';
 const ANSWERS_MAX = 2 * CHAT_QUEUE_MAX;
@@ -177,15 +179,6 @@ async function saveWorkers(deps: AgentChatsDeps, identity: AgentKeyRow, body: un
   return { running: input.running };
 }
 
-async function agentChat(db: Database, identity: AgentKeyRow, body: unknown): Promise<{ chat: ChatRow; input: Record<string, unknown> }> {
-  const input = isRecord(body) ? body : {};
-  const chatId = parseId(input.chat);
-  if (chatId === null) throw new ApiError('chat is required', 400);
-  const found = await chatOf(db, identity.owner, chatId);
-  if (found?.agent !== identity.agent) throw new ApiError('no such chat for this agent', 404);
-  return { chat: found, input };
-}
-
 async function saveTags(deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown): Promise<Record<string, unknown>> {
   const db = deps.db();
   const { chat } = await agentChat(db, identity, body);
@@ -234,6 +227,7 @@ const SAVES: Record<string, (deps: AgentChatsDeps, identity: AgentKeyRow, body: 
   [SESSION_PATH]: saveSession,
   [SESSION_READ_PATH]: readSession,
   [HISTORY_PATH]: readHistory,
+  ...BETWEEN,
 };
 
 export function handleAgentChatsRequest(req: IncomingMessage, res: ServerResponse, deps: AgentChatsDeps): boolean {

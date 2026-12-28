@@ -24,6 +24,7 @@ describe('going through my own messages with the arrows', () => {
   test('the history is what this person wrote, oldest first, with no reply, nobody else, no empty text and no repeat in a row', () => {
     const thread = [said('a', 'user', 'me', 'first'), said('b', 'assistant', null, 'a reply'), said('c', 'user', 'me', 'second'), said('d', 'user', 'other', 'theirs'), said('e', 'user', 'me', 'second'), said('f', 'user', 'me', '  '), said('g', 'user', 'me', null)];
     expect(ownTexts(thread, 'me')).toEqual(['first', 'second']);
+    expect(ownTexts([...thread, { ...said('h', 'user', 'me', 'from another chat'), via: '[#Build](https://metro.box/#/o/chat/chat0000002)' }], 'me')).toEqual(['first', 'second']);
     expect(ownTexts(thread, 'other')).toEqual(['theirs']);
     expect(ownTexts(thread, null)).toEqual([]);
   });

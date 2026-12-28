@@ -26,7 +26,7 @@ function TryAgain({ live, count, onRetry }: { live: LiveTurn; count: number; onR
   return (
     <Column gap={10} align="start">
       <Text size="sm" color="secondary">{live.phase === 'missing' ? unanswered(count) : (live.error ?? 'The agent could not be reached.')}</Text>
-      <Button color="secondary" size="sm" label="Try again" loading={busy} disabled={busy} onPress={retry} />
+      {live.again === 'send' && count === 0 ? null : <Button color="secondary" size="sm" label="Try again" loading={busy} disabled={busy} onPress={retry} />}
       {failed === null ? null : <Text size="sm" color="danger">{failed}</Text>}
     </Column>
   );

@@ -65,7 +65,7 @@ export function replyWaits(messages: readonly ChatMessage[]): Map<string, number
   return waits;
 }
 
-export const retryList = (run: readonly ChatMessage[], target: ChatMessage, queue: boolean): readonly ChatMessage[] => (queue ? run : [target]);
+export const retryList = (run: readonly ChatMessage[], target: ChatMessage, queue: boolean): readonly ChatMessage[] => (queue ? run : [target]).filter((message) => message.via === undefined);
 
 export function threadOrder(messages: readonly ChatMessage[]): ChatMessage[] {
   const anchors = anchorsOf(messages);

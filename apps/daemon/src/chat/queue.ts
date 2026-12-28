@@ -1,5 +1,6 @@
 import { CHAT_QUEUE_MAX, type ChatEffort, type ChatModel, type ChatSender } from '@metro-labs/core/chat';
 import type { ChatAside } from '@metro-labs/core/chat-mentions';
+import { sessionMessageText, type SessionMessage } from '@metro-labs/core/chat-sessions';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { EphemeralHistory } from './ephemeral.js';
 import type { MissingFile, TurnFile } from './files.js';
@@ -27,13 +28,15 @@ export interface TurnInput {
   goOn?: GoOnInput;
   ephemeral?: boolean;
   history?: EphemeralHistory | null;
+  via?: SessionMessage;
 }
 
 const FULL = `The agent already has ${String(CHAT_QUEUE_MAX)} messages waiting in this chat. Wait for its reply, or stop it.`;
 
-const messageOf = ({ prompt, from, files = [], missing = [], asides = [] }: TurnInput): Record<string, unknown> => ({
-  prompt,
-  from,
+const saidBy = ({ prompt, from, via }: TurnInput): Record<string, unknown> => (via === undefined ? { prompt, from } : { prompt: sessionMessageText(via, prompt) });
+
+const messageOf = ({ files = [], missing = [], asides = [], ...input }: TurnInput): Record<string, unknown> => ({
+  ...saidBy(input),
   ...(files.length === 0 ? {} : { files }),
   ...(missing.length === 0 ? {} : { missing }),
   ...(asides.length === 0 ? {} : { asides }),

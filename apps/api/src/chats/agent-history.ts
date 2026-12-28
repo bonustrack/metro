@@ -16,7 +16,7 @@ interface ToolCall {
   result: string | null;
 }
 
-interface HistoryEntry {
+export interface HistoryEntry {
   role: 'person' | 'agent';
   name: string | null;
   text: string;
@@ -39,11 +39,16 @@ const callsOf = (parts: readonly ChatPart[]): ToolCall[] =>
     .flatMap((part) => (part.type === 'tool' && part.worker === undefined ? [{ name: part.name, input: clipped(part.input, INPUT_MAX), result: part.result === null ? null : clipped(part.result, RESULT_MAX) }] : []))
     .slice(0, CALLS_MAX);
 
-function entryOf(view: MessageView, people: ReadonlyMap<string, Person>): HistoryEntry | null {
+const speakerOf = (view: MessageView, people: ReadonlyMap<string, Person>): string => {
+  const { name } = senderOf(view.author === null ? undefined : people.get(view.author));
+  return view.via === undefined ? name : `You, from another chat of yours, for ${name}`;
+};
+
+export function entryOf(view: MessageView, people: ReadonlyMap<string, Person>): HistoryEntry | null {
   if (view.role === 'user' && view.aside !== true) {
     const files = view.files.map((file) => `[file: "${file.name}"]`);
     const text = [view.text ?? '', ...files].filter((line) => line.trim() !== '').join('\n');
-    return text === '' ? null : { role: 'person', name: senderOf(view.author === null ? undefined : people.get(view.author)).name, text: clipped(text, TEXT_MAX), tools: [], calls: [] };
+    return text === '' ? null : { role: 'person', name: speakerOf(view, people), text: clipped(text, TEXT_MAX), tools: [], calls: [] };
   }
   if (view.role !== 'assistant' || view.reply === null) return null;
   const text = said(view.reply.parts);

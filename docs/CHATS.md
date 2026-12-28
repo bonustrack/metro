@@ -2331,3 +2331,34 @@ daemon (where it sends its signed requests), plus `METRO_AUTH_BASE` for the sign
 ## Video jobs
 
 Claude, Codex and agy use `generate_video` through the same chat MCP session. Only the request fingerprint is shown as the tool input in the chat record. The asker's approval card shows the prompt, options, price and frame paths. With a `video` picker it matches `video.request` to the original fingerprint so the same card survives a change. A pick asks the box for a new price without answering. When the model does not support the requested duration, resolution or audio, the card shows the closest settings it supports with their price, and only those can run. The agent repeats its original call, and the box reports the model it actually queued, and says that the person chose it on the card when it is not the one the agent asked for, with any settings that changed. Once approved, the tool queues the job and returns without waiting for generation. The daemon reads frames as the agent, streams the MP4 to `~/videos/video-<id>.mp4` as the agent and sends a signed follow-up to the original chat. It uses `ChatFiles.share` up to 64 MB. Larger files stay on disk with a note in chat. Failures use the same follow-up, without provider text. A submit refused on its first attempt created no job, so the follow-up says that nothing was charged. After an earlier attempt without a receipt, or once the recovery window has closed, the outcome is unknown, so it warns of a possible charge and says to check the activity on OpenRouter first.
+
+## Messages between chats (2026-12-28)
+
+Step 3 of `docs/METRO-WORKERS.md`. An agent's chat can list, read and write to its other chats of
+the same project, on every model.
+
+- **Three tools on the daemon's `/mcp`**, `session_list`, `session_read` and `session_send`
+  (`mcp/session-tools.ts`), listed and callable only in a chat session that names its turn stream,
+  never in a private chat, the main session or for an access key. They are `UNGATED`: the rules
+  below are api.metro.box's.
+- **The call works for one person**, whom the daemon finds as for a connector call (`callAskers`).
+  With nobody or several people, it is refused.
+- **api.metro.box decides on every call** (`chats/between.ts`, `/api/agents/chats/sessions/list`,
+  `read` and `send`, signed): the chat is this agent's, the person wrote in it and is a member of
+  the organization (never a guest), it has a project, and the other chat has the same agent, the
+  same project and is open to that person, with the right to write for a send. Any other chat is one
+  and the same 404.
+- **A sent message is a user row of the other chat**, with that person as its `author`, `from_chat`
+  and `hops` (`0077_chat_message_from`), and a sealed `via`, the link of the sending chat. It runs
+  on the model the other chat used last. The sending chat gets a `wrote` line. Both links follow the
+  title rules of `#` links, so a reader who cannot open the other chat reads "a chat you cannot
+  open".
+- **The daemon starts the turn itself** (`chat/between.ts`): a closed chat is started, a busy one
+  queues the message, a restart keeps it. The session reads it as a `Metro:` turn with a
+  `<session-message>` tag and no person (`sessionMessageText`), so it is never taken for a person or
+  an admin, and it approves nothing. Its rights are those of the person the sending turn worked for.
+- **No endless talk**: a chain stops after 6 messages with no person writing, and a chat sends 20
+  an hour.
+- **On the page** the message shows with the agent's face and "From #Title". It has no Try again:
+  the ticket route answers 409 for it, since no browser may send it.
+- An agent on an older version has no such tools, and nothing else changes for it.

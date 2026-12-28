@@ -55,6 +55,7 @@ export class ChatTurns {
   readonly liveChats = (): string[] => [...this.procs.keys()].filter((chat) => !this.isEphemeral(chat));
   readonly workingCount = (): number => [...this.procs.values()].filter((proc) => this.live.working(proc.chat)).length;
   readonly restore = (): void => { this.left.restore(); };
+  readonly hold = (input: TurnInput): void => { this.enqueue(input); this.left.took(input); this.pump(); };
 
   async closeAll(note: string, waitMs: number, forget = false): Promise<void> {
     this.left.close(forget);
@@ -367,10 +368,7 @@ export class ChatTurns {
     if (!this.procs.has(proc.chat)) this.left.later(proc.chat);
   }
 
-  private clearCap(id: string): void {
-    clearTimeout(this.caps.get(id));
-    this.caps.delete(id);
-  }
+  private readonly clearCap = (id: string): void => { clearTimeout(this.caps.get(id)); this.caps.delete(id); };
 
   private async share(proc: ChatProcess, value: Record<string, unknown>): Promise<void> {
     const turn = turnOf(proc, value.r);

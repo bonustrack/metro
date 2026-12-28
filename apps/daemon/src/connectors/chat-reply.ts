@@ -9,6 +9,8 @@ const POST_PATH = '/api/agents/chats/post';
 const TITLE_PATH = '/api/agents/chats/title';
 const TAGS_PATH = '/api/agents/chats/tags';
 const WORKERS_PATH = '/api/agents/chats/workers';
+const SESSIONS_PATH = '/api/agents/chats/sessions';
+const SESSIONS_ANSWER_MAX = 1024 * 1024;
 const TIMEOUT_MS = 30_000;
 const RETRIED: ReadonlySet<number> = new Set([401, 408, 425, 429]);
 
@@ -35,6 +37,11 @@ export function postChatTags(chat: string, change: ChatTagsChange, api: MetroApi
 export async function postChatWorkers(chat: string, running: boolean, api: MetroApi = METRO_API, key: AgentKey | null = readAgentKey()): Promise<void> {
   if (key === null) throw new Error('this box has no agent key yet, so metro.box cannot show that workers run');
   await agentCall(api, key, WORKERS_PATH, { chat, running }, { timeoutMs: TIMEOUT_MS });
+}
+
+export function postChatSessions(act: 'list' | 'read' | 'send', body: Record<string, unknown>, api: MetroApi = METRO_API, key: AgentKey | null = readAgentKey()): Promise<Record<string, unknown>> {
+  if (key === null) return Promise.reject(new ApiError('This server is not linked to metro.box yet, so this chat can reach no other chat.', 409));
+  return agentCall(api, key, `${SESSIONS_PATH}/${act}`, body, { timeoutMs: TIMEOUT_MS, answerMax: SESSIONS_ANSWER_MAX });
 }
 
 export const enrolledServer = (key: AgentKey | null = readAgentKey()): string | null => key?.enrollment?.server ?? null;

@@ -1,3 +1,4 @@
+import { neutralTags } from '@metro-labs/core/chat-tags-text';
 import { isRecord } from '@metro-labs/core/is-record';
 
 const ENTRIES_MAX = 1_000;
@@ -52,14 +53,12 @@ export function earlierOf(raw: unknown, older: unknown): Earlier | null {
   return entries.length === 0 ? null : { entries, older: countOf(older) + Math.max(0, raw.length - ENTRIES_MAX) };
 }
 
-const neutral = (text: string): string => text.replace(/[<\uFF1C\uFE64](?=[\s/\uFF0F]*chat[\p{Pd}\p{Cf}\s_]*(message|history))/giu, '&lt;');
-
 const callText = (call: ToolCall): string => `[tool ${call.name}] ${call.input}${call.result === null ? '' : `\n[result] ${call.result}`}`;
 
 function line(entry: HistoryEntry): string {
   const who = entry.role === 'agent' ? 'You' : (entry.name ?? 'A person');
   const steps = entry.calls.length > 0 ? entry.calls.map(callText) : entry.tools.length === 0 ? [] : [`[tools: ${entry.tools.join(', ')}]`];
-  return neutral([`${who}: ${entry.text.trim()}`, ...steps].join('\n'));
+  return neutralTags([`${who}: ${entry.text.trim()}`, ...steps].join('\n'));
 }
 
 const leftOut = (older: number): string => (older === 0 ? '' : ` The ${String(older)} oldest of them are left out here.`);

@@ -1,5 +1,6 @@
 import { isRecord } from './is-record.js';
 import { askedFieldsOf, type ChatAnswers, type ChatQuestion } from './chat-question.js';
+import { chatWroteOf, type ChatWroteEvent } from './chat-links.js';
 import { chatTagsEventOf, type ChatTagsEvent } from './chat-tags.js';
 
 export const CHAT_TEXT_MAX = 20_000;
@@ -207,7 +208,6 @@ const startOf = (raw: unknown): Pick<ToolPart, 'since'> => (typeof raw === 'numb
 function toolPartOf(raw: Record<string, unknown>): ToolPart | null {
   const id = matching(raw.id, NAME_RE);
   const name = matching(raw.name, NAME_RE);
-
   if (id === null || name === null) return null;
   const result = str(raw.result, TOOL_TEXT_MAX);
   const input = name === 'mcp__metro__generate_video' ? JSON.stringify({ video_request: /Video request: ([a-zA-Z0-9_-]{43})/.exec(result ?? '')?.[1] }) : str(raw.input, TOOL_TEXT_MAX) ?? '';
@@ -339,7 +339,7 @@ export type ChatEvent =
   | { kind: 'public'; on: boolean }
   | { kind: 'access'; readers: string[]; writers: string[] }
   | { kind: 'roles'; readers: string[]; writers: string[]; removed: string[] }
-  | ChatTagsEvent;
+  | ChatTagsEvent | ChatWroteEvent;
 
 const EVENT_PEOPLE_MAX = 50;
 const USER_ID_MAX = 100;
@@ -388,7 +388,7 @@ function sharingOf(raw: Record<string, unknown>): ChatEvent | null {
   if (raw.kind === 'shared') return sharedOf(raw);
   if (raw.kind === 'public' && typeof raw.on === 'boolean') return { kind: 'public', on: raw.on };
   if (raw.kind === 'roles') return rolesOf(raw);
-  return raw.kind === 'access' ? accessOf(raw) : null;
+  return raw.kind === 'access' ? accessOf(raw) : chatWroteOf(raw);
 }
 
 export function chatEventOf(raw: unknown): ChatEvent | null {

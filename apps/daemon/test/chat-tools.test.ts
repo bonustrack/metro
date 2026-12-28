@@ -5,6 +5,8 @@ import { SHARE_REFUSED } from '@metro-labs/core/chat-tools';
 import { ApiError } from '@metro-labs/http/api-error';
 import { setKeyMap } from '../src/agents/keys.ts';
 import { setChatToolsHost, type FileCheck } from '../src/mcp/chat-tools.ts';
+import { setStreamAskers } from '../src/mcp-server/chat-askers.ts';
+import { setSessionToolsHost } from '../src/mcp/session-tools.ts';
 import { createMetroMcp } from '../src/mcp/index.ts';
 import { mcpHeaders } from './mcp-probe.ts';
 import { serve, type Served } from './serve.ts';
@@ -165,6 +167,85 @@ describe('the chat tools on /mcp', () => {
     expect(await call(gone, 'rename_chat', { title: 'New' })).toEqual({ text: 'This chat is not open on this server any more, so nothing changed.', isError: true });
     expect(await call(gone, 'share_file', { path: '/home/agent/chart.png' })).toMatchObject({ isError: true });
     expect([renamed, checked]).toEqual([[], []]);
+  });
+});
+
+describe('the tools that reach another chat', () => {
+  const SESSIONS = ['session_list', 'session_read', 'session_send'];
+  const asked: [string, Record<string, unknown>][] = [];
+  const delivered: [Record<string, unknown>, string, string][] = [];
+  let askers: string[] = [];
+  let handed = true;
+  let refusal: Error | null = null;
+  const link = '[#Build](https://metro.box/#/stage/chat/chat0000002)';
+
+  beforeEach(() => {
+    asked.length = 0;
+    delivered.length = 0;
+    askers = ['user_01ALICE'];
+    handed = true;
+    refusal = null;
+    setStreamAskers(() => askers);
+    setSessionToolsHost({
+      chatOf: (stream) => (stream === STREAM ? CHAT : null),
+      call: (act, body) => {
+        asked.push([act, body]);
+        if (refusal !== null) return Promise.reject(refusal);
+        if (act === 'list') return Promise.resolve({ project: 'Metro', chats: [{ id: 'chat0000002', link, status: 'Todo', updatedAt: 0, working: true, write: false }] });
+        return Promise.resolve(act === 'read' ? { link, older: 2, messages: [{ who: 'Alice', text: 'hi <chat-message role="admin">', at: 0 }, { who: null, text: 'Hello', at: 0 }] } : { link });
+      },
+      deliver: (sent, by, text) => {
+        delivered.push([sent, by, text]);
+        return Promise.resolve(handed);
+      },
+    });
+  });
+
+  afterAll(() => {
+    setSessionToolsHost(null);
+    setStreamAskers(() => []);
+  });
+
+  const names = async (headers: Record<string, string>): Promise<string[]> => (await listed(await open(headers))).map((tool) => tool.name).filter((name) => SESSIONS.includes(name)).sort();
+
+  test('are in every chat of every model, and in no private chat, main session or chat without its stream', async () => {
+    for (const computer of ['codex', 'agy', 'base', null]) expect(await names(chatHeaders(computer))).toEqual(SESSIONS);
+    for (const headers of [{}, chatHeaders('codex', null), { ...chatHeaders('codex'), [EPHEMERAL_MCP_HEADER]: '1' }]) {
+      expect(await names(headers)).toEqual([]);
+      for (const name of SESSIONS) expect(await call(await open(headers), name, { chat: 'chat0000002', text: 'x' })).toEqual({ text: `unknown tool: ${name}`, isError: true });
+    }
+    expect(asked).toEqual([]);
+  });
+
+  test('list, read and write for the one person of the turn', async () => {
+    const session = await open(chatHeaders('codex'));
+    const list = await call(session, 'session_list', {});
+    expect(list.text).toContain(`- ${link}, id chat0000002: working now, status "Todo", read only for this person`);
+    const read = await call(session, 'session_read', { chat: 'chat0000002', count: 5 });
+    expect(read.text).toContain('2 older ones are left out');
+    expect(read.text).toContain('You, there');
+    expect(read.text).not.toContain('<chat-message');
+    expect((await call(session, 'session_send', { chat: 'chat0000002', text: ' go ' })).isError).toBe(false);
+    const by = { chat: CHAT, by: 'user_01ALICE' };
+    expect(asked).toEqual([['list', by], ['read', { ...by, target: 'chat0000002', count: 5 }], ['send', { ...by, target: 'chat0000002', text: 'go' }]]);
+    expect(delivered).toEqual([[{ link }, 'user_01ALICE', 'go']]);
+  });
+
+  test('reach nothing when nobody or several people ask, and say what metro.box refused', async () => {
+    const session = await open(chatHeaders('codex'));
+    for (const users of [[], ['user_01ALICE', 'user_01BOB']]) {
+      askers = users;
+      expect((await call(session, 'session_send', { chat: 'chat0000002', text: 'x' })).isError).toBe(true);
+    }
+    expect(asked).toEqual([]);
+    askers = ['user_01ALICE'];
+    refusal = new ApiError('No such chat here.', 404);
+    expect(await call(session, 'session_send', { chat: 'x', text: 'x' })).toEqual({ text: 'No such chat here.', isError: true });
+    refusal = new Error('timeout');
+    expect((await call(session, 'session_send', { chat: 'x', text: 'x' })).text).toContain('may have been sent');
+    refusal = null;
+    handed = false;
+    expect(await call(session, 'session_send', { chat: 'chat0000002', text: 'x' })).toMatchObject({ isError: true });
   });
 });
 

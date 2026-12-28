@@ -10,7 +10,7 @@ const WORKER_ID_RE = /^a[0-9a-f]{16}$/;
 const PARENT = 'main';
 const NAMES_MAX = 2_000;
 
-const REFUSED = 'Metro lets this session write only to its own workers, never to another session. If this is one of your workers, use its agent id.';
+const REFUSED = 'Metro lets this session write only to its own workers, never to another session. If this is one of your workers, use its agent id. In a metro.box chat, session_send writes to another chat of the same project.';
 
 const refused: HookJSONOutput = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: REFUSED } };
 

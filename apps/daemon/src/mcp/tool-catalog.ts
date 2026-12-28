@@ -15,6 +15,7 @@ import { OLD_MEMORY_TOOLS } from './forward-tools.js';
 import { CODEX_DEFS, COMPUTER_DEFS, COMPUTER_TOOLS, computerDefs } from '../computer/tools.js';
 import type { ComputerMode } from '../computer/session.js';
 import { CHAT_TOOL_DEFS, CHAT_TOOLS, PRIVATE_CHAT_TOOLS } from './chat-tools.js';
+import { SESSION_TOOL_DEFS, SESSION_TOOLS } from './session-tools.js';
 
 const defOf = (tool: StationTool): ToolDef => ({
   name: tool.name,
@@ -34,9 +35,9 @@ const LOCAL_DEFS: ToolDef[] = [
   GET_PROFILE_TOOL,
 ];
 
-reserveToolNames([...LOCAL_DEFS.map((def) => def.name), ...COMPUTER_TOOLS, ...CHAT_TOOLS, ...OLD_MEMORY_TOOLS]);
+reserveToolNames([...LOCAL_DEFS.map((def) => def.name), ...COMPUTER_TOOLS, ...CHAT_TOOLS, ...SESSION_TOOLS, ...OLD_MEMORY_TOOLS]);
 
-export const UNGATED: ReadonlySet<string> = new Set<string>(['list_accounts', 'create_upload', ...SERVER_TOOLS, ...COMPUTER_TOOLS, ...CHAT_TOOLS]);
+export const UNGATED: ReadonlySet<string> = new Set<string>(['list_accounts', 'create_upload', ...SERVER_TOOLS, ...COMPUTER_TOOLS, ...CHAT_TOOLS, ...SESSION_TOOLS]);
 
 export const ungated = (name: string): boolean => UNGATED.has(name) || forwardedTool(name) !== undefined;
 
@@ -58,6 +59,7 @@ export const TOOL_DEFS: ToolDef[] = [
   ...COMPUTER_DEFS,
   ...CODEX_DEFS,
   ...CHAT_TOOL_DEFS,
+  ...SESSION_TOOL_DEFS,
   ...[...connectorTools(), ...skillTools([])].map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, ...SERVER_GROUPS[tool.name] })),
 ];
 
@@ -93,10 +95,11 @@ const published = (def: ToolDef, loaded: boolean): PublishedTool => ({
   ...(loaded ? { _meta: ALWAYS_LOAD } : {}),
 });
 
-export const listedTools = (chat = false, computer?: ComputerMode, chatTools = false, ephemeral = false): PublishedTool[] => [
+export const listedTools = (chat = false, computer?: ComputerMode, chatTools = false, ephemeral = false, sessions = false): PublishedTool[] => [
   ...LOCAL_DEFS.filter((def) => (chat && !ephemeral) || def !== VIDEO_TOOL).map((def) => published(def, !chat && ALWAYS_LOADED.has(def.name))),
   ...(computer === undefined ? [] : computerDefs(computer).map((def) => published(def, true))),
   ...(chatTools ? CHAT_TOOL_DEFS.filter((def) => !ephemeral || PRIVATE_CHAT_TOOLS.has(def.name)).map((def) => published(def, true)) : []),
+  ...(sessions && !ephemeral ? SESSION_TOOL_DEFS.map((def) => published(def, true)) : []),
   ...connectorTools().map((tool) => (BOX_LOADED.has(tool.name) ? { ...tool, _meta: ALWAYS_LOAD } : tool)),
 ];
 

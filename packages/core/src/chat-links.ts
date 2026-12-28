@@ -47,3 +47,22 @@ export const retitled = (text: string, titles: ReadonlyMap<string, string>): str
     const title = titles.get(id);
     return title === undefined ? CLOSED_CHAT : token(title, url);
   });
+
+export interface ChatWroteEvent {
+  kind: 'wrote';
+  to: string;
+}
+
+const LINK_MAX = 400;
+
+const wholeLink = (text: string): boolean => {
+  const [span] = chatLinkSpans(text);
+  return span?.start === 0 && span.end === text.length;
+};
+
+export const chatLinkOf = (raw: unknown): string | null => (typeof raw === 'string' && raw.length <= LINK_MAX && (raw === CLOSED_CHAT || wholeLink(raw)) ? raw : null);
+
+export function chatWroteOf(raw: Record<string, unknown>): ChatWroteEvent | null {
+  const to = raw.kind === 'wrote' ? chatLinkOf(raw.to) : null;
+  return to === null ? null : { kind: 'wrote', to };
+}

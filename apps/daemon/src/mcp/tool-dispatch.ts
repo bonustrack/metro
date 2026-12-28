@@ -50,6 +50,7 @@ import type { ComputerResult } from '../computer/media.js';
 import type { ComputerMode } from '../computer/session.js';
 import { generateVideo } from './video-tool.js';
 import { CHAT_TOOLS, PRIVATE_CHAT_TOOLS, runChatTool } from './chat-tools.js';
+import { runSessionTool, SESSION_TOOLS } from './session-tools.js';
 
 interface CallRequest {
   params: { name: string; arguments?: Record<string, unknown>; _meta?: unknown };
@@ -77,7 +78,7 @@ const CORE_DISPATCH: Record<
   get_profile: dispatchGetProfile,
 };
 
-export const toolList = (chat = false, computer?: ComputerMode, chatTools = false, ephemeral = false): { tools: PublishedTool[] } => ({ tools: listedTools(chat, computer, chatTools, ephemeral) });
+export const toolList = (chat = false, computer?: ComputerMode, chatTools = false, ephemeral = false, sessions = false): { tools: PublishedTool[] } => ({ tools: listedTools(chat, computer, chatTools, ephemeral, sessions) });
 
 let schemaSignature: { version: string; value: string } | undefined;
 
@@ -183,12 +184,14 @@ async function chatAskersOf(name: string, a: Record<string, unknown>, meta: unkn
   return channelDecision(name, a).access === 'ask' ? callAskers(meta, hooks.stream) : [];
 }
 
+const SESSION_ONLY = [COMPUTER_TOOLS, CHAT_TOOLS, SESSION_TOOLS];
+
 async function runTool(
   req: CallRequest,
   hooks: ToolHooks,
 ): Promise<ToolResult> {
   const name = req.params.name;
-  if (declaredGroup(name) === undefined || COMPUTER_TOOLS.has(name) || CHAT_TOOLS.has(name)) return errResult(`unknown tool: ${name}`);
+  if (declaredGroup(name) === undefined || SESSION_ONLY.some((tools) => tools.has(name))) return errResult(`unknown tool: ${name}`);
   const given = givenCall(req.params.arguments);
   if (given === undefined) return errResult(ACCOUNT_SHAPE);
   const { args: a, approval } = given;
@@ -309,6 +312,13 @@ const chatToolHandler = (req: CallRequest, hooks: ToolHooks): Promise<ToolResult
   return runChatTool(req.params.name, req.params.arguments ?? {}, hooks.stream);
 };
 
+async function sessionToolHandler(req: CallRequest, hooks: ToolHooks): Promise<ToolResult> {
+  const { name, arguments: args = {} } = req.params;
+  if (hooks.chat !== true || hooks.stream === undefined || hooks.ephemeral === true) return errResult(`unknown tool: ${name}`);
+  settlePromptsFor(name, args);
+  return runSessionTool(name, args, hooks.stream, await callAskers(req.params._meta, hooks.stream));
+}
+
 const TOOL_LIST_CHANGED = 'notifications/tools/list_changed';
 
 export interface SchemaNotice {
@@ -327,7 +337,7 @@ export function registerToolHandlers(
 ): void {
   server.setRequestHandler(ListToolsRequestSchema, () => {
     notice?.markCurrent();
-    return toolList(hooks.chat === true, hooks.computer?.mode, hooks.chatTools === true, hooks.ephemeral === true);
+    return toolList(hooks.chat === true, hooks.computer?.mode, hooks.chatTools === true, hooks.ephemeral === true, hooks.chat === true && hooks.stream !== undefined);
   });
   server.setRequestHandler(
     CallToolRequestSchema,
@@ -342,6 +352,7 @@ export function registerToolHandlers(
       if (OLD_MEMORY_TOOLS.has(name)) return Promise.resolve(errorResult(OLD_MEMORY_TOOL));
       if (COMPUTER_TOOLS.has(name)) return computerToolHandler(req, hooks);
       if (CHAT_TOOLS.has(name)) return chatToolHandler(req, hooks);
+      if (SESSION_TOOLS.has(name)) return sessionToolHandler(req, hooks);
       if (SERVER_TOOLS.has(name)) return connectorToolHandler(req, hooks);
       return forwardedTool(name) === undefined ? callToolHandler(req, hooks) : forwardedToolHandler(req, hooks);
     }) as Parameters<typeof server.setRequestHandler>[1],

@@ -301,7 +301,8 @@ export async function retryTicket(deps: ChatsDeps, caller: Caller, rawId: string
   const open = await openChat(deps, caller, rawId);
   writable(open);
   const message = await retried(deps, caller, open.row.id, rawMessage);
-  const { text, files } = messageView(open.keys, caller.owner, message);
+  const { text, files, via } = messageView(open.keys, caller.owner, message);
+  if (via !== undefined) throw new ApiError('This message came from another chat of the agent. Write here to have the agent answer it.', 409);
   if (text === null) throw new ApiError('This message could not be read, so it cannot be sent again.', 409);
   const [author] = await peopleOf(deps.db(), [message.author ?? caller.session.userId]);
   await touchChat(deps.db(), open.row.id, deps.now());

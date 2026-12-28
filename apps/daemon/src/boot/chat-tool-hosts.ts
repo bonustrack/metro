@@ -1,0 +1,27 @@
+import { ApiError } from '@metro-labs/http/api-error';
+import { deliverBetween } from '../chat/between.js';
+import type { ChatFiles } from '../chat/files.js';
+import type { ChatTurns } from '../chat/turns.js';
+import { postChatSessions, postChatTags, postChatTitle } from '../connectors/chat-reply.js';
+import { setChatToolsHost } from '../mcp/chat-tools.js';
+import { setSessionToolsHost } from '../mcp/session-tools.js';
+
+const kept = <T>(turns: ChatTurns, chat: string, refusal: string, step: () => Promise<T>): Promise<T> => (turns.isEphemeral(chat) ? Promise.reject(new ApiError(refusal, 403)) : step());
+
+export function installChatTools(turns: ChatTurns, files: ChatFiles): void {
+  setChatToolsHost({
+    chatOf: turns.chatOfStream,
+    poll: turns.poll,
+    rename: (chat, title) => kept(turns, chat, 'Private chats cannot be renamed.', () => postChatTitle(chat, title)),
+    tags: (chat, change) => kept(turns, chat, 'Private chats cannot be tagged.', () => postChatTags(chat, change)),
+    check: (path) => files.check(path),
+  });
+  setSessionToolsHost({
+    chatOf: (stream) => {
+      const chat = turns.chatOfStream(stream);
+      return chat === null || turns.isEphemeral(chat) ? null : chat;
+    },
+    call: postChatSessions,
+    deliver: (sent, by, text) => deliverBetween(turns, sent, by, text),
+  });
+}
