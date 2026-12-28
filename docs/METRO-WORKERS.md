@@ -1,7 +1,10 @@
 # Workers and messages between chats, native to Metro (plan, 2026-12-28)
 
-Status: steps 1 and 2 are live since 2026-12-28 (0.1.0-beta.428). Step 3 is built
-(`docs/CHATS.md`, Messages between chats). Steps 4 and 5 are a plan.
+Status: steps 1 and 2 are live since 2026-12-28 (0.1.0-beta.428). Step 3 is in 0.1.0-beta.429
+(`docs/CHATS.md`, Messages between chats). The first part of step 4 is built (`docs/CHATS.md`,
+Workers on Gemini and ChatGPT): any chat starts Gemini and ChatGPT workers. Still a plan: Claude
+workers started from ChatGPT and Gemini chats, writing to a worker, workers of workers, workers in
+private chats, waiting for memory, and step 5.
 
 Less, 2026-12-28: "we need to implement the same features than what Claude Code has for agent /
 worker / communication etc but it should be native to Metro and available for any other AI model
@@ -36,6 +39,7 @@ the same for every model, on the daemon's `/mcp`, where Codex and `agy` chats al
 
 | Tool | What it does |
 | --- | --- |
+| `worker_options` | Finds the models a worker can run on (built in step 4). |
 | `worker_start` | Starts a worker with a name, a task and, if wanted, a model. Answers at once with its id. |
 | `worker_stop` | Stops one of this chat's workers. |
 | `session_list` | Lists this chat's workers, and the other chats it may write to, by title. |
