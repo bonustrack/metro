@@ -6,8 +6,9 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { AGENT_TOKENS_MAX, tokenHashOf } from './agent-tokens.js';
 import type { Database } from './database.js';
 import { isNotMigrated } from './errors.js';
+import { GATEWAY_NOT_SHARED, requireSeatGateway, seatHasGateway } from './member-access.js';
 import { checkMemberRoom } from './member-tokens.js';
-import { agents, agentTokens, oauthGrantColumns, oauthGrants } from './schema.js';
+import { agents, agentTokens, oauthGrantAccessColumns, oauthGrantColumns, oauthGrants } from './schema.js';
 
 export const GRANT_REQUEST_MS = 15 * 60_000;
 export const GRANT_CODE_MS = 5 * 60_000;
@@ -15,11 +16,19 @@ export const GRANTS_OPEN_MAX = 5000;
 
 export const GRANT_SCOPES = ['connectors', 'memory'] as const;
 
-export type GrantScope = (typeof GRANT_SCOPES)[number];
+export type GrantScope = (typeof GRANT_SCOPES)[number] | 'gateway';
+
+export type RequestedScopes = readonly ['gateway'];
+
+export const GATEWAY_ONLY: RequestedScopes = ['gateway'];
 
 export type OauthGrantRow = typeof oauthGrants.$inferSelect;
 
 const beforeScopes = pgTable('oauth_grants', oauthGrantColumns());
+
+const beforeRequested = pgTable('oauth_grants', { ...oauthGrantColumns(), ...oauthGrantAccessColumns() });
+
+type TakenGrant = typeof beforeRequested.$inferSelect;
 
 export interface GrantRequest {
   clientId: string;
@@ -27,6 +36,7 @@ export interface GrantRequest {
   redirectUri: string;
   codeChallenge: string;
   state: string | null;
+  requested?: RequestedScopes | null;
 }
 
 export type GrantHolder = { agent: string; membership?: undefined } | { membership: string; agent?: undefined };
@@ -51,7 +61,17 @@ export type ApprovedGrant = GrantHolder & {
 
 const gone = (): ApiError => new ApiError('This sign-in request is no longer open. Start again from the app.', 404);
 
-export const grantScopesOf = (stored: readonly string[] | null | undefined): GrantScope[] => GRANT_SCOPES.filter((scope) => scope === 'connectors' || (stored ?? []).includes(scope));
+export function grantScopesOf(stored: readonly string[] | null | undefined): GrantScope[] {
+  const held = stored ?? [];
+  return held.includes('gateway') ? [...GATEWAY_ONLY] : GRANT_SCOPES.filter((scope) => scope === 'connectors' || held.includes(scope));
+}
+
+function approvedScopes(requested: readonly string[] | null, approved: readonly GrantScope[]): GrantScope[] {
+  const gateway = approved.includes('gateway');
+  if (requested === null && gateway) throw new ApiError("This app did not ask to use the organization's AI models.", 400);
+  if (requested !== null && (!gateway || approved.length !== 1)) throw new ApiError("This app asked only to use the organization's AI models. Reload the page and try again.", 400);
+  return grantScopesOf(approved);
+}
 
 export function redirectWith(uri: string, params: Record<string, string | null>): string {
   const url = new URL(uri);
@@ -59,12 +79,23 @@ export function redirectWith(uri: string, params: Record<string, string | null>)
   return url.toString();
 }
 
+async function insertRequested(db: Database, row: typeof oauthGrants.$inferInsert): Promise<void> {
+  try {
+    await db.insert(oauthGrants).values(row);
+  } catch (err) {
+    if (isNotMigrated(err)) throw new ApiError('Metro cannot connect apps to AI models yet. Try again in a few minutes.', 503);
+    throw err;
+  }
+}
+
 export async function openGrant(db: Database, request: GrantRequest, now: number): Promise<string> {
   await db.delete(oauthGrants).where(lt(oauthGrants.expiresAt, now));
   if ((await db.$count(oauthGrants, isNull(oauthGrants.codeHash))) >= GRANTS_OPEN_MAX) throw new ApiError('Too many sign-ins are waiting on Metro right now. Try again in a few minutes.', 503);
-  const id = newId();
-  await db.insert(beforeScopes).values({ id, ...request, createdAt: now, expiresAt: now + GRANT_REQUEST_MS });
-  return id;
+  const { requested = null, ...asked } = request;
+  const row = { id: newId(), ...asked, createdAt: now, expiresAt: now + GRANT_REQUEST_MS };
+  if (requested === null) await db.insert(beforeScopes).values(row);
+  else await insertRequested(db, { ...row, requested: [...requested] });
+  return row.id;
 }
 
 const pendingOf = (id: string, now: number) => and(eq(oauthGrants.id, id), isNull(oauthGrants.codeHash), gt(oauthGrants.expiresAt, now));
@@ -85,12 +116,16 @@ async function approveIn(tx: Database, approval: GrantApproval): Promise<string>
   const rows = await tx.select().from(oauthGrants).where(pendingOf(approval.id, approval.now)).for('update');
   const row = rows[0];
   if (row === undefined) throw gone();
-  if (approval.agent === undefined) await checkMemberRoom(tx, approval.owner, approval.membership);
-  else await checkAgent(tx, approval.owner, approval.agent);
+  const scopes = approvedScopes(row.requested, approval.scopes);
+  if (approval.agent !== undefined) await checkAgent(tx, approval.owner, approval.agent);
+  else {
+    await checkMemberRoom(tx, approval.owner, approval.membership);
+    if (scopes.includes('gateway')) await requireSeatGateway(tx, approval.owner, approval.membership);
+  }
   const code = `mcc_${randomBytes(32).toString('base64url')}`;
   await tx
     .update(oauthGrants)
-    .set({ owner: approval.owner, agent: approval.agent ?? null, membership: approval.membership ?? null, createdBy: approval.by, codeHash: tokenHashOf(code), expiresAt: approval.now + GRANT_CODE_MS, scopes: grantScopesOf(approval.scopes) })
+    .set({ owner: approval.owner, agent: approval.agent ?? null, membership: approval.membership ?? null, createdBy: approval.by, codeHash: tokenHashOf(code), expiresAt: approval.now + GRANT_CODE_MS, scopes })
     .where(eq(oauthGrants.id, row.id));
   return redirectWith(row.redirectUri, { code, state: row.state });
 }
@@ -99,16 +134,30 @@ export function approveGrant(db: Database, approval: GrantApproval): Promise<str
   return db.transaction((tx) => approveIn(tx, approval));
 }
 
-export async function denyGrant(db: Database, id: string, now: number): Promise<string> {
-  const rows = await db.delete(oauthGrants).where(pendingOf(id, now)).returning();
-  const row = rows[0];
-  if (row === undefined) throw gone();
-  return redirectWith(row.redirectUri, { error: 'access_denied', error_description: 'The person declined in Metro.', state: row.state });
+export interface GrantRefusal {
+  id: string;
+  owner: string;
+  membership: string | null;
+  now: number;
 }
 
-async function takeGrant(db: Database, codeHash: string): Promise<OauthGrantRow | undefined> {
+async function refusalReason(db: Database, row: OauthGrantRow, refusal: GrantRefusal): Promise<string> {
+  const shared = row.requested === null || refusal.membership === null || (await seatHasGateway(db, refusal.owner, refusal.membership));
+  return shared ? 'The person declined in Metro.' : GATEWAY_NOT_SHARED;
+}
+
+export async function denyGrant(db: Database, refusal: GrantRefusal): Promise<string> {
+  const row = await pendingGrant(db, refusal.id, refusal.now);
+  if (row === null) throw gone();
+  const reason = await refusalReason(db, row, refusal);
+  const dropped = await db.delete(oauthGrants).where(pendingOf(refusal.id, refusal.now)).returning({ id: oauthGrants.id });
+  if (dropped[0] === undefined) throw gone();
+  return redirectWith(row.redirectUri, { error: 'access_denied', error_description: reason, state: row.state });
+}
+
+async function takeGrant(db: Database, codeHash: string): Promise<TakenGrant | undefined> {
   try {
-    const rows = await db.delete(oauthGrants).where(eq(oauthGrants.codeHash, codeHash)).returning();
+    const rows = await db.delete(beforeRequested).where(eq(beforeRequested.codeHash, codeHash)).returning();
     return rows[0];
   } catch (err) {
     if (!isNotMigrated(err)) throw err;
@@ -117,7 +166,7 @@ async function takeGrant(db: Database, codeHash: string): Promise<OauthGrantRow 
   }
 }
 
-function holderOf(row: OauthGrantRow): GrantHolder | null {
+function holderOf(row: TakenGrant): GrantHolder | null {
   if (row.agent !== null && row.membership === null) return { agent: row.agent };
   return row.agent === null && row.membership !== null ? { membership: row.membership } : null;
 }

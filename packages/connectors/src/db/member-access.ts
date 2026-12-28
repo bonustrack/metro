@@ -1,10 +1,13 @@
 import { and, eq, exists, isNull, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { ApiError } from '@metro-labs/http/api-error';
 import { connectorPolicyOf, type ConnectorPolicy } from '@metro-labs/http/connector-policy';
 import type { Database } from './database.js';
 import { memberships } from './member-schema.js';
 import type { MemberIdentity } from './member-tokens.js';
 import { itemGrants, roleMembers, roles } from './role-schema.js';
 import { memberTokens } from './schema.js';
+
+export const GATEWAY_NOT_SHARED = 'The gateway is not shared with you. An admin can allow it.';
 
 const ONE = { one: sql`1` };
 
@@ -49,4 +52,13 @@ export async function gatewayGranted(db: Database, owner: string, membership: st
 
 export async function gatewayAllowed(db: Database, identity: MemberIdentity): Promise<boolean> {
   return identity.admin || gatewayGranted(db, identity.owner, identity.membership);
+}
+
+export async function seatHasGateway(db: Database, owner: string, membership: string): Promise<boolean> {
+  const rows = await db.select({ role: memberships.role }).from(memberships).where(and(eq(memberships.id, membership), eq(memberships.organization, owner))).limit(1);
+  return rows[0] !== undefined && (rows[0].role === 'admin' || (await gatewayGranted(db, owner, membership)));
+}
+
+export async function requireSeatGateway(db: Database, owner: string, membership: string): Promise<void> {
+  if (!(await seatHasGateway(db, owner, membership))) throw new ApiError(GATEWAY_NOT_SHARED, 403);
 }

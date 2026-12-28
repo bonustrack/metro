@@ -10,10 +10,13 @@ export interface ConsentWords {
   access: string;
   connectors: string;
   memory: string;
+  allow: string;
+  caution?: string;
 }
 
 interface ConsentFacts {
   client: string;
+  gateway: boolean;
   organization: string;
   returnTo: string;
   self: boolean;
@@ -35,18 +38,33 @@ const AS_AGENT = {
   memory: 'Its memory, through mcp.metro.box',
 };
 
-function introText(self: boolean, agents: boolean): string {
+const GATEWAY_ACCESS = 'The app gets nothing else. It cannot read connectors or memory.';
+
+function introText({ self, agents, gateway }: ConsentFacts): string {
   if (!self) return 'Choose the agent.';
-  return agents ? 'Choose who it acts as: yourself, or one of your agents.' : 'It acts as you, with what is shared with you.';
+  if (agents) return 'Choose who it acts as: yourself, or one of your agents.';
+  return gateway ? 'It acts as you.' : 'It acts as you, with what is shared with you.';
+}
+
+function gatewayWords(facts: ConsentFacts): Partial<ConsentWords> {
+  if (!facts.gateway) return {};
+  return {
+    title: `${facts.client} wants to use the AI models of ${facts.organization}`,
+    access: GATEWAY_ACCESS,
+    allow: 'Allow',
+    caution: `Allow it only if you started this in ${facts.client} yourself. What it uses counts as your organization's usage.`,
+  };
 }
 
 export function consentWords(facts: ConsentFacts): ConsentWords {
   const title = facts.self ? `Connect ${facts.client} to ${facts.organization}` : `${facts.client} wants to use an agent of ${facts.organization}`;
   return {
     title,
-    text: `${introText(facts.self, facts.agents)} You will be sent back to ${facts.returnTo}.`,
+    text: `${introText(facts)} You will be sent back to ${facts.returnTo}.`,
     choice: facts.self ? 'Acts as' : 'Agent',
+    allow: 'Connect',
     ...(facts.chosen === SELF ? AS_YOU : AS_AGENT),
+    ...gatewayWords(facts),
   };
 }
 
@@ -55,10 +73,13 @@ export function firstChoice(self: boolean, agents: readonly { id: string }[]): s
   return agents.length === 1 ? (agents[0]?.id ?? null) : null;
 }
 
-const scopesOf = (memory: boolean): AppScope[] => (memory ? ['connectors', 'memory'] : ['connectors']);
+export function consentScopes(gateway: boolean, memory: boolean): AppScope[] {
+  if (gateway) return ['gateway'];
+  return memory ? ['connectors', 'memory'] : ['connectors'];
+}
 
-export function consentAnswer(decision: 'allow' | 'deny', chosen: string | null, memory: boolean): AppGrantAnswer | null {
+export function consentAnswer(decision: 'allow' | 'deny', chosen: string | null, scopes: AppScope[]): AppGrantAnswer | null {
   if (decision === 'deny') return { decision };
   if (chosen === null) return null;
-  return chosen === SELF ? { decision, self: true, scopes: scopesOf(memory) } : { decision, agent: chosen, scopes: scopesOf(memory) };
+  return chosen === SELF ? { decision, self: true, scopes } : { decision, agent: chosen, scopes };
 }

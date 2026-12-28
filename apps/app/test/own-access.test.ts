@@ -4,7 +4,7 @@ import type { AgentKey } from '@metro-labs/client/api/agent-keys';
 import type { Approval } from '@metro-labs/client/api/approvals';
 import { AGENT_KEY_WORDS, claudeLabel, flipScope, keyLine, keyReady, OWN_KEY_WORDS } from '../src/lib/key-words.ts';
 import { accessConnector, accessPageState } from '../src/lib/own-access.ts';
-import { consentAnswer, consentWords, firstChoice, SELF } from '../src/lib/app-consent.ts';
+import { consentAnswer, consentScopes, consentWords, firstChoice, SELF } from '../src/lib/app-consent.ts';
 import { phoneBackOf, shellSectionOf } from '../src/lib/shell-sections.ts';
 import { isFocusPage } from '../src/lib/focus-pages.ts';
 import { gateFailureText } from '../src/lib/approval-page.ts';
@@ -71,7 +71,7 @@ describe('the Your access page waits for everything it shows', () => {
 });
 
 describe('Sign in with Metro', () => {
-  const facts = { client: 'Claude', organization: 'Stage Labs', returnTo: 'claude.ai' };
+  const facts = { client: 'Claude', gateway: false, organization: 'Stage Labs', returnTo: 'claude.ai' };
 
   test('Yourself comes first and is chosen by default; without it one agent alone is chosen', () => {
     expect(firstChoice(true, [{ id: 'agent000001' }])).toBe(SELF);
@@ -80,10 +80,11 @@ describe('Sign in with Metro', () => {
   });
 
   test('allowing for yourself sends self, an agent its id, and decline names nobody', () => {
-    expect(consentAnswer('allow', SELF, false)).toEqual({ decision: 'allow', self: true, scopes: ['connectors'] });
-    expect(consentAnswer('allow', 'agent000001', true)).toEqual({ decision: 'allow', agent: 'agent000001', scopes: ['connectors', 'memory'] });
-    expect(consentAnswer('allow', null, true)).toBeNull();
-    expect(consentAnswer('deny', null, true)).toEqual({ decision: 'deny' });
+    expect(consentAnswer('allow', SELF, consentScopes(false, false))).toEqual({ decision: 'allow', self: true, scopes: ['connectors'] });
+    expect(consentAnswer('allow', 'agent000001', consentScopes(false, true))).toEqual({ decision: 'allow', agent: 'agent000001', scopes: ['connectors', 'memory'] });
+    expect(consentAnswer('allow', SELF, consentScopes(true, true))).toEqual({ decision: 'allow', self: true, scopes: ['gateway'] });
+    expect(consentAnswer('allow', null, ['connectors'])).toBeNull();
+    expect(consentAnswer('deny', null, ['connectors'])).toEqual({ decision: 'deny' });
   });
 
   test('the words tell a member the app gets their own access, and an agent keeps the old words', () => {
@@ -96,6 +97,18 @@ describe('Sign in with Metro', () => {
     expect(admin.connectors).toBe('Its connectors, through mcp.metro.box');
     const older = consentWords({ ...facts, self: false, agents: true, chosen: null });
     expect(older).toMatchObject({ title: 'Claude wants to use an agent of Stage Labs', text: 'Choose the agent. You will be sent back to claude.ai.', choice: 'Agent' });
+    for (const words of [member, admin, older]) expect([words.allow, words.caution]).toEqual(['Connect', undefined]);
+  });
+
+  test('an app for AI models is told apart: what it uses, that it reads nothing else, and where it goes back', () => {
+    const models = { ...facts, client: 'Heartbeat', returnTo: 'heartbeat', gateway: true, self: true };
+    const member = consentWords({ ...models, agents: false, chosen: SELF });
+    expect(member).toMatchObject({ title: 'Heartbeat wants to use the AI models of Stage Labs', text: 'It acts as you. You will be sent back to heartbeat.', access: 'The app gets nothing else. It cannot read connectors or memory.', allow: 'Allow' });
+    expect(member.note).toContain('Your keys');
+    expect(member.caution).toStartWith('Allow it only if you started this in Heartbeat yourself.');
+    const admin = consentWords({ ...models, agents: true, chosen: 'agent000001' });
+    expect(admin.text).toBe('Choose who it acts as: yourself, or one of your agents. You will be sent back to heartbeat.');
+    expect(admin.access).toBe(member.access);
   });
 });
 

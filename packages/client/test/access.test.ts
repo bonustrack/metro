@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { storeAccount } from '../src/auth/account.js';
 import { createMemberKey, decideAccessApproval, fetchAccessApprovals, fetchMemberKeys, fetchOwnAccess, offeredScopes, revokeMemberKey, revokeOwnKey, toOwnAccess } from '../src/api/access.js';
-import { answerAppGrant } from '../src/api/oauth-grants.js';
+import { answerAppGrant, fetchAppGrant } from '../src/api/oauth-grants.js';
 import { approvalCard } from '../src/api/approval-card.js';
 import { approvalLinkHash } from '../src/api/push-devices.js';
 import { RESERVED_SEGMENTS, namedSegment } from '../src/auth/org-segment.js';
@@ -115,6 +115,23 @@ describe('Sign in with Metro as yourself', () => {
     serve({ redirect: 'https://claude.ai/callback?code=x' });
     expect(await answerAppGrant('gr4nt000001', { decision: 'allow', self: true, scopes: ['connectors', 'memory'] })).toBe('https://claude.ai/callback?code=x');
     expect(calls[0]).toEqual({ url: `${API}/oauth/grants/gr4nt000001`, method: 'POST', body: { decision: 'allow', self: true, scopes: ['connectors', 'memory'] } });
+  });
+});
+
+describe('Sign in with Metro for AI models', () => {
+  const GRANT = { id: 'gr4nt000001', client: 'Heartbeat', returnTo: 'heartbeat', expiresAt: 1_000 };
+
+  test('only an app that asked for the gateway is one for AI models, and an older api never says so', async () => {
+    for (const [requested, gateway] of [[undefined, false], [null, false], [['connectors'], false], [['gateway'], true]] as const) {
+      serve({ grant: { ...GRANT, requested }, admin: false });
+      expect(await fetchAppGrant('gr4nt000001')).toEqual({ ...GRANT, gateway });
+    }
+  });
+
+  test('allowing it sends the gateway alone', async () => {
+    serve({ redirect: 'heartbeat:///metro?code=x' });
+    await answerAppGrant('gr4nt000001', { decision: 'allow', self: true, scopes: ['gateway'] });
+    expect(calls[0]?.body).toEqual({ decision: 'allow', self: true, scopes: ['gateway'] });
   });
 });
 

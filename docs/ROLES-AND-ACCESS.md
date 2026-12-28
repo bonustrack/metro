@@ -160,8 +160,8 @@ The migration of People in the logs and `member_tokens`, alone, before any code 
   member's keys from the member's row.
 - **Sign in with Metro as yourself**: the consent page (`AppConnectPage.tsx`) offers **Yourself** to
   every member, first and chosen by default, and an agent to admins, as today. Allowing for yourself
-  needs no admin and makes a member key (`connectors` and `memory`; `gateway` never through OAuth,
-  as for agents).
+  needs no admin and makes a member key (`connectors` and `memory`; `gateway`, alone, only for
+  an app that asked for it, since 2026-12-28, `docs/MCP-SERVER.md`, AI models only).
 - **mcp.metro.box** accepts a member key: the identity is `{owner, membership, user, tokenId,
   scopes}`, its grants read from Postgres on every call.
   - `tool_search`, `tool_call` and `list_connectors` cover the connectors the member is allowed,

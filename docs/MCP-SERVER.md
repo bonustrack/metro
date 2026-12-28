@@ -268,7 +268,8 @@ per the MCP authorization spec, and the token it issues is an ordinary access ke
   characters and defaults to "An MCP client".
 - **Authorize** checks the signed client and the return address first and answers a plain
   400 page when either is wrong (no redirect to an address it cannot trust); any other
-  error (no PKCE S256, a `resource` that is not mcp.metro.box) goes back to the app as
+  error (no PKCE S256, a `resource` that is not mcp.metro.box, see also AI models only below)
+  goes back to the app as
   `error=…`. A good request opens an `oauth_grants` row (15 minutes; at most 5,000 wait at
   once, then authorize answers 503, since anyone may open one) and sends the browser
   to `https://metro.box/#/connect/<grant id>` (`METRO_APP_URL` overrides the origin).
@@ -302,11 +303,43 @@ per the MCP authorization spec, and the token it issues is an ordinary access ke
   hand. Not done yet: client ID metadata documents (CIMD), and choosing another organization
   on the consent page (switch organization first).
 - **Yourself** (2026-12-09, step 4 of `docs/ROLES-AND-ACCESS.md`): any member may allow a
-  sign-in for themselves, `{decision: 'allow', self: true, scopes}` (same scopes, never
-  `gateway`). The grant then records the member's membership instead of an agent
+  sign-in for themselves, `{decision: 'allow', self: true, scopes}` (same scopes;
+  `gateway` only for an app that asked for it, below). The grant then records the member's membership instead of an agent
   (`oauth_grants.membership`, `0052`), and `/oauth/token` makes a member key
   (`createMemberToken`: `member_tokens`, label the app's name, the grant's scopes, 10 live
   keys per member, the membership checked again). `GET …/grants/<id>` also answers `admin`.
+- **AI models only** (`scope=gateway`, 2026-12-28, for Heartbeat, a phone app that counts
+  calories with the organization's models): the one scope an app can ask for that changes
+  anything. Before it, authorize ignored `scope`, and it still does for no scope, `connectors`,
+  `memory` and unknown words, so Claude, ChatGPT and Cursor see no change.
+  - **What is asked is kept** in `oauth_grants.requested` (`0079`, null for every other
+    sign-in) and `GET …/grants/<id>` answers it as `requested`. The page then shows one row,
+    AI models, says the app gets nothing else and cannot read connectors or memory, and sends
+    `scopes: ['gateway']`.
+  - **Least privilege is held by the server**: `approveGrant` takes exactly `['gateway']` for
+    such a sign-in (an old cached page that sends `connectors` gets a 400 and the grant stays
+    open) and never `gateway` for any other. A check constraint says the same: the approved
+    scopes must be among the requested ones. The key has the `gateway` scope alone, so
+    mcp.metro.box refuses it.
+  - **One purpose per sign-in**: `gateway` with `connectors` or `memory` goes back as
+    `invalid_scope`. Unknown scopes beside it (`offline_access`) are left out, and the `scope`
+    of the token answer says so.
+  - **`resource`** may be absent or `https://gateway.metro.box`. An MCP client always sends the
+    mcp.metro.box one, so it cannot get `gateway` by accident (`invalid_target`), and an app that
+    sends the gateway one to an older mcp.metro.box gets `invalid_target`, never a key for
+    connectors.
+  - **Not advertised**: `scopes_supported` stays `connectors` and `memory` in both documents,
+    because MCP clients ask for every scope they read there. RFC 8414 lets a server leave one out.
+  - **Yourself needs the gateway shared with you** (admins always have it): checked when the
+    person allows it (`requireSeatGateway`, 403), again when the code becomes a key (400
+    `invalid_grant` with the same sentence), and by gateway.metro.box on every call. The page
+    says so before that, and its button goes back to the app with `error=access_denied` and the
+    sentence as `error_description`. For an agent, the admin decides, as for any of its keys.
+  - **Before `0079`** a sign-in for `gateway` answers 503 instead of becoming one for
+    connectors; every other sign-in works.
+  - **Anyone can register any name and app scheme**, and this scope spends the organization's
+    plans. The page shows the return address and asks to allow it only when the person started
+    it in that app. A key is revoked like any other.
 
 ## Member keys (2026-12-09, step 4 of `docs/ROLES-AND-ACCESS.md`)
 
