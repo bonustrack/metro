@@ -1,3 +1,4 @@
+import { chatWorkerSteps } from '../chats/worker-views.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { WORKER_ID_RE } from '@metro-labs/core/chat';
 import { workerParts } from '@metro-labs/core/chat-worker';
@@ -143,6 +144,8 @@ async function chatWorker(deps: SessionPagesDeps, caller: Caller, [rawChat = '',
   if (!WORKER_ID_RE.test(id)) throw noChatWorker();
   const db = deps.db();
   const chat = await readableChat(db, caller, rawChat);
+  const own = await chatWorkerSteps(db, keyOf(deps), chat, id);
+  if (own !== null) return { parts: own };
   const session = await chatSessionOf(db, chat.id);
   const row = session === null ? null : await sessionFileAt(db, chat.agent, `${session}/subagents/agent-${id}.jsonl`);
   if (row?.owner !== caller.owner || row.deletedAt !== null || row.chat !== chat.id) throw noChatWorker();

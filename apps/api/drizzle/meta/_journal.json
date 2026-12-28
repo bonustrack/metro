@@ -547,6 +547,13 @@
       "when": 1799400000000,
       "tag": "0077_chat_message_from",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1799500000000,
+      "tag": "0078_chat_workers",
+      "breakpoints": true
     }
   ]
 }

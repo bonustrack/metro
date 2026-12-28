@@ -120,7 +120,9 @@ export function searchWorkers(accounts: Account[], input: unknown) {
   const args = isRecord(input) ? input : {};
   const query = typeof args.query === 'string' ? args.query.trim().slice(0, 300) : '';
   const offset = typeof args.offset === 'number' && Number.isSafeInteger(args.offset) && args.offset > 0 ? args.offset : 0;
-  return results(accounts, query, offset, args.runner === true);
+  const { runtimes } = args;
+  if (!Array.isArray(runtimes)) return results(accounts, query, offset, false);
+  return results(accounts.filter(({ connection }) => runtimes.includes(runtimeOf(connection))), query, offset, true);
 }
 
 function unavailable(choice: string, reason: string | null): never {

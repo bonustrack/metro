@@ -52,6 +52,7 @@ interface LiveChat {
   seq: number;
   alive: boolean;
   workers: LiveWorker[];
+  pooled: LiveWorker[];
   shells: number;
   models: LiveModelUse[];
   post: Turn | null;
@@ -96,7 +97,7 @@ export class ChatLive {
 
   view(chat: string): LiveView {
     const live = this.chats.get(chat);
-    return live === undefined ? { seq: 0, alive: false, workers: [], post: null } : { seq: live.seq, alive: live.alive, workers: live.workers, post: postOf(live.post), ...(live.models.length === 0 ? {} : { models: live.models }) };
+    return live === undefined ? { seq: 0, alive: false, workers: [], post: null } : { seq: live.seq, alive: live.alive, workers: [...live.workers, ...live.pooled], post: postOf(live.post), ...(live.models.length === 0 ? {} : { models: live.models }) };
   }
 
   async watch(chat: string, after: number, waitMs: number): Promise<LiveView> {
@@ -119,7 +120,7 @@ export class ChatLive {
     live.alive = alive;
     if (!alive) Object.assign(live, { workers: [], shells: 0 });
     this.changed(chat);
-    this.onWorkers?.(chat, this.holding(chat));
+    this.onWorkers?.(chat, this.busy(chat));
   }
 
   workers(chat: string, workers: LiveWorker[]): void {
@@ -128,7 +129,13 @@ export class ChatLive {
     const at = this.clock();
     live.workers = workers.map((worker) => ({ ...worker, since: started.get(worker.id) ?? at }));
     this.changed(chat);
-    this.onWorkers?.(chat, this.holding(chat));
+    this.onWorkers?.(chat, this.busy(chat));
+  }
+
+  pooled(chat: string, workers: LiveWorker[]): void {
+    this.of(chat).pooled = workers;
+    this.changed(chat);
+    this.onWorkers?.(chat, this.busy(chat));
   }
 
   spent(chat: string, use: LiveModelUse): void {
@@ -140,7 +147,11 @@ export class ChatLive {
 
   shells(chat: string, count: unknown): void {
     this.of(chat).shells = typeof count === 'number' && Number.isInteger(count) && count > 0 ? count : 0;
-    this.onWorkers?.(chat, this.holding(chat));
+    this.onWorkers?.(chat, this.busy(chat));
+  }
+
+  private busy(chat: string): boolean {
+    return this.holding(chat) || (this.chats.get(chat)?.pooled.length ?? 0) > 0;
   }
 
   holding(chat: string): boolean {
@@ -167,6 +178,7 @@ export class ChatLive {
     if (live === undefined) return;
     live.alive = false;
     live.workers = [];
+    live.pooled = [];
     live.post = null;
     live.seq += 1;
     for (const wake of [...live.waiters]) wake();
@@ -184,10 +196,10 @@ export class ChatLive {
     const known = this.chats.get(chat);
     if (known !== undefined) return known;
     if (this.chats.size >= CHATS_KEPT) {
-      const quiet = [...this.chats].find(([, live]) => !live.alive && live.post === null && live.waiters.size === 0);
+      const quiet = [...this.chats].find(([, live]) => !live.alive && live.pooled.length === 0 && live.post === null && live.waiters.size === 0);
       if (quiet !== undefined) this.chats.delete(quiet[0]);
     }
-    const made: LiveChat = { seq: 0, alive: false, workers: [], shells: 0, models: [], post: null, waiters: new Set() };
+    const made: LiveChat = { seq: 0, alive: false, workers: [], pooled: [], shells: 0, models: [], post: null, waiters: new Set() };
     this.chats.set(chat, made);
     return made;
   }

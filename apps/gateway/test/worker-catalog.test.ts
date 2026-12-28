@@ -54,9 +54,10 @@ describe('the worker catalog', () => {
     const choice = 'gemini:gemini-4-neon';
     expect(searchWorkers(catalog, { query: choice }).matches[0]?.unavailable).toContain('agy');
     expect(() => workerRoutes(catalog, choice)).toThrow('agy');
-    const found = searchWorkers(catalog, { runner: true });
+    const found = searchWorkers(catalog, { runtimes: ['agy', 'claude'] });
     expect(found.notes).toEqual([]);
     expect(found.matches.map((row) => [row.choice, row.unavailable, row.runtime])).toEqual([[choice, null, 'agy'], ['openrouter:a', null, 'claude']]);
+    expect(searchWorkers(catalog, { runtimes: ['agy', 'codex'] }).matches.map((row) => row.choice)).toEqual([choice]);
     expect(workerStart(catalog, choice)).toEqual({ choice, connection: gemini.id, model: 'gemini-4-neon', runtime: 'agy' });
     expect(() => workerStart(catalog, 'gemini:unknown')).toThrow('cannot answer now');
   });

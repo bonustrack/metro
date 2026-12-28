@@ -51,6 +51,7 @@ import type { ComputerMode } from '../computer/session.js';
 import { generateVideo } from './video-tool.js';
 import { CHAT_TOOLS, PRIVATE_CHAT_TOOLS, runChatTool } from './chat-tools.js';
 import { runSessionTool, SESSION_TOOLS } from './session-tools.js';
+import { runWorkerTool, WORKER_TOOLS } from './worker-tools.js';
 
 interface CallRequest {
   params: { name: string; arguments?: Record<string, unknown>; _meta?: unknown };
@@ -184,7 +185,7 @@ async function chatAskersOf(name: string, a: Record<string, unknown>, meta: unkn
   return channelDecision(name, a).access === 'ask' ? callAskers(meta, hooks.stream) : [];
 }
 
-const SESSION_ONLY = [COMPUTER_TOOLS, CHAT_TOOLS, SESSION_TOOLS];
+const SESSION_ONLY = [COMPUTER_TOOLS, CHAT_TOOLS, SESSION_TOOLS, WORKER_TOOLS];
 
 async function runTool(
   req: CallRequest,
@@ -316,7 +317,7 @@ async function sessionToolHandler(req: CallRequest, hooks: ToolHooks): Promise<T
   const { name, arguments: args = {} } = req.params;
   if (hooks.chat !== true || hooks.stream === undefined || hooks.ephemeral === true) return errResult(`unknown tool: ${name}`);
   settlePromptsFor(name, args);
-  return runSessionTool(name, args, hooks.stream, await callAskers(req.params._meta, hooks.stream));
+  return (WORKER_TOOLS.has(name) ? runWorkerTool : runSessionTool)(name, args, hooks.stream, await callAskers(req.params._meta, hooks.stream));
 }
 
 const TOOL_LIST_CHANGED = 'notifications/tools/list_changed';
@@ -352,7 +353,7 @@ export function registerToolHandlers(
       if (OLD_MEMORY_TOOLS.has(name)) return Promise.resolve(errorResult(OLD_MEMORY_TOOL));
       if (COMPUTER_TOOLS.has(name)) return computerToolHandler(req, hooks);
       if (CHAT_TOOLS.has(name)) return chatToolHandler(req, hooks);
-      if (SESSION_TOOLS.has(name)) return sessionToolHandler(req, hooks);
+      if (SESSION_TOOLS.has(name) || WORKER_TOOLS.has(name)) return sessionToolHandler(req, hooks);
       if (SERVER_TOOLS.has(name)) return connectorToolHandler(req, hooks);
       return forwardedTool(name) === undefined ? callToolHandler(req, hooks) : forwardedToolHandler(req, hooks);
     }) as Parameters<typeof server.setRequestHandler>[1],

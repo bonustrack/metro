@@ -7,7 +7,7 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { closed, ReplySaves } from './saves.js';
 import { WorkLeft } from './work-left.js';
 import { applyShare, shareCopyOf } from './share-line.js';
-import { ChatLive, stopWorkersIn, workersOf, type LiveModelUse, type LiveView } from './live.js';
+import { ChatLive, stopWorkersIn, workersOf, type LiveModelUse, type LiveView, type LiveWorker } from './live.js';
 import { ChatPosts } from './posts.js';
 import { PrivateChats } from './private-chats.js';
 import { isMetaLine, metaLine } from './tags.js';
@@ -140,7 +140,9 @@ export class ChatTurns {
   }
 
   readonly now = (id: string): boolean => hurryIn(this.procs.get(this.chatOf(id) ?? ''), id, this.turns.get(id), this.queues);
-  readonly stopWorkers = (chat: string, worker: string | null = null): boolean => stopWorkersIn(this.procs.get(chat), this.live, worker);
+  readonly stopWorkers = (chat: string, worker: string | null = null): boolean => [this.deps.pool?.().stop(chat, worker), stopWorkersIn(this.procs.get(chat), this.live, worker)].includes(true);
+  readonly pooled = (chat: string, workers: LiveWorker[]): void => { this.live.pooled(chat, workers); };
+  readonly report = (input: TurnInput): Promise<void> => this.ready(input.chat).then(() => { this.route(input); });
 
   answer(id: string, approval: string, decision: ChatDecision, user: string): boolean {
     const turn = this.find(id);
@@ -384,7 +386,7 @@ export class ChatTurns {
   }
 
   private dropGone(chat: string): void {
-    this.left.forget(chat);
+    this.left.gone(chat);
     const dropped = this.queues.take(chat).length;
     const proc = this.procs.get(chat);
     log.warn({ chat, dropped, session: proc !== undefined }, 'chat: metro.box refused a reply because this chat is gone or closed to this agent, so what waits in it is dropped and its session ends');

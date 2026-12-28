@@ -9,11 +9,14 @@ export class WorkLeft {
   private readonly left: Unfinished;
   private readonly goOn: GoOn;
 
-  constructor(deps: ChatRunnerDeps, route: (input: TurnInput) => void, save: (turn: Turn) => void) {
+  constructor(private readonly deps: ChatRunnerDeps, route: (input: TurnInput) => void, save: (turn: Turn) => void) {
     this.left = new Unfinished(deps.unfinished ?? null);
     this.goOn = new GoOn(this.left, {
       load: (chat) => deps.sessions.load(chat),
-      route,
+      route: (input) => {
+        deps.pool?.().follow({ ...input, id: input.goOn?.after ?? input.id });
+        route(input);
+      },
       gaveUp: (chat, after) => { save(notePost(chat, after, GAVE_UP, deps.now())); },
       now: deps.now,
       ...(deps.goOnMs === undefined ? {} : { firstMs: deps.goOnMs, againMs: deps.goOnMs }),
@@ -34,6 +37,7 @@ export class WorkLeft {
 
   took(input: TurnInput): void {
     this.left.took(input);
+    this.deps.pool?.().follow(input);
   }
 
   working(chat: string, busy: boolean): void {
@@ -48,6 +52,11 @@ export class WorkLeft {
     this.goOn.forget(chat);
   }
 
+  gone(chat: string): void {
+    this.forget(chat);
+    this.deps.pool?.().forget(chat);
+  }
+
   stopped(chat: string, current: Turn | undefined, waiting: readonly string[], working: boolean): void {
     this.left.answered(chat, [...(current?.covers ?? []), ...waiting]);
     if (!working) this.left.drop(chat);
@@ -59,6 +68,7 @@ export class WorkLeft {
 
   ended(proc: ChatProcess, turn: Turn, cut: boolean): void {
     if (!turn.asked) return;
+    this.deps.pool?.().reported(turn.id, cut);
     const failed = turn.reply().state === 'error';
     if (proc.stopping === turn.id || (!cut && !failed)) this.left.answered(proc.chat, turn.covers);
     else this.left.told(proc.chat, turn.covers, cut ? 'cut' : 'failed');

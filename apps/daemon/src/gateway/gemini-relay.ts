@@ -5,6 +5,7 @@ import { errMsg, log } from '@metro-labs/core/log';
 import { cameThroughProxy, headerText } from '@metro-labs/http/api-http';
 import { pipeResponse, readBody, watchUpstream } from '@metro-labs/inference/forward';
 import { sendGoogleError } from '@metro-labs/inference/gemini-api';
+import { workerHeaders, type WorkerSide } from './worker-side.js';
 import type { PrivateUsage } from './private-usage.js';
 
 export const GEMINI_PREFIX = '/gemini/';
@@ -28,6 +29,7 @@ export interface GeminiRelayDeps {
   chatAskers?: (chat: string) => string[];
   privateChat?: (chat: string) => boolean;
   usage?: PrivateUsage;
+  workers?: WorkerSide;
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
@@ -62,6 +64,8 @@ function refusalOf(req: IncomingMessage, target: Target | null, deps: GeminiRela
 
 function upstreamHeaders(req: IncomingMessage, target: Target, token: string, deps: GeminiRelayDeps): Record<string, string> {
   const own = Object.fromEntries(PASSED.flatMap((name) => (headerText(req, name) === '' ? [] : [[name, headerText(req, name)]])));
+  const worker = workerHeaders(target.chat, deps.workers);
+  if (worker !== null) return { ...own, ...worker, authorization: `Bearer ${token}` };
   const users = deps.chatAskers?.(target.chat) ?? [];
   return { ...own, ...(deps.privateChat?.(target.chat) === true ? {} : { [CHAT_MCP_HEADER]: target.chat }), ...(users.length === 0 ? {} : { [CHAT_USERS_HEADER]: users.join(',') }), authorization: `Bearer ${token}` };
 }

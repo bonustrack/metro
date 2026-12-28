@@ -1,5 +1,7 @@
+import { fitReply } from '@metro-labs/core/chat';
 import type { ChatTagsChange } from '@metro-labs/core/chat-tags';
 import { ApiError } from '@metro-labs/http/api-error';
+import type { WorkerSaved } from '../chat/worker-pool.js';
 import type { SavedPost, SavedReply } from '../chat/delivery.js';
 import { readAgentKey, type AgentKey } from './agent-key.js';
 import { agentCall, METRO_API, MetroApiRefusal, type MetroApi } from './metro-api.js';
@@ -9,6 +11,8 @@ const POST_PATH = '/api/agents/chats/post';
 const TITLE_PATH = '/api/agents/chats/title';
 const TAGS_PATH = '/api/agents/chats/tags';
 const WORKERS_PATH = '/api/agents/chats/workers';
+const WORKER_PATH = '/api/agents/chats/worker';
+const WORKER_BYTES_MAX = 300 * 1024;
 const SESSIONS_PATH = '/api/agents/chats/sessions';
 const SESSIONS_ANSWER_MAX = 1024 * 1024;
 const TIMEOUT_MS = 30_000;
@@ -37,6 +41,11 @@ export function postChatTags(chat: string, change: ChatTagsChange, api: MetroApi
 export async function postChatWorkers(chat: string, running: boolean, api: MetroApi = METRO_API, key: AgentKey | null = readAgentKey()): Promise<void> {
   if (key === null) throw new Error('this box has no agent key yet, so metro.box cannot show that workers run');
   await agentCall(api, key, WORKERS_PATH, { chat, running }, { timeoutMs: TIMEOUT_MS });
+}
+
+export async function postChatWorker(saved: WorkerSaved, api: MetroApi = METRO_API, key: AgentKey | null = readAgentKey()): Promise<void> {
+  if (key === null) throw new Error('this box has no agent key yet, so metro.box cannot keep the steps of a worker');
+  await agentCall(api, key, WORKER_PATH, { ...saved, reply: fitReply(saved.reply, WORKER_BYTES_MAX) }, { timeoutMs: TIMEOUT_MS });
 }
 
 export function postChatSessions(act: 'list' | 'read' | 'send', body: Record<string, unknown>, api: MetroApi = METRO_API, key: AgentKey | null = readAgentKey()): Promise<Record<string, unknown>> {
