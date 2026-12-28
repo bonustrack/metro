@@ -1,6 +1,7 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { modelFamily, superseded } from '@metro-labs/core/model-family';
-import { WORKER_PREFIX, workerChoice } from '@metro-labs/core/worker-choice';
+import { AGY_RUNTIME, CODEX_RUNTIME } from '@metro-labs/core/runner-link';
+import { WORKER_PREFIX, workerChoice, type WorkerRuntime, type WorkerStart } from '@metro-labs/core/worker-choice';
 import { connectionModels } from '@metro-labs/connectors/connection-models';
 import type { ModelConnectionRow } from '@metro-labs/connectors/db/models';
 import { ListCache } from '@metro-labs/connectors/list-cache';
@@ -31,19 +32,27 @@ interface Option {
   family: string;
   name: string;
   unavailable: string | null;
+  runtime?: WorkerRuntime;
 }
 
-const blocked = (route: Route): string | null => notReady(route) ?? holdOf(route)?.reason ?? null;
+const runtimeOf = ({ provider }: Connection): WorkerRuntime => (provider === 'codex' ? CODEX_RUNTIME : provider === 'gemini' ? AGY_RUNTIME : 'claude');
+
+function missing(route: Route, runner: boolean): string | null {
+  const reason = notReady(route);
+  return runner && reason === GEMINI_AGY_ONLY ? null : reason;
+}
+
+const blocked = (route: Route, runner: boolean): string | null => missing(route, runner) ?? holdOf(route)?.reason ?? null;
 const visible = (connection: Connection, model: ListedModel): boolean => !(connection.provider === 'openrouter' && connection.zdr && model.zdr === false);
 
-function optionsOf(accounts: Account[]): Option[] {
+function optionsOf(accounts: Account[], runner: boolean): Option[] {
   const found = new Map<string, Option>();
   for (const { connection, models } of accounts) {
     for (const model of models) {
       const choice = `${connection.provider}:${model.id}`;
       if (found.get(choice)?.unavailable === null || workerChoice(WORKER_PREFIX + choice) !== choice || !visible(connection, model)) continue;
       const name = model.name.slice(0, 128);
-      found.set(choice, { id: model.id, choice, name, family: modelFamily(`${model.id} ${name}`), unavailable: blocked({ connection, model: model.id }) });
+      found.set(choice, { id: model.id, choice, name, family: modelFamily(`${model.id} ${name}`), unavailable: blocked({ connection, model: model.id }, runner), ...(runner ? { runtime: runtimeOf(connection) } : {}) });
     }
   }
   return [...found.values()];
@@ -61,15 +70,15 @@ function leaders(options: Option[]): Option[] {
   return [...best.values()];
 }
 
-function results(accounts: Account[], query: string, offset: number) {
-  const options = optionsOf(accounts);
+function results(accounts: Account[], query: string, offset: number, runner: boolean) {
+  const options = optionsOf(accounts, runner);
   const words = query.toLowerCase().split(/\s+/);
   const matches = options.filter(({ choice, name, family }) => words.every((word) => `${choice} ${name} ${family}`.toLowerCase().includes(word)));
   const exact = matches.findIndex((row) => row.choice === query || row.id === query);
   if (exact > 0) matches.unshift(...matches.splice(exact, 1));
   const page = matches.slice(offset, offset + PAGE);
   const notes = new Set(accounts.flatMap(({ connection, error }) => {
-    const reasons = [error, connection.provider === 'gemini' ? GEMINI_AGY_ONLY : null];
+    const reasons = [error, connection.provider === 'gemini' && !runner ? GEMINI_AGY_ONLY : null];
     return reasons.flatMap((reason) => reason === null ? [] : [`${connection.provider}: ${reason}`]);
   }));
   return { leaders: query === '' && offset === 0 ? leaders(options) : [], matches: page, total: matches.length, next: offset + PAGE < matches.length ? offset + PAGE : null, notes: [...notes].slice(0, MAX_NOTES) };
@@ -111,26 +120,31 @@ export function searchWorkers(accounts: Account[], input: unknown) {
   const args = isRecord(input) ? input : {};
   const query = typeof args.query === 'string' ? args.query.trim().slice(0, 300) : '';
   const offset = typeof args.offset === 'number' && Number.isSafeInteger(args.offset) && args.offset > 0 ? args.offset : 0;
-  return results(accounts, query, offset);
+  const { runtimes } = args;
+  if (!Array.isArray(runtimes)) return results(accounts, query, offset, false);
+  return results(accounts.filter(({ connection }) => runtimes.includes(runtimeOf(connection))), query, offset, true);
 }
 
-function unavailable(choice: string, route: Route | undefined, failure: string | null): never {
-  const reason = route === undefined ? failure : blocked(route);
+function unavailable(choice: string, reason: string | null): never {
   throw new GatewayError(400, 'invalid_request_error', `metro gateway: ${choice} cannot answer now. ${reason ?? NO_MODEL} No other model answered in its place.`);
 }
 
-export function workerRoutes(accounts: Account[], choice: string): Route[] {
+const failureOf = ({ connection, error }: Account, runner: boolean): string | null => (connection.provider === 'gemini' && !runner ? GEMINI_AGY_ONLY : error);
+
+export function workerRoutes(accounts: Account[], choice: string, runner = false): Route[] {
   const asked = prefixedModel(choice);
-  const routes: Route[] = [];
-  let failure: string | null = null;
-  for (const { connection, models, error } of accounts) {
-    if (connection.provider !== asked?.provider) continue;
-    failure ??= connection.provider === 'gemini' ? GEMINI_AGY_ONLY : error;
-    if (!models.some((m) => m.id === asked.model && visible(connection, m))) continue;
-    const route = { connection, model: asked.model };
-    routes.push(route);
-  }
-  const ready = routes.filter((route) => notReady(route) === null);
+  const own = accounts.filter(({ connection }) => connection.provider === asked?.provider);
+  const model = asked?.model ?? '';
+  const routes = own.filter(({ connection, models }) => models.some((m) => m.id === model && visible(connection, m))).map(({ connection }) => ({ connection, model }));
+  const ready = routes.filter((route) => missing(route, runner) === null);
   if (ready.some((route) => holdOf(route) === null)) return ready;
-  return unavailable(choice, ready[0] ?? routes[0], failure);
+  const first = ready[0] ?? routes[0];
+  if (first !== undefined) return unavailable(choice, blocked(first, runner));
+  return unavailable(choice, own.map((account) => failureOf(account, runner)).find((reason) => reason !== null) ?? null);
+}
+
+export function workerStart(accounts: Account[], choice: string): WorkerStart {
+  const routes = workerRoutes(accounts, choice, true);
+  const route = routes.find((one) => holdOf(one) === null) ?? unavailable(choice, null);
+  return { choice, connection: route.connection.id, model: route.model, runtime: runtimeOf(route.connection) };
 }

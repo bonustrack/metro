@@ -11,6 +11,7 @@ import { usableServerUrl } from '../mcp-server/config.js';
 import { reregisterMcpToken } from '../mcp-server/link.js';
 import { readMcpToken } from '../mcp-server/token.js';
 import { GEMINI_PREFIX, handleGeminiRelay } from './gemini-relay.js';
+import { workerHeaders, type WorkerSide } from './worker-side.js';
 import { PrivateUsage, type PrivateSpent } from './private-usage.js';
 
 const PREFIX = '/gateway';
@@ -32,6 +33,7 @@ export interface RelayDeps {
   chatAskers?: (chat: string) => string[];
   privateChat?: (chat: string) => boolean;
   usage?: PrivateUsage;
+  workers?: WorkerSide;
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
@@ -69,7 +71,7 @@ function privateChatOf(req: IncomingMessage, deps: RelayDeps): string | null {
 function chatHeaders(req: IncomingMessage, deps: RelayDeps): Record<string, string> {
   const chat = chatOf(req);
   if (chat === null) return { [WORKER_SCOPE_HEADER]: req.headers[CHAT_MCP_HEADER] === undefined && !isRunnerKey(keyOf(req)) ? 'agent' : 'unknown' };
-  return knownChatHeaders(chat, deps.chatAskers?.(chat) ?? [], deps.privateChat?.(chat) === true);
+  return workerHeaders(chat, deps.workers) ?? knownChatHeaders(chat, deps.chatAskers?.(chat) ?? [], deps.privateChat?.(chat) === true);
 }
 
 function upstreamHeaders(req: IncomingMessage, token: string, deps: RelayDeps): Record<string, string> {
@@ -156,12 +158,12 @@ export function handleGatewayRelay(req: IncomingMessage, res: ServerResponse, de
   return true;
 }
 
-export function boxGatewayHandler(chatAskers?: (chat: string) => string[], privateChat?: (chat: string) => boolean, spent?: PrivateSpent): (req: IncomingMessage, res: ServerResponse) => boolean {
+export function boxGatewayHandler(chatAskers?: (chat: string) => string[], privateChat?: (chat: string) => boolean, spent?: PrivateSpent, workers?: WorkerSide): (req: IncomingMessage, res: ServerResponse) => boolean {
   const url = gatewayUrl();
   if (url === null) log.warn('gateway: METRO_GATEWAY_URL is empty, so model requests are refused');
   else log.info({ url }, 'gateway: model requests go through gateway.metro.box');
   const token = (): string | null => readMcpToken(agentsDir());
   const usage = spent === undefined ? undefined : new PrivateUsage({ url, token, spent });
-  const deps: RelayDeps = { url, identify: (key) => agentIdForKey(key) !== undefined, token, reregister: reregisterMcpToken, chatAskers, privateChat, usage };
+  const deps: RelayDeps = { url, identify: (key) => agentIdForKey(key) !== undefined, token, reregister: reregisterMcpToken, chatAskers, privateChat, usage, workers };
   return (req, res) => handleGatewayRelay(req, res, deps);
 }

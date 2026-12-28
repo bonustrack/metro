@@ -1,3 +1,4 @@
+import { startsWorker } from '@metro-labs/core/chat-workers';
 import { approvalFields } from '@metro-labs/core/approval-fields';
 import { WORKER_ID_RE, type ApprovalPart, type ApprovalState, type ChatPart, type ToolPart } from '@metro-labs/core/chat';
 import type { Chat, ChatMessage, ChatPerson } from '@metro-labs/client/api/chats';
@@ -33,7 +34,7 @@ export function toolSummary(input: string): string {
 
 const SUBAGENT_TOOLS: ReadonlySet<string> = new Set(['Agent', 'Task']);
 
-export const isSubagent = (name: string): boolean => SUBAGENT_TOOLS.has(name);
+export const isSubagent = (name: string): boolean => SUBAGENT_TOOLS.has(name) || startsWorker(name);
 
 const API_MESSAGE = /"message"\s*:\s*"((?:[^"\\]|\\.)*)"/;
 

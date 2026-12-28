@@ -2,6 +2,7 @@ import type { ChatPart } from '@metro-labs/core/chat';
 import { chatLinkSpans, retitled } from '@metro-labs/core/chat-links';
 import { chatsOpenTo } from '../db/chats.js';
 import type { Database } from '../db/client.js';
+import { withWorkers } from './worker-views.js';
 import { openTitle, type ChatKeys, type MessageView } from './model.js';
 
 export interface LinkReader {
@@ -32,7 +33,8 @@ const shownTo = (view: MessageView, titles: ReadonlyMap<string, string>): Messag
   reply: view.reply === null ? null : { ...view.reply, parts: view.reply.parts.map((part) => (part.type === 'text' ? { ...part, text: retitled(part.text, titles) } : part)) },
 });
 
-export async function withTitles(db: Database, keys: ChatKeys, reader: LinkReader, views: MessageView[]): Promise<MessageView[]> {
+export async function withTitles(db: Database, keys: ChatKeys, reader: LinkReader, stored: MessageView[]): Promise<MessageView[]> {
+  const views = await withWorkers(db, keys, reader.owner, stored);
   const naming = views.filter(namesChat);
   if (naming.length === 0) return views;
   const titles = await titlesFor(db, keys, reader, naming);

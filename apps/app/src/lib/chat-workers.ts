@@ -1,4 +1,5 @@
 import type { ChatPart, ToolPart } from '@metro-labs/core/chat';
+import { startsWorker } from '@metro-labs/core/chat-workers';
 import type { LiveWorker } from '@metro-labs/client/api/chat-turns';
 import type { ChatMessage, ChatModelUse, ChatSpend } from '@metro-labs/client/api/chats';
 import { dollarsWords } from '@metro-labs/client/api/gateway-usage';
@@ -44,6 +45,10 @@ function stateOf(part: ToolPart, live: boolean): WorkerState {
   if (part.result !== null) return part.ok === false ? 'failed' : 'done';
   return live ? 'working' : 'stopped';
 }
+
+export const runsStill = (part: ToolPart): boolean => startsWorker(part.name) && part.result === null && part.since !== undefined;
+
+const goesOn = (part: ToolPart, run: LiveWorker | undefined): boolean => run !== undefined || runsStill(part);
 
 interface Times {
   at: number;
@@ -109,8 +114,8 @@ export function chatWorkers(messages: readonly ChatMessage[], liveParts: readonl
   return [...latestWorkerParts(messages, liveParts).values()].map((part) => {
     const run = going.get(part.id) ?? wokenRun(part, resumed);
     const begun = started.get(part.id);
-    const times = { at: begun ?? now, since: run?.since ?? begun ?? asked, ended: ended.get(part.id) ?? null };
-    return workerOf(workerPart(runningPart(part, run)), run !== undefined || (live && inReply.has(part.id)), times);
+    const times = { at: begun ?? now, since: run?.since ?? part.since ?? begun ?? asked, ended: ended.get(part.id) ?? null };
+    return workerOf(workerPart(runningPart(part, run)), goesOn(part, run) || (live && inReply.has(part.id)), times);
   });
 }
 

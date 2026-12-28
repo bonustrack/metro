@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { makeConnection } from '../../../packages/inference/test/model-fixture.ts';
-import { searchWorkers, workerRoutes } from '../src/worker-catalog.ts';
+import { searchWorkers, workerRoutes, workerStart } from '../src/worker-catalog.ts';
 
 const router = makeConnection('openrouter', { apiKey: 'standin' });
 const listed = (id: string) => ({ id, name: id });
@@ -46,5 +46,19 @@ describe('the worker catalog', () => {
     expect(searchWorkers(all, {}).total).toBe(2);
     expect(workerRoutes(all, 'openrouter:a').map((r) => r.connection.id)).toEqual([router.id]);
     expect(workerRoutes(all, 'openrouter:b').map((r) => r.connection.id)).toEqual([restricted.id, router.id]);
+  });
+
+  test('offers Gemini only to an agent with a runner, with the program each model runs in', () => {
+    const gemini = makeConnection('gemini', { gemini: { accessToken: 'standin', project: 'p' } });
+    const catalog = [{ connection: gemini, models: [listed('gemini-4-neon')], error: null }, { connection: router, models: [listed('a')], error: null }];
+    const choice = 'gemini:gemini-4-neon';
+    expect(searchWorkers(catalog, { query: choice }).matches[0]?.unavailable).toContain('agy');
+    expect(() => workerRoutes(catalog, choice)).toThrow('agy');
+    const found = searchWorkers(catalog, { runtimes: ['agy', 'claude'] });
+    expect(found.notes).toEqual([]);
+    expect(found.matches.map((row) => [row.choice, row.unavailable, row.runtime])).toEqual([[choice, null, 'agy'], ['openrouter:a', null, 'claude']]);
+    expect(searchWorkers(catalog, { runtimes: ['agy', 'codex'] }).matches.map((row) => row.choice)).toEqual([choice]);
+    expect(workerStart(catalog, choice)).toEqual({ choice, connection: gemini.id, model: 'gemini-4-neon', runtime: 'agy' });
+    expect(() => workerStart(catalog, 'gemini:unknown')).toThrow('cannot answer now');
   });
 });

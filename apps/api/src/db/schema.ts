@@ -189,6 +189,20 @@ export const chatMessages = pgTable(
   (t) => [uniqueIndex('chat_messages_seq_idx').on(t.chat, t.seq), uniqueIndex('chat_messages_reply_idx').on(t.chat, t.replyTo), index('chat_messages_from_idx').on(t.fromChat, t.at).where(sql`${t.fromChat} is not null`)],
 );
 
+export const chatWorkers = pgTable(
+  'chat_workers',
+  {
+    id: text('id').primaryKey(),
+    chat: text('chat').notNull().references(() => chats.id, { onDelete: 'cascade' }),
+    facts: text('facts').notNull(),
+    reply: text('reply').notNull(),
+    state: text('state').notNull(),
+    startedAt: bigint('started_at', { mode: 'number' }).notNull(),
+    endedAt: bigint('ended_at', { mode: 'number' }),
+  },
+  (t) => [index('chat_workers_chat_idx').on(t.chat, t.startedAt)],
+);
+
 export const chatReads = pgTable(
   'chat_reads',
   {

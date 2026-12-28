@@ -2364,3 +2364,34 @@ the same project, on every model.
 - **On the page** the message shows with the agent's face and "From #Title". It has no Try again:
   the ticket route answers 409 for it, since no browser may send it.
 - An agent on an older version has no such tools, and nothing else changes for it.
+
+## Workers on Gemini and ChatGPT (2026-12-28)
+
+First part of step 4 of `docs/METRO-WORKERS.md`. A chat on any model starts workers on a Gemini
+model (in `agy`) or a ChatGPT model (in Codex). The model picks the runtime, never the chat. In a
+Claude chat, workers on Claude models stay Claude Code's own (its Agent tool).
+
+- **Three tools on the daemon's `/mcp`** (`mcp/worker-tools.ts`), for a chat session that names its
+  turn stream, never in a private chat, a worker, the main session or for an access key:
+  `worker_options {query?, offset?}`, `worker_start {description, prompt, model}` and
+  `worker_stop {worker}`. They are `UNGATED`. The agent needs a runner sandbox.
+- **`worker_start` answers at once** with the worker's id. It works for one person, found as for a
+  connector call; with nobody or several people it is refused.
+- **Each worker is a process of its own in the runner** (`chat/worker-pool.ts`,
+  `chat/worker-run.ts`), so it lives on when the chat's turn or session ends. It gets the metro
+  tools and the connectors with the rights of the person whose turn started it, and none of the
+  chat's own tools.
+- **The report comes back as a `Metro:` turn of the chat**, with a `<worker-report>` tag that says
+  it is no person's message and approves nothing. A closed chat is started again for it.
+- **Limits**: 8 at once per chat, 24 per agent, 8 hours each.
+- **A restart does not lose one.** `<agents dir>/chat-workers.json` (0600, never in the agent view,
+  a bundle or an export) keeps each worker until its report was read. A worker that was cut goes on
+  in its own session, 3 times at most, then the chat is told it failed. A report is offered 10
+  times at most.
+- **Its account may be one the agent's route does not use** ("lend", `docs/rules/MODELS.md`), so an
+  agent on a Claude route can use the organization's Gemini sign-in.
+- **On the page** the worker shows like any other: the Workers list, its steps, Stop. The step that
+  started it holds the worker's id, and api.metro.box fills in the state and the report from
+  `chat_workers` each time it answers messages. A running one carries `since`, so a page with no
+  live view (a load, a shared link, an agent out of reach) shows it working, for a day at most, never stopped. The page dates an ended worker by the message that
+  started it.

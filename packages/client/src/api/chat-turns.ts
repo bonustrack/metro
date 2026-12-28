@@ -1,3 +1,4 @@
+import { startedPart } from '@metro-labs/core/chat-workers';
 import { chatPartOf, replyStateOf, thoughtOf, tokensOf, turnEventOf, underOf, type ChatEffort, type ChatModel, type ChatPart, type ReplyState, type TurnEvent } from '@metro-labs/core/chat';
 import type { ChatDecision } from '@metro-labs/core/chat-question';
 import { baseFromSegment } from '../auth/daemon.js';
@@ -152,7 +153,7 @@ const liveWorkerOf = (value: unknown): LiveWorker | null =>
 
 const livePostOf = (value: unknown): LivePost | null =>
   isRecord(value) && typeof value.id === 'string'
-    ? { id: value.id, parts: partsOf(value.parts), done: value.done === true, state: replyStateOf(value.state), delivery: deliveryOf(value.delivery), since: sinceOf(value.since), ...tokensOf(value.tokens) }
+    ? { id: value.id, parts: partsOf(value.parts).map(startedPart), done: value.done === true, state: replyStateOf(value.state), delivery: deliveryOf(value.delivery), since: sinceOf(value.since), ...tokensOf(value.tokens) }
     : null;
 
 export function toLiveView(value: unknown): LiveView {

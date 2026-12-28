@@ -9,7 +9,7 @@ import { heldText, type CallTags, type NewModelCall } from '@metro-labs/connecto
 import type { AttemptCall, OnCall } from '@metro-labs/inference/attempts';
 import type { CodexDeps } from '@metro-labs/inference/codex';
 import { answerModels, type ModelDeps } from '@metro-labs/inference/gateway';
-import { answerGeminiApi, GEMINI_API_PATH, sendGoogleError, type GeminiDeps } from '@metro-labs/inference/gemini-api';
+import { answerGeminiApi, geminiConnectionId, GEMINI_API_PATH, sendGoogleError, type GeminiDeps } from '@metro-labs/inference/gemini-api';
 import { primaryRoute, type Connection, type ModelSetup } from '@metro-labs/inference/model-config';
 import { callerScope, dropCredentials, keyOf, type Caller, type CallerOf } from './callers.js';
 import { serveVideo, VIDEO_PATH, type VideoDeps } from './video.js';
@@ -126,6 +126,8 @@ function noteCall(caller: Caller, call: AttemptCall): void {
   log.info({ ...(caller.agent === null ? { person: caller.user } : { agent: caller.agent }), machine: MACHINE, connection, lane, kind, effort, attempt, status, ms, firstTokenMs, input: tokens.input, cacheRead: tokens.cacheRead, cacheWrite: tokens.cacheWrite5m + tokens.cacheWrite1h }, 'gateway: call');
 }
 
+const workerLends = async (tags: CallTags, allowed: () => Promise<boolean>): Promise<boolean> => tags.chat !== null && tags.worker !== null && (await allowed());
+
 const isGeminiApi = (path: string): boolean => path.startsWith(`${GEMINI_API_PATH}/`);
 
 function recorder(caller: Caller, setup: ModelSetup, deps: GatewayAppDeps, tags: CallTags, idOf: () => string): { onCall: OnCall; attempts: () => number } {
@@ -139,7 +141,7 @@ function recorder(caller: Caller, setup: ModelSetup, deps: GatewayAppDeps, tags:
   return { onCall, attempts: () => attempts };
 }
 
-async function serveGeminiApi(req: IncomingMessage, res: ServerResponse, caller: Caller, deps: GatewayAppDeps): Promise<void> {
+async function serveGeminiApi(req: IncomingMessage, res: ServerResponse, caller: Caller, deps: GatewayAppDeps, allowed: () => Promise<boolean>): Promise<void> {
   if (caller.origin !== 'box') {
     req.resume();
     sendGoogleError(res, 403, ONLY_BOXES);
@@ -147,7 +149,9 @@ async function serveGeminiApi(req: IncomingMessage, res: ServerResponse, caller:
   }
   const mayPick = await guardChatPick(req, caller, deps.askersMayPick, true);
   const tags = callTags(req, caller);
-  const setup = await deps.setups.of(caller);
+  const routed = await deps.setups.of(caller);
+  const asked = geminiConnectionId(req.url ?? '');
+  const setup = asked !== null && (await workerLends(tags, allowed)) ? await deps.setups.lend(caller, routed, asked) : routed;
   const refresh = (conn: Connection): Promise<Connection | null> => deps.setups.refresh(caller, conn);
   await answerGeminiApi(req, res, { setup: () => setup, onCall: recorder(caller, setup, deps, tags, callIds(res, caller, tags, req.method === 'POST')).onCall, mayPick, gemini: { ...deps.upstreams?.gemini, refresh } });
 }
@@ -163,6 +167,7 @@ async function workerModels(req: IncomingMessage, res: ServerResponse, caller: C
     const setup = await deps.setups.of(caller);
     if (primaryRoute(setup) === null) throw new GatewayError(503, 'api_error', 'Choose a Gateway route before using workers.');
     if (input.access === true) sendJson(res, 200, { allowed: true });
+    else if (typeof input.start === 'string') sendJson(res, 200, { ...(await deps.setups.start(caller, setup, input.start)) });
     else if (typeof input.check === 'string') {
       await deps.setups.workers(caller, setup, input.check);
       sendJson(res, 200, { choice: input.check });
@@ -203,7 +208,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string, de
   if (path === WORKER_MODELS_PATH) return workerModels(req, res, caller, deps, allowed);
   if (path === CALLS_PATH) return serveCalls(req, res, caller, deps);
   if (isGeminiApi(path)) {
-    await serveGeminiApi(req, res, caller, deps);
+    await serveGeminiApi(req, res, caller, deps, allowed);
     return;
   }
   const mayPick = await guardChatPick(req, caller, deps.askersMayPick, path === RESPONSES);
@@ -230,6 +235,12 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string, de
       billing.connections = routes.map((route) => route.connection);
       return routes;
     } },
+    lend: async (connection) => {
+      if (!(await workerLends(tags, allowed))) return setup;
+      const lent = await deps.setups.lend(caller, setup, connection);
+      billing.connections = lent.connections;
+      return lent;
+    },
     codex: { ...codex, refresh, caller: threadOf(caller) },
   });
 }

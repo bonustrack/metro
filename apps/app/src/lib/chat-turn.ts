@@ -1,3 +1,4 @@
+import { startedPart } from '@metro-labs/core/chat-workers';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { applyTurnEvent, type ChatPart, type ReplyState } from '@metro-labs/core/chat';
@@ -130,7 +131,7 @@ export class TurnWatch {
   }
 
   private show(turn: Partial<LiveTurn>): void {
-    if (!this.opts.signal.aborted) this.opts.onChange({ ...IDLE_TURN, parts: this.parts, answers: this.answers, ...turn });
+    if (!this.opts.signal.aborted) this.opts.onChange({ ...IDLE_TURN, parts: this.parts.map(startedPart), answers: this.answers, ...turn });
   }
 
   private failed(err: unknown, again: TryAgain, fallback = UNREACHED): false {

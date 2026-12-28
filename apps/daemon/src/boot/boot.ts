@@ -22,7 +22,8 @@ import { connectorEventTaker } from '../channels/connector-event.js';
 import { refreshConnectorTools, watchConnectorTools } from '../mcp-server/connector-tools.js';
 import { setAnnouncedFile } from '../mcp-server/announced.js';
 import { setChatMarksFile } from '../mcp-server/chat-marks.js';
-import { noteChatCall, setStreamAskers } from '../mcp-server/chat-askers.js';
+import { chatWorkerPool, installWorkers } from './chat-workers.js';
+import { noteChatCall } from '../mcp-server/chat-askers.js';
 import { VideoJobs } from '../gateway/video-jobs.js';
 import { currentVideoTarget, saveVideo, videoIdentity, videoRequest } from '../gateway/video-client.js';
 import { setVideoHost } from '../mcp/video-tool.js';
@@ -154,7 +155,8 @@ const chatFiles = new ChatFiles(() => (agentUserMissing() ? null : join(claudeHo
 const chatWorkers = new WorkersReport((chat, running) => postChatWorkers(chat, running));
 let liveJobs: (stream: string) => number = () => 0;
 const runner = runnerSpawner(() => sessionPlaces.root());
-const chatTurns = new ChatTurns({ unfinished: join(agentsDir(), 'chat-unfinished.json'), spawn: () => spawnChatTurn(), signal: signalChatTurn, runner: { spawn: (runtime) => runner.spawn({ runtime }), takes: (input) => (runner.configured() ? runtimeSetupFor(input) : null) }, history: chatSessionCalls.history, liveJobs: (stream) => liveJobs(stream), removeEphemeral: (chat) => { chatFiles.removeEphemeral(chat); }, sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), store: (input) => chatFiles.store(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, setup: viewStamp, now: () => Date.now() });
+const chatTurns: ChatTurns = new ChatTurns({ pool: () => workerPool, unfinished: join(agentsDir(), 'chat-unfinished.json'), spawn: () => spawnChatTurn(), signal: signalChatTurn, runner: { spawn: (runtime) => runner.spawn({ runtime }), takes: (input) => (runner.configured() ? runtimeSetupFor(input) : null) }, history: chatSessionCalls.history, liveJobs: (stream) => liveJobs(stream), removeEphemeral: (chat) => { chatFiles.removeEphemeral(chat); }, sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), store: (input) => chatFiles.store(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, setup: viewStamp, now: () => Date.now() });
+const workerPool = chatWorkerPool(() => chatTurns, runner);
 const videos = new VideoJobs({
   dir: join(STATE_DIR, 'video-jobs'), now: Date.now, current: currentVideoTarget, request: videoRequest, save: saveVideo,
   share: (input) => chatFiles.share(input), post: (post) => postChatFollowUp(post), refused: replyRefused,
@@ -168,7 +170,7 @@ setVideoHost({
   request: videoRequest,
   enqueue: (target, key, ticket) => videos.enqueue(target, key, ticket),
 });
-setStreamAskers(chatTurns.askersOfStream);
+installWorkers(chatTurns, workerPool, runner);
 installChatTools(chatTurns, chatFiles);
 
 function chatApi(keys: KeySource): ChatApiDeps {
@@ -189,8 +191,8 @@ function sessionApis(setLiveEvents: (on: boolean) => void, chat: ChatApiDeps): S
         exitCode = RESTART_EXIT;
         onShutdown();
       },
-      chatsWorking: () => chatTurns.workingCount() > 0,
-      chatAskers: chatTurns.askersOf,
+      chatsWorking: () => chatTurns.workingCount() + workerPool.count() > 0,
+      chatAskers: chatTurns.askersOf, workers: workerPool,
       privateChat: chatTurns.isEphemeral, privateSpent: chatTurns.privateSpent,
       runner: () => runner.configured(),
       stop: () => {
@@ -229,7 +231,7 @@ async function main(): Promise<void> {
   moveOldChatSessions(agentsDir(), chatSessions).catch((err: unknown) => {
     log.warn({ err: errMsg(err) }, 'chat: the old chat sessions file could not be moved to Metro');
   });
-  const metroMcp = await createMetroMcp({ liveEvents: liveEvents(), publish: emit, jobEnded: chatTurns.jobEnded });
+  const metroMcp = await createMetroMcp({ liveEvents: liveEvents(), publish: emit, jobEnded: (stream, job) => { chatTurns.jobEnded(stream, job); workerPool.jobEnded(stream, job); } });
   liveJobs = metroMcp.liveJobs;
   watchModelChanges(models, metroMcp.switchModel);
   webhookServer = await startWebhookServer(
@@ -313,6 +315,7 @@ async function startClaude(): Promise<void> {
     await prepareAgentRunner();
   }
   chatTurns.restore();
+  workerPool.restore();
   watchSession({ cut: new CutRestart(mainCut) });
 }
 
@@ -346,6 +349,7 @@ async function shutdown(): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   log.info('dispatcher shutting down');
+  workerPool.close(exitCode === HOLD_EXIT);
   const closingChats = chatTurns.closeAll(exitCode === RESTART_EXIT ? CHATS_RESTARTED : exitCode === HOLD_EXIT ? CHATS_HELD : CHATS_STOPPED, CHAT_CLOSE_MS, exitCode === HOLD_EXIT);
   stopMcpServer().catch((err: unknown) => {
     log.warn({ err: errMsg(err) }, 'mcp-server: could not stop the approval relay');

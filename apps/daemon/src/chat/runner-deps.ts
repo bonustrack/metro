@@ -24,6 +24,13 @@ export interface ChatRunnerSide {
   takes: (input: TurnInput) => RuntimeSetup | null;
 }
 
+export interface ChatPool {
+  follow: (input: TurnInput) => void;
+  reported: (turn: string, cut: boolean) => void;
+  stop: (chat: string, worker: string | null) => boolean;
+  forget: (chat: string) => void;
+}
+
 export interface ChatRunnerDeps extends DeliveryDeps, KeptDeps, ShareDeps {
   spawn: () => ChatChild;
   signal: (child: ChatChild, pids: ChatPids | null, signal: ChatSignal) => void;
@@ -34,6 +41,7 @@ export interface ChatRunnerDeps extends DeliveryDeps, KeptDeps, ShareDeps {
   tags?: ChatTagsCall;
   asked?: NoteAsked;
   workers?: WorkersChanged;
+  pool?: () => ChatPool;
   liveJobs?: (stream: string) => number;
   unfinished?: string;
   goOnMs?: number;
