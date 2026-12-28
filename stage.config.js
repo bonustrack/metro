@@ -22,10 +22,6 @@ export default defineConfig({
         includeEntryExports: true,
       },
     },
-    'apps/bundler': {
-      type: 'worker',
-      knip: { entry: ['test/**/*.ts'] },
-    },
     'apps/api': {
       type: 'library',
       knip: {
