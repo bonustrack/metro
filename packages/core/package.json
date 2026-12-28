@@ -32,6 +32,8 @@
     "./chat-tags": "./src/chat-tags.ts",
     "./chat-preview": "./src/chat-preview.ts",
     "./chat-tools": "./src/chat-tools.ts",
+    "./chat-sessions": "./src/chat-sessions.ts",
+    "./chat-tags-text": "./src/chat-tags-text.ts",
     "./chat-read": "./src/chat-read.ts",
     "./routine": "./src/routine.ts",
     "./approval-fields": "./src/approval-fields.ts",

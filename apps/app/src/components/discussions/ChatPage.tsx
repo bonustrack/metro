@@ -10,7 +10,7 @@ import { ErrorState } from '../ui/ErrorState.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { threadRows, type AgentFace } from './ChatMessages.js';
 import { draftOf, keepDraft } from '../../lib/chat-drafts.js';
-import { ownTexts } from '../../lib/chat-recall.js';
+import { isOwn, ownTexts } from '../../lib/chat-recall.js';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { ChatSidebar, SidebarBody, type SidebarProps } from './ChatSidebar.js';
 import { ApprovalAnswererContext, WorkerStatesContext, type Answer, type WorkerStates } from './ChatParts.js';
@@ -137,7 +137,7 @@ function nowRow(page: FeedPage, talk: Conversation, me: string | null): { after:
   const message = after === null ? undefined : talk.shown.messages.find((one) => one.id === after);
   if (talk.host === null || message === undefined) return null;
   const ask = { chat: page.chat.id, host: talk.host, ticket: page.ticket, message: message.id };
-  return { after: message.id, row: <SendNowRow key="now" ask={ask} own={me !== null && message.author === me} /> };
+  return { after: message.id, row: <SendNowRow key="now" ask={ask} own={isOwn(message, me)} /> };
 }
 
 export function feedRows(page: FeedPage, talk: Conversation, agent: AgentFace, answers: Answers, outside = false, answeredBy?: ReadonlyMap<string, AnsweredBy>): ReactElement[] {

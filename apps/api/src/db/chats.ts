@@ -38,6 +38,8 @@ export interface MessageRow {
   answeredBy: string | null;
   body: string;
   at: number;
+  fromChat?: string | null;
+  hops?: number | null;
 }
 
 export interface Person {
@@ -88,7 +90,7 @@ const pinPlace = (user: string) =>
 
 const notARun = sql`not exists (select 1 from ${routineRuns} where ${routineRuns.chat} = ${chats.id})`;
 
-const openTo = (user: string) => or(eq(chats.createdBy, user), eq(chats.shared, 'organization'), memberOf(user), viaRole(user));
+export const openTo = (user: string) => or(eq(chats.createdBy, user), eq(chats.shared, 'organization'), memberOf(user), viaRole(user));
 
 export async function chatsOpenTo(db: Database, owner: string, user: string, ids: readonly string[]): Promise<ChatRow[]> {
   if (ids.length === 0) return [];

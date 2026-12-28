@@ -14,11 +14,13 @@ interface Moved {
   text: string;
 }
 
+export const isOwn = (message: ChatMessage, me: string | null): boolean => me !== null && message.role === 'user' && message.author === me && message.via === undefined;
+
 export function ownTexts(messages: readonly ChatMessage[], me: string | null): string[] {
   if (me === null) return [];
   const texts: string[] = [];
   for (const message of messages) {
-    const text = message.role === 'user' && message.author === me ? (message.text ?? '') : '';
+    const text = isOwn(message, me) ? (message.text ?? '') : '';
     if (text.trim() !== '' && texts[texts.length - 1] !== text) texts.push(text);
   }
   return texts;

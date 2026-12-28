@@ -3,6 +3,7 @@ import { WORKER_ID_RE, type ApprovalPart, type ApprovalState, type ChatPart, typ
 import type { Chat, ChatMessage, ChatPerson } from '@metro-labs/client/api/chats';
 import { isRecord } from '@metro-labs/client/read';
 import { tagsClauses } from './chat-tags.js';
+import { shownText } from './chat-link-text.js';
 
 const SUMMARY_MAX = 120;
 const SUMMARY_KEYS = ['command', 'file_path', 'path', 'url', 'pattern', 'query', 'description', 'prompt', 'tool', 'text', 'name'];
@@ -212,6 +213,7 @@ function eventClauses(event: NonNullable<ChatMessage['event']>, people: readonly
   if (event.kind === 'renamed') return [`renamed the chat to “${event.title}”`];
   if (event.kind === 'members') return [...clause('added', named(event.added)), ...clause('removed', named(event.removed))];
   if (event.kind === 'tags') return tagsClauses(event);
+  if (event.kind === 'wrote') return [`wrote to ${shownText(event.to)}`];
   if (event.kind === 'public') return [PUBLIC_WORDS[event.on ? 'on' : 'off']];
   if (event.kind === 'access') return [...clause('set', named(event.readers), ' to read only'), ...clause('let', named(event.writers), ' write')];
   if (event.kind === 'roles') return [...clause('let', roleNames(event.writers), ' write'), ...clause('let', roleNames(event.readers), ' read'), ...clause('removed', roleNames(event.removed))];

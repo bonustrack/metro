@@ -1,5 +1,5 @@
 import { chatEventOf, chatFilesOf, chatReplyOf, chatSentModelOf, type ChatEvent, type ChatFile, type ChatReply, type SentModel } from '@metro-labs/core/chat';
-import { chatLinkLabel, SOME_CHAT, withChatLinks } from '@metro-labs/core/chat-links';
+import { chatLinkLabel, chatLinkOf, SOME_CHAT, withChatLinks } from '@metro-labs/core/chat-links';
 import { chatMentionsOf, type ChatMention } from '@metro-labs/core/chat-mentions';
 import { previewTextOf, type ChatLastMessage } from '@metro-labs/core/chat-preview';
 import type { ChatTags } from '@metro-labs/core/chat-tags';
@@ -69,6 +69,7 @@ export interface MessageView {
   model?: SentModel | null;
   mentions?: ChatMention[];
   aside?: true;
+  via?: string;
   reply: ChatReply | null;
   event?: ChatEvent | null;
 }
@@ -131,9 +132,14 @@ function openBody(keys: ChatKeys, owner: string, row: MessageRow): unknown {
 
 const UNREADABLE: ChatReply = { parts: [], state: 'error', error: 'This reply could not be read.' };
 
-function userBody(body: unknown): Pick<MessageView, 'text' | 'files' | 'model' | 'mentions'> {
+const viaOf = (body: Record<string, unknown>): { via?: string } => {
+  const via = chatLinkOf(body.via);
+  return via === null ? {} : { via };
+};
+
+function userBody(body: unknown): Pick<MessageView, 'text' | 'files' | 'model' | 'mentions' | 'via'> {
   if (!isRecord(body)) return { text: null, files: [], model: null, mentions: [] };
-  return { text: typeof body.text === 'string' ? body.text : null, files: chatFilesOf(body.files) ?? [], model: chatSentModelOf(body.model), mentions: chatMentionsOf(body.mentions) };
+  return { text: typeof body.text === 'string' ? body.text : null, files: chatFilesOf(body.files) ?? [], model: chatSentModelOf(body.model), mentions: chatMentionsOf(body.mentions), ...viaOf(body) };
 }
 
 export function messageView(keys: ChatKeys, owner: string, row: MessageRow): MessageView {
@@ -150,8 +156,9 @@ const linkWords = (title: string | null): string => (title === null ? SOME_CHAT 
 export function lastMessagePreview(keys: ChatKeys, row: ChatRow, raw: LastMessageBody | undefined, titleOf: (id: string) => string | null): ChatLastMessage | null {
   if (raw === undefined || raw.body === null) return null;
   try {
-    const text = previewTextOf(raw.role, openSecret(keys.seal, row.owner, `${row.id}/${raw.id}`, raw.body, 'chat'), (words) => withChatLinks(words, ({ id }) => linkWords(titleOf(id))));
-    return text === null ? null : { role: raw.role, author: raw.author, text };
+    const body = openSecret(keys.seal, row.owner, `${row.id}/${raw.id}`, raw.body, 'chat');
+    const text = previewTextOf(raw.role, body, (words) => withChatLinks(words, ({ id }) => linkWords(titleOf(id))));
+    return text === null ? null : { role: raw.role, author: isRecord(body) && 'via' in viaOf(body) ? null : raw.author, text };
   } catch {
     log.warn({ chat: row.id, message: raw.id }, 'chats: a last message preview could not be opened');
     return null;

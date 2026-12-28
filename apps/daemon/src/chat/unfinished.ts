@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { chatModelOf, isChatEffort, type ChatSender } from '@metro-labs/core/chat';
+import type { SessionMessage } from '@metro-labs/core/chat-sessions';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { writeSecure } from '@metro-labs/core/secure-fs';
@@ -33,6 +34,10 @@ function senderOf(raw: unknown): ChatSender | null {
 
 const listOf = <T>(raw: unknown, is: (one: unknown) => one is T): T[] => (Array.isArray(raw) ? raw.filter(is) : []);
 
+function viaOf(raw: unknown): { via?: SessionMessage } {
+  return isRecord(raw) && typeof raw.chat === 'string' && typeof raw.title === 'string' && typeof raw.name === 'string' ? { via: { chat: raw.chat, title: raw.title, name: raw.name } } : {};
+}
+
 function inputOf(raw: unknown): TurnInput | null {
   const from = isRecord(raw) ? senderOf(raw.from) : null;
   if (!isRecord(raw) || from === null || typeof raw.id !== 'string' || typeof raw.chat !== 'string' || typeof raw.author !== 'string' || typeof raw.prompt !== 'string') return null;
@@ -46,6 +51,7 @@ function inputOf(raw: unknown): TurnInput | null {
     missing: listOf(raw.missing, isMissing),
     effort: isChatEffort(raw.effort) ? raw.effort : null,
     model: chatModelOf(raw.model),
+    ...viaOf(raw.via),
   };
 }
 

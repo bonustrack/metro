@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CanUseTool, HookCallback, HookJSONOutput, McpSdkServerConfigWithInstance, Options } from '@anthropic-ai/claude-agent-sdk';
 import { QUESTION_TOOL } from '@metro-labs/core/chat-question';
+import { SESSION_TOOL_NAMES } from '@metro-labs/core/chat-sessions';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { RunnerConfig } from './config.js';
 import { agentDefinitions } from './chat-agents.js';
@@ -13,7 +14,7 @@ import { METRO_TOOLS, STARTERS, type ChatAskers } from './chat-askers.js';
 import { ownWorkersOnly, PEER_TOOLS_OFF, PEERS_REFUSED } from './own-workers.js';
 import { BUNDLED_SKILLS_OFF, NATIVE_SKILLS_OFF, SKILL_TOOL_OFF, UNUSED_TOOLS_OFF } from './skills-off.js';
 import { WORKER_MODEL_RULE } from './rules.js';
-import { CHAT_APPROVAL_RULE, CHAT_INTRO, CHAT_PEOPLE_RULES, EPHEMERAL_CHAT_RULE, MEMORY_RULE, WORK_THROUGH_RULE, WORKER_UPDATES } from './chat-rules.js';
+import { CHAT_APPROVAL_RULE, CHAT_INTRO, CHAT_PEOPLE_RULES, CHAT_SESSIONS_RULE, EPHEMERAL_CHAT_RULE, MEMORY_RULE, WORK_THROUGH_RULE, WORKER_UPDATES } from './chat-rules.js';
 import { needFor } from './stage-file.js';
 import { METRO_SERVER } from './tool-proxy.js';
 
@@ -28,7 +29,10 @@ const CHAT_RULES = [
   '- A file sent to you is listed as [file: "name" (type, size) at path], a path on this machine you can read; images are also shown to you. [file not received: "name" (type, size)] is a file that did not reach this machine: say so, and they can send it again. To send a file or an image back in this chat, call share_file with its path; it shows in your reply.',
   '- To let the person choose between a few clear options, call AskUserQuestion: they see the options above their message box and pick, or write their own answer. Only for a real choice you cannot make yourself, never for a guest, and never from a worker; any other question is plain text.',
   CHAT_APPROVAL_RULE,
+  CHAT_SESSIONS_RULE,
 ].join('\n');
+
+const SESSION_TOOLS = SESSION_TOOL_NAMES.map((name) => `mcp__${METRO_SERVER}__${name}`);
 
 const BLOCKING_TOOLS = ['ExitPlanMode', 'EnterPlanMode'];
 
@@ -64,7 +68,7 @@ function workerOptions(cfg: RunnerConfig, live: boolean, askers: ChatAskers | nu
 
 function chatServers(metro: McpSdkServerConfigWithInstance, chat: McpSdkServerConfigWithInstance | null, ephemeral = false): Pick<Options, 'mcpServers' | 'allowedTools'> {
   if (chat === null) return { mcpServers: { [METRO_SERVER]: metro } };
-  return { mcpServers: { [METRO_SERVER]: metro, [CHAT_SERVER]: chat }, allowedTools: ephemeral ? [SHARE_TOOL] : [SHARE_TOOL, RENAME_TOOL, TAGS_TOOL, MEMORY_ROUTINE_TOOL] };
+  return { mcpServers: { [METRO_SERVER]: metro, [CHAT_SERVER]: chat }, allowedTools: ephemeral ? [SHARE_TOOL] : [SHARE_TOOL, RENAME_TOOL, TAGS_TOOL, MEMORY_ROUTINE_TOOL, ...SESSION_TOOLS] };
 }
 
 const agentsOption = (cfg: RunnerConfig): Pick<Options, 'agents'> => (cfg.agents.length === 0 ? {} : { agents: agentDefinitions(cfg.agents, cfg.computer !== null) });

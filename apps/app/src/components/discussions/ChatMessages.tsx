@@ -23,6 +23,8 @@ import { MessageMenu } from './MessageMenu.js';
 import type { AnsweredBy } from '../../lib/chat-answered.js';
 import { isOutgoing } from '../../lib/chat-outbox.js';
 import { answeredIds, dayBreaks, modelSwitches, replyWaits } from '../../lib/chat-order.js';
+import { shownText } from '../../lib/chat-link-text.js';
+import { isOwn } from '../../lib/chat-recall.js';
 import { mentionMarkdown } from '../../lib/mention-menu.js';
 import { MentionPeopleContext } from '../../lib/mention-people.js';
 import { skillMarkdown, skillOfHref, SkillLinksContext } from '../../lib/skill-links.js';
@@ -204,20 +206,43 @@ interface RowProps {
   onAnswer: Answer;
 }
 
+const agentFace = (agent: AgentFace): SwitchAuthor => ({ seed: agent.seed, picture: agent.avatar, name: agent.name });
+
 function faceOf(message: ChatMessage, people: ChatPerson[], agent: AgentFace): SwitchAuthor {
-  if (message.author === null) return { seed: agent.seed, picture: agent.avatar, name: agent.name };
+  if (message.author === null || message.via !== undefined) return agentFace(agent);
   const author = personOf(people, message.author);
   return { seed: author?.id ?? 'member', picture: author?.picture ?? null, name: personName(author) };
 }
 
+function LinkWords({ text }: { text: string }): ReactNode {
+  const palette = useKitPalette();
+  return <MarkdownBlock text={text} size={FONT_SIZE.lg} lineHeight={MESSAGE_LINE} color={palette.text} />;
+}
+
+function ViaMessage({ message, via, agent }: { message: ChatMessage; via: string; agent: AgentFace }): ReactNode {
+  return (
+    <MessageMenu text={message.text}>
+      <EventLine {...agentFace(agent)} time={timeOf(message.at)} words={`From ${shownText(via)}: ${message.text ?? ''}`}>
+        <Column gap={4}>
+          <LinkWords text={`From ${via}`} />
+          <MessageText message={message} />
+        </Column>
+      </EventLine>
+    </MessageMenu>
+  );
+}
+
 function ChatEvent({ message, people, me, agent }: Pick<RowProps, 'message' | 'people' | 'me' | 'agent'>): ReactNode {
+  const { event } = message;
+  if (event?.kind === 'wrote') return <EventLine {...agentFace(agent)} time={timeOf(message.at)} words={eventWords(event, people, me)}><LinkWords text={`wrote to ${event.to}`} /></EventLine>;
   return <EventLine {...faceOf(message, people, agent)} time={timeOf(message.at)} words={eventWords(message.event, people, me)} />;
 }
 
 const MessageRow = memo(function MessageRow({ message, people, me, agent, answered, answeredBy, waited, onAnswer }: RowProps): ReactNode {
   if (message.role === 'event') return <ChatEvent message={message} people={people} me={me} agent={agent} />;
   if (message.role !== 'user') return <StoredReply message={message} agent={agent} answeredBy={answeredBy} waited={waited} onAnswer={onAnswer} />;
-  if (me !== null && message.author === me) return <OwnMessage message={message} answered={answered} />;
+  if (message.via !== undefined) return <ViaMessage message={message} via={message.via} agent={agent} />;
+  if (isOwn(message, me)) return <OwnMessage message={message} answered={answered} />;
   return <UserMessage message={message} author={personOf(people, message.author)} answered={answered} />;
 });
 

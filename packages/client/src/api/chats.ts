@@ -1,4 +1,5 @@
 import { chatEventOf, chatFileOf, chatPartOf, chatReplyOf, chatSentModelOf, type ChatEvent, type ChatFile, type ChatPart, type ChatReply, type SentModel } from '@metro-labs/core/chat';
+import { chatLinkOf } from '@metro-labs/core/chat-links';
 import { chatMentionsOf, type ChatMention } from '@metro-labs/core/chat-mentions';
 import { chatLastMessageOf, type ChatLastMessage } from '@metro-labs/core/chat-preview';
 import { mergeChatMessages } from '@metro-labs/core/chat-read';
@@ -66,6 +67,7 @@ export interface ChatMessage {
   model: SentModel | null;
   mentions?: ChatMention[];
   aside?: boolean;
+  via?: string;
   reply: ChatReply | null;
   event: ChatEvent | null;
 }
@@ -157,15 +159,15 @@ export function toChat(value: unknown): Chat {
 
 const UNREADABLE_REPLY: ChatReply = { parts: [], state: 'error', error: 'This reply could not be read.' };
 
-type MessageBody = Pick<ChatMessage, 'answeredBy' | 'text' | 'files' | 'model' | 'mentions' | 'aside' | 'reply' | 'event'>;
+type MessageBody = Pick<ChatMessage, 'answeredBy' | 'text' | 'files' | 'model' | 'mentions' | 'aside' | 'via' | 'reply' | 'event'>;
 
 function bodyOf(role: ChatMessage['role'], value: Record<string, unknown>): MessageBody {
   const none = { answeredBy: null, text: null, files: [], model: null, reply: null, event: null };
   if (role === 'assistant') return { ...none, reply: chatReplyOf(value.reply) ?? UNREADABLE_REPLY };
   if (role === 'event') return { ...none, event: chatEventOf(value.event) };
   const aside = value.aside === true;
-  const answeredBy = aside ? null : filled(value.answeredBy);
-  return { ...none, answeredBy, text: typeof value.text === 'string' ? value.text : null, files: filesOf(value.files), model: chatSentModelOf(value.model), mentions: chatMentionsOf(value.mentions), aside };
+  const via = chatLinkOf(value.via);
+  return { ...none, answeredBy: aside ? null : filled(value.answeredBy), text: typeof value.text === 'string' ? value.text : null, files: filesOf(value.files), model: chatSentModelOf(value.model), mentions: chatMentionsOf(value.mentions), aside, ...(via === null ? {} : { via }) };
 }
 
 export function toChatMessage(value: unknown): ChatMessage {
@@ -386,7 +388,6 @@ export async function retrySend(id: string, message: string): Promise<{ ticket: 
 }
 
 export const retryTicket = async (id: string, message: string): Promise<string> => (await retrySend(id, message)).ticket;
-
 const freshTickets = async (id: string): Promise<Pick<ChatPage, 'ticket' | 'watch'>> => tickets(await call({ method: 'POST', base: `${chatUrl(id)}/ticket` }));
 export const viewTicket = async (id: string): Promise<string> => (await freshTickets(id)).ticket;
 export const watchTicket = async (id: string): Promise<string> => (await freshTickets(id)).watch;
@@ -396,5 +397,4 @@ export async function fetchWorkerParts(chat: string, worker: string): Promise<Ch
   if (!isRecord(body) || !Array.isArray(body.parts)) throw unexpected();
   return body.parts.map(chatPartOf).filter((p): p is ChatPart => p !== null);
 }
-
 export const personName = (person: ChatPerson | undefined): string => person?.name ?? person?.email ?? 'A member';

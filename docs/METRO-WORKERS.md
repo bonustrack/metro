@@ -1,6 +1,7 @@
 # Workers and messages between chats, native to Metro (plan, 2026-12-28)
 
-Status: plan, nothing built.
+Status: steps 1 and 2 are live since 2026-12-28 (0.1.0-beta.428). Step 3 is built
+(`docs/CHATS.md`, Messages between chats). Steps 4 and 5 are a plan.
 
 Less, 2026-12-28: "we need to implement the same features than what Claude Code has for agent /
 worker / communication etc but it should be native to Metro and available for any other AI model
@@ -47,7 +48,10 @@ message comes, as it does today when a background command ends.
 ## Workers
 
 - **A worker is a session of its own, in the runtime of its model**: Claude Code, Codex or `agy`.
-  So a Gemini chat can start a Claude worker, and a Claude chat a ChatGPT one. The daemon starts it
+  **The model picks the runtime, never the chat that starts the worker** (Less, 2026-12-28, after
+  Emma could not use Neon from a Claude chat): a Gemini chat can start a Claude worker, and a
+  Claude chat a ChatGPT one in Codex or a Gemini one in `agy`, on the organization's own
+  subscription. The daemon starts it
   the way it starts a chat (`ChatTurns`), with a `worker` mark and no chat page of its own.
 - **The chat stays free.** Its turn can end while workers run. The report comes back as a turn of
   Metro's own, and if the chat's session is closed by then, Metro opens it again
@@ -148,9 +152,12 @@ Each step ships alone.
    the app, no update of the agents.
 3. **Read and write between chats of one project**, for every model: `session_list`,
    `session_read`, `session_send`.
-4. **Workers for ChatGPT and Gemini chats**: `worker_start`, `worker_stop`, `chat_workers`, the
-   sidebar. Codex's own subagents go off. First on Tony, then Emma.
-5. **Claude chats use Metro's workers too**, in place of Claude Code's Agent tool. Only once the
+4. **Metro's workers, from every chat**: `worker_start`, `worker_stop`, `chat_workers`, the
+   sidebar. First, a Claude chat starts a Gemini worker in `agy` (Google refuses Claude Code's
+   requests, so its Agent tool can never run one) and a ChatGPT one in Codex. Then ChatGPT and
+   Gemini chats start workers on any model, and Codex's own subagents go off. First on Tony, then
+   Emma. In a Claude chat, workers on Claude models stay Claude Code's until step 5.
+5. **Claude workers of Claude chats move to Metro too**, in place of Claude Code's Agent tool. Only once the
    same tasks on both sides show no more failures, no slower start than a chat, and memory that
    fits a 4 GB agent. Claude's workers work best today, so they move last.
 
@@ -163,6 +170,7 @@ To prove before step 4 is called done: a worker on each of the 3 runtimes, start
 2. **A closed chat**: a message starts it again.
 3. **Step 1 ships at once.** It stops messages across projects, and chats of one project cannot
    write to each other either until step 3.
-4. **Claude chats move to Metro's workers last.**
+4. **Claude workers of Claude chats move to Metro last.** Their Gemini and ChatGPT workers come
+   first, in step 4 (Less, 2026-12-28).
 5. **The `#` list** shows only the chats the agent may use from here: same agent, same project, and
    open to the person who writes.

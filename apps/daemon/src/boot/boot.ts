@@ -2,7 +2,6 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { type Server } from 'node:http';
 import { userSelf } from '@metro-labs/core/events';
-import { ApiError } from '@metro-labs/http/api-error';
 import { setTrainCallBackend } from '../stations/train-call.js';
 import { errMsg, log, logFatalSync } from '@metro-labs/core/log';
 import { acquireLock, STATE_DIR, trainsDir } from './paths.js';
@@ -27,7 +26,7 @@ import { noteChatCall, setStreamAskers } from '../mcp-server/chat-askers.js';
 import { VideoJobs } from '../gateway/video-jobs.js';
 import { currentVideoTarget, saveVideo, videoIdentity, videoRequest } from '../gateway/video-client.js';
 import { setVideoHost } from '../mcp/video-tool.js';
-import { setChatToolsHost } from '../mcp/chat-tools.js';
+import { installChatTools } from './chat-tool-hosts.js';
 import { LAST_CHAT_FILE, removeOldOwnerChat, setLastChatFile } from '../channels/last-chat.js';
 import { holdServerApproval } from '../mcp/server-approvals.js';
 import { removeConnectorLeftovers } from '../connectors/leftovers.js';
@@ -170,13 +169,7 @@ setVideoHost({
   enqueue: (target, key, ticket) => videos.enqueue(target, key, ticket),
 });
 setStreamAskers(chatTurns.askersOfStream);
-setChatToolsHost({
-  chatOf: chatTurns.chatOfStream,
-  poll: chatTurns.poll,
-  rename: (chat, title) => (chatTurns.isEphemeral(chat) ? Promise.reject(new ApiError('Private chats cannot be renamed.', 403)) : postChatTitle(chat, title)),
-  tags: (chat, change) => (chatTurns.isEphemeral(chat) ? Promise.reject(new ApiError('Private chats cannot be tagged.', 403)) : postChatTags(chat, change)),
-  check: (path) => chatFiles.check(path),
-});
+installChatTools(chatTurns, chatFiles);
 
 function chatApi(keys: KeySource): ChatApiDeps {
   return {

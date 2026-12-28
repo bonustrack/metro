@@ -71,7 +71,7 @@ function dropOutgoing(chat: string, id: string): void {
 const landed = (item: Outgoing, ids: ReadonlySet<string>): boolean => item.sent !== null && ids.has(item.sent);
 
 function sameMessage(tmp: ChatMessage, real: ChatMessage): boolean {
-  if (real.role !== 'user' || real.author !== tmp.author || real.text !== tmp.text || real.files.length !== tmp.files.length) return false;
+  if (real.role !== 'user' || real.via !== undefined || real.author !== tmp.author || real.text !== tmp.text || real.files.length !== tmp.files.length) return false;
   const elapsed = real.at - tmp.at;
   return elapsed >= -EARLY_MS && elapsed < LATE_MS;
 }
