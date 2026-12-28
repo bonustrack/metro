@@ -157,14 +157,12 @@ Each step ships alone.
 To prove before step 4 is called done: a worker on each of the 3 runtimes, started from each of the
 3; a restart in the middle; Stop; an approval; two people in one chat; 8 workers on a 4 GB agent.
 
-## Decisions for Less
+## Decisions (Less, 2026-12-28)
 
-1. **A chat without a project**: writes to no other chat (proposed), or to the other chats without
-   a project.
-2. **A closed chat**: a message starts it again (proposed), or is only shown there until a person
-   writes.
-3. **Step 1 now** (proposed): it stops messages across projects at once, but chats of one project
-   cannot write to each other either until step 3.
-4. **Claude chats last** (proposed), or first, so that there is one system from the start.
-5. **The `#` list**: only the chats the agent may use from here (proposed), or every chat the person
-   can open, where some would be links the agent cannot follow.
+1. **A chat without a project** writes to no other chat, and has no `#` list.
+2. **A closed chat**: a message starts it again.
+3. **Step 1 ships at once.** It stops messages across projects, and chats of one project cannot
+   write to each other either until step 3.
+4. **Claude chats move to Metro's workers last.**
+5. **The `#` list** shows only the chats the agent may use from here: same agent, same project, and
+   open to the person who writes.
