@@ -77,8 +77,8 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   the background, where react-query's focus follows `AppState`, `lib/app-focus.ts`). The migration
   marked every existing chat read for its starter, the people added and, for a chat shared with the
   organization, every member. Each listed chat carries `activity` (its newest message and its newest
-  person's message, found per chat through the `(chat, seq)` index): `unread` when the newest message is
-  a reply past what this person has read, even while the agent or its workers still run (Less,
+  person's message, found per chat through the `(chat, seq)` index): `unread` when a reply lies past
+  what this person has read, whatever was written after it, even while the agent or its workers still run (Less,
   2026-12-28: "if there is a new message we should see a white bullet"); else `working` while that person's
   message has no reply answering it (`answered_by`, or a reply whose `reply_to` names it) and is under
   130 minutes old, counted from Try again too (it moves `updated_at`), so a message the box never got

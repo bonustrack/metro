@@ -317,8 +317,8 @@ export async function replaceReply(db: Database, chat: string, id: string, body:
 }
 
 export interface LastMessage {
-  role: ChatRole;
   seq: number;
+  replied: number;
   at: number;
   waiting: number | null;
 }
@@ -328,7 +328,7 @@ const answeredSql = sql<boolean>`("chat_messages"."answered_by" is not null or e
 export async function lastMessagesOf(db: Database, ids: readonly string[]): Promise<Map<string, LastMessage>> {
   if (ids.length === 0) return new Map();
   const latest = db
-    .select({ role: chatMessages.role, seq: chatMessages.seq, at: chatMessages.at })
+    .select({ seq: chatMessages.seq, at: chatMessages.at })
     .from(chatMessages)
     .where(and(eq(chatMessages.chat, chats.id), ne(chatMessages.role, 'event')))
     .orderBy(desc(chatMessages.seq))
@@ -341,13 +341,21 @@ export async function lastMessagesOf(db: Database, ids: readonly string[]): Prom
     .orderBy(desc(chatMessages.seq))
     .limit(1)
     .as('asked');
+  const replied = db
+    .select({ seq: chatMessages.seq })
+    .from(chatMessages)
+    .where(and(eq(chatMessages.chat, chats.id), eq(chatMessages.role, 'assistant')))
+    .orderBy(desc(chatMessages.seq))
+    .limit(1)
+    .as('replied');
   const rows = await db
-    .select({ chat: chats.id, role: latest.role, seq: latest.seq, at: latest.at, askedAt: asked.at, answered: asked.answered })
+    .select({ chat: chats.id, seq: latest.seq, replied: replied.seq, at: latest.at, askedAt: asked.at, answered: asked.answered })
     .from(chats)
     .crossJoinLateral(latest)
     .leftJoinLateral(asked, sql`true`)
+    .leftJoinLateral(replied, sql`true`)
     .where(inArray(chats.id, [...ids]));
-  return new Map(rows.map((row) => [row.chat, { role: row.role, seq: row.seq, at: row.at, waiting: row.answered || row.askedAt === null ? null : row.askedAt }]));
+  return new Map(rows.map((row) => [row.chat, { seq: row.seq, replied: row.replied ?? 0, at: row.at, waiting: row.answered || row.askedAt === null ? null : row.askedAt }]));
 }
 
 export async function chatAuthors(db: Database, chat: string, ids: readonly string[]): Promise<Set<string | null>> {

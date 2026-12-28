@@ -357,6 +357,17 @@ describe('the agent’s reply', () => {
     expect(await activity(ALICE)).toBe('working');
   });
 
+  test('a reply nobody opened stays new when someone else writes after it', async () => {
+    const { chat, message } = await start();
+    await api('PATCH', `/api/chats/${chat}`, { members: [BOB] });
+    expect((await reply(ours, chat, message)).status).toBe(200);
+    expect((await api('POST', `/api/chats/${chat}/messages`, { text: 'And then?' }, BOB)).status).toBe(200);
+    const activity = async (): Promise<unknown> => field<{ activity: unknown }[]>((await api('GET', '/api/chats')).body, 'chats')[0]?.activity;
+    expect(await activity()).toBe('unread');
+    expect((await api('GET', `/api/chats/${chat}`)).status).toBe(200);
+    expect(await activity()).toBe('working');
+  });
+
   test('a read made while the page is hidden marks nothing read', async () => {
     const { chat, message } = await start();
     expect((await reply(ours, chat, message)).status).toBe(200);

@@ -169,7 +169,7 @@ export const ALL_SEEN: Seen = { seq: Number.MAX_SAFE_INTEGER, unread: false };
 const NONE_SEEN: Seen = { seq: 0, unread: false };
 
 export function activityOf(last: LastMessage | undefined, seen: Seen, now: number, row: Pick<ChatRow, 'updatedAt' | 'workersUntil'>): ChatActivity {
-  if (last !== undefined && (seen.unread || (last.role === 'assistant' && last.seq > seen.seq))) return 'unread';
+  if (last !== undefined && (seen.unread || last.replied > seen.seq)) return 'unread';
   if (row.workersUntil !== null && row.workersUntil > now) return 'working';
   if (last === undefined || last.waiting === null) return null;
   return now - Math.max(last.waiting, row.updatedAt) < WORKING_MS ? 'working' : null;
@@ -180,7 +180,7 @@ export function lastOf(rows: readonly MessageRow[]): LastMessage | undefined {
   if (last === undefined) return undefined;
   const asked = rows.findLast((m) => m.role === 'user');
   const answered = asked === undefined || asked.answeredBy !== null || rows.some((m) => m.replyTo === asked.id);
-  return { role: last.role, seq: last.seq, at: last.at, waiting: answered ? null : asked.at };
+  return { seq: last.seq, replied: rows.findLast((m) => m.role === 'assistant')?.seq ?? 0, at: last.at, waiting: answered ? null : asked.at };
 }
 
 const namedIn = (messages: readonly MessageView[]): string[] => messages.flatMap((m) => (m.event?.kind === 'members' ? [...m.event.added, ...m.event.removed] : []));
