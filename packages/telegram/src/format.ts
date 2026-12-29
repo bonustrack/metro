@@ -45,6 +45,10 @@ export function isOwnEcho(m: Message): boolean {
   return isUser(sender) && sender.isSelf;
 }
 
+export function isBotChat(m: Message): boolean {
+  return isUser(m.chat) && m.chat.isBot;
+}
+
 function replyMeta(m: Message): Record<string, unknown> {
   const replied = m.replyToMessage;
   const target = replied?.id;
