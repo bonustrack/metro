@@ -1,0 +1,33 @@
+{
+	admin off
+	auto_https off
+}
+
+:8450 {
+	root * /srv
+
+	handle /health {
+		respond "ok"
+	}
+
+	handle {
+		@immutable {
+			path /_expo/static/* /assets/*
+			file
+		}
+		@page not path /_expo/static/* /assets/*
+		header @page Cache-Control "public, max-age=0, must-revalidate"
+		header @immutable Cache-Control "public, max-age=31536000, immutable"
+		header Strict-Transport-Security "max-age=31536000"
+		@compressed path *.br *.gz
+		error @compressed 404
+		file_server {
+			precompressed br gzip
+		}
+	}
+
+	handle_errors {
+		header Cache-Control "no-store"
+		respond "{err.status_code} {err.status_text}"
+	}
+}

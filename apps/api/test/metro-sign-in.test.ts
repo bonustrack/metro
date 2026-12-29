@@ -151,16 +151,10 @@ describe('signing in with Google, called by Metro itself', () => {
     expect((await h.json('POST', '/api/auth/exchange', { code: other })).status).toBe(404);
   });
 
-  test('by default no Netlify host receives a sign-in, deploy permalinks included; only a preview api opens them', async () => {
+  test('no Netlify host receives a sign-in, deploy permalinks included', async () => {
     const netlify = ['https://deploy-preview-452--metro-ui.netlify.app/', 'https://6738a1b2c3d4e5f60718293a--metro-ui.netlify.app/', 'https://agent-6738a1b2--metro-ui.netlify.app/', 'https://main--metro-ui.netlify.app/'];
     for (const returnTo of netlify) expect((await h.start('google', { returnTo })).status).toBe(400);
-    try {
-      expect((await h.start('google', { returnTo: 'http://localhost:8081/' })).status).toBe(302);
-      process.env.METRO_PREVIEW_RETURNS = '1';
-      expect((await h.start('google', { returnTo: netlify[0] })).status).toBe(302);
-    } finally {
-      delete process.env.METRO_PREVIEW_RETURNS;
-    }
+    expect((await h.start('google', { returnTo: 'http://localhost:8081/' })).status).toBe(302);
   });
 
   test('state flood: the sign-in state is sealed and kept nowhere, so no flood pushes one out, and a forged, tampered or old state is refused', async () => {

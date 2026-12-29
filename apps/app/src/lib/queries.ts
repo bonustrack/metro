@@ -94,6 +94,7 @@ export function makeQueryClient(onAuthError: () => void): QueryClient {
         gcTime: 30 * 60_000,
         refetchOnWindowFocus: false,
         refetchOnMount: false,
+        refetchOnReconnect: (query) => (query.state.error === null ? true : 'always'),
         retry: (count, err) => !(err instanceof AuthError) && !(err instanceof StoppedError) && !(err instanceof AccountChangedError) && count < 2,
       },
     },

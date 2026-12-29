@@ -1,5 +1,5 @@
 import { isRecord } from './is-record.js';
-import { askedFieldsOf, type ChatAnswers, type ChatQuestion } from './chat-question.js';
+import { askedFieldsOf, reasonOf, type AskReason, type ChatAnswers, type ChatQuestion } from './chat-question.js';
 import { chatWroteOf, type ChatWroteEvent } from './chat-links.js';
 import { chatTagsEventOf, type ChatTagsEvent } from './chat-tags.js';
 
@@ -49,7 +49,7 @@ export interface ToolPart {
   since?: number;
 }
 
-export interface ApprovalPart {
+export interface ApprovalPart extends AskReason {
   type: 'approval';
   id: string;
   tool: string;
@@ -221,7 +221,7 @@ function approvalPartOf(raw: Record<string, unknown>): ApprovalPart | null {
   const tool = matching(raw.tool, NAME_RE);
   const state = typeof raw.state === 'string' && APPROVAL_STATES.has(raw.state) ? (raw.state as ApprovalState) : null;
   if (id === null || tool === null || state === null) return null;
-  return { type: 'approval', id, tool, input: tool === 'mcp__metro__generate_video' ? '' : str(raw.input, TOOL_TEXT_MAX) ?? '', state, ...askedFieldsOf(raw) };
+  return { type: 'approval', id, tool, input: tool === 'mcp__metro__generate_video' ? '' : str(raw.input, TOOL_TEXT_MAX) ?? '', ...reasonOf(tool, raw.reason), state, ...askedFieldsOf(raw) };
 }
 
 const MIME_RE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,99}$/;

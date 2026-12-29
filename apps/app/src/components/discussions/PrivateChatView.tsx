@@ -31,7 +31,7 @@ import { postAnswerer } from '../../lib/chat-askers.js';
 import { modelFor } from '../../lib/chat-choice.js';
 import { effortFor } from '../../lib/chat-effort.js';
 import { fileMaxOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
-import { chatGate, skillsSourceOf, useSkillLinks, type ChatGate } from '../../lib/chat-queries.js';
+import { chatGate, skillsSourceOf, useSkillLinks, type ChatGate, useReachableGate } from '../../lib/chat-queries.js';
 import { ownTexts } from '../../lib/chat-recall.js';
 import { useStickToBottom } from '../../lib/chat-scroll.js';
 import { chatView } from '../../lib/chat-scroll-kept.js';
@@ -177,7 +177,7 @@ export function PrivateChatView({ session, onClose }: { session: PrivateChatSess
   const stacked = useWorkerStacked();
   const worker = stacked ? undefined : asked;
   const agent = useMemo(() => faceOf(session.server, session.server.id), [session.server]);
-  const gate = chatGate(session.server, talk.status);
+  const gate = useReachableGate(chatGate(session.server, talk.status));
   const narrow = useIsNarrow();
   const [sideOpen, toggleSide] = useSideOpen(narrow, worker ?? '');
   const place = useHeldPlace(messages, talk.shown.keyOf);

@@ -16,14 +16,14 @@ import { hideRailTip, sideTip, underTip } from './RailTip.js';
 import { openJump } from '../../lib/jump-store.js';
 import { toggleListPane } from '../../lib/list-pane-open.js';
 import { isScheduled } from '../../lib/shell-sections.js';
-import { webOnly } from '../../lib/style.js';
+import { belowBanner, screenLess, webOnly } from '../../lib/style.js';
 
 const LOGO_MAX = 24;
 const LOGO = LOGO_MAX / LOGO_ASPECT;
 const BORDER = 1;
 const MINI_WIDTH = 2 * PANE_AXIS + BORDER;
 const TOP_GAP = 20;
-const STICKY = webOnly({ position: 'sticky', top: 0, height: '100vh', zIndex: 2 });
+const STICKY = webOnly({ position: 'sticky', top: belowBanner(), height: screenLess(), zIndex: 2 });
 
 function OpenPane({ shown }: { shown: boolean }): ReactNode {
   const palette = useKitPalette();

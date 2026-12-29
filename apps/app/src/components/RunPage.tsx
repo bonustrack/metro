@@ -14,7 +14,7 @@ import { queryError, useClaudeSessionQuery, useModeQuery, useStationsQuery } fro
 import { useModelQuery } from '../lib/model-queries.js';
 import { useIsNarrow } from '../lib/media.js';
 import { go } from '../lib/nav.js';
-import { webOnly } from '../lib/style.js';
+import { belowBanner, webOnly } from '../lib/style.js';
 import { useDocumentTitle } from '../lib/title.js';
 import { useNow } from '../lib/use-now.js';
 import { runAccessDenied } from '../lib/run-cache.js';
@@ -33,7 +33,7 @@ import { freshness, sdkEntries, sessionIdentity } from './run/session.js';
 import { useRunFeed } from './run/use-run-feed.js';
 
 const RAIL_GAP = 56;
-const STICKY = webOnly({ position: 'sticky', top: 24 });
+const STICKY = webOnly({ position: 'sticky', top: belowBanner(24) });
 
 function FeedNotice({ unsupported, pending, error, updatedAt, catchingUp }: {
   unsupported: boolean; pending: boolean; error: Error | null; updatedAt: number; catchingUp: boolean;

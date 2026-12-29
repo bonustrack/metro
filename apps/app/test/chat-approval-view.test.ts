@@ -76,6 +76,8 @@ assert.deepEqual(within(ONLY_SAM, WAITING, LIVE).answer, SENTENCE);
 const waits = within(undefined, WAITING, LIVE);
 assert.deepEqual(waits.answer, PLACEHOLDER);
 assert.ok(waits.texts.includes('The agent asks before it runs this'));
+assert.ok(!waits.texts.some((text) => text.startsWith('Why it asks')));
+assert.ok(bare({ ...WAITING, reason: 'Dangerous rm operation' }, LIVE).texts.includes('Why it asks: Dangerous rm operation'));
 for (const only of [null, ONLY_SAM, undefined]) {
   for (const [one, state, words] of [[{ ...WAITING, state: 'allowed' }, ENDED, 'Approved.'], [{ ...WAITING, state: 'denied' }, LIVE, 'Denied.'], [WAITING, ENDED, 'No answer was given.'], [WAITING, { live: false, settled: false }, 'Waiting for an answer.']]) {
     const shown = within(only, one, state);

@@ -24,7 +24,7 @@ function collect(): { parts: { take: (message: SDKMessage) => void; readonly par
     book.observe(message);
     parts.take(message);
   };
-  return { parts: { take, get parts() { return parts.parts; }, ask: (id, tool, input) => parts.ask(id, tool, input), answered: (n, state) => { parts.answered(n, state); }, get spoken() { return parts.spoken; } }, events };
+  return { parts: { take, get parts() { return parts.parts; }, ask: (id, tool, input, reason) => parts.ask(id, tool, input, reason), answered: (n, state) => { parts.answered(n, state); }, get spoken() { return parts.spoken; } }, events };
 }
 
 describe('the chat turn reads the SDK stream into parts', () => {
@@ -70,6 +70,23 @@ describe('the chat turn reads the SDK stream into parts', () => {
     parts.answered(0, 'allowed');
     expect(parts.parts).toEqual([{ type: 'approval', id: 'abcde', tool: 'Bash', input: '{"command":"rm -rf /tmp/x"}', state: 'allowed' }]);
     expect(events).toHaveLength(2);
+  });
+
+  test('an approval keeps the reason Claude Code gave, through the daemon and the answer', () => {
+    const { parts } = collect();
+    parts.ask('abcde', 'Bash', {}, 'Dangerous rm operation');
+    parts.answered(0, 'denied');
+    expect(parts.parts).toEqual([{ type: 'approval', id: 'abcde', tool: 'Bash', input: '', reason: 'Dangerous rm operation', state: 'denied' }]);
+    expect(chatPartOf(parts.parts[0])).toEqual(parts.parts[0] ?? null);
+  });
+
+  test('a video approval keeps no reason, which could quote the prompt the chat record leaves out', () => {
+    const { parts } = collect();
+    const tool = 'mcp__metro__generate_video';
+    parts.ask('abcde', tool, { prompt: 'private' }, 'A hook asked about "private"');
+    expect(parts.parts[0]).not.toHaveProperty('reason');
+    const saved = chatPartOf({ type: 'approval', id: 'abcde', tool, input: '{"prompt":"private"}', reason: 'A hook asked about "private"', state: 'waiting' });
+    expect(saved).toEqual({ type: 'approval', id: 'abcde', tool, input: '', state: 'waiting' });
   });
 
   test('tool ids and names the daemon would refuse are made safe, and the result still finds its call', () => {

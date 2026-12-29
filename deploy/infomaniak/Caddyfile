@@ -2,10 +2,20 @@
 	servers {
 		protocols h1 h2
 	}
+	on_demand_tls {
+		ask http://127.0.0.1:18459
+	}
+}
+
+http://127.0.0.1:18459 {
+	bind 127.0.0.1
+	@web query domain={$WEB_HOST:metro.box}
+	respond @web 200
+	respond 404
 }
 
 (upstream) {
-	lb_policy round_robin
+	lb_policy {args[0]}
 	lb_try_duration 10s
 	lb_try_interval 250ms
 	health_uri /health
@@ -17,19 +27,28 @@
 {$API_HOST:api.metro.box} {
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:18420 127.0.0.1:18421 {
-		import upstream
+		import upstream round_robin
 	}
 }
 
 {$MCP_HOST:mcp.metro.box} {
 	reverse_proxy 127.0.0.1:18430 127.0.0.1:18431 {
-		import upstream
+		import upstream round_robin
 	}
 }
 
 {$GATEWAY_HOST:gateway.metro.box} {
 	reverse_proxy 127.0.0.1:18440 127.0.0.1:18441 {
-		import upstream
+		import upstream round_robin
+	}
+}
+
+{$WEB_HOST:metro.box} {
+	tls {
+		on_demand
+	}
+	reverse_proxy 127.0.0.1:18450 127.0.0.1:18451 {
+		import upstream first
 	}
 }
 

@@ -1,6 +1,6 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { CHAT_PARTS_MAX, chatName, clip, PART_TEXT_MAX, type ApprovalState, type ChatPart, type ToolPart, type TurnEvent } from '@metro-labs/core/chat';
-import { QUESTION_TOOL, questionsOf, type ChatAnswers } from '@metro-labs/core/chat-question';
+import { QUESTION_TOOL, questionsOf, reasonOf, type ChatAnswers } from '@metro-labs/core/chat-question';
 import { blocksOf, inputText, resultText } from '@metro-labs/core/chat-worker';
 import { isRecord } from '@metro-labs/core/is-record';
 import { ChatText, THOUGHT } from './chat-text.js';
@@ -189,9 +189,9 @@ export class ChatParts {
     return this.parts.length - 1;
   }
 
-  ask(id: string, tool: string, input: Record<string, unknown>): number | null {
+  ask(id: string, tool: string, input: Record<string, unknown>, reason?: string): number | null {
     const questions = tool === QUESTION_TOOL ? questionsOf(input.questions) : null;
-    return this.add({ type: 'approval', id, tool: chatName(tool), input: inputText(input), state: 'waiting', ...(questions === null ? {} : { questions }) });
+    return this.add({ type: 'approval', id, tool: chatName(tool), input: inputText(input), ...reasonOf(tool, reason), state: 'waiting', ...(questions === null ? {} : { questions }) });
   }
 
   answered(n: number, state: ApprovalState, answers: ChatAnswers | null = null): void {

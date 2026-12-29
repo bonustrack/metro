@@ -9,6 +9,7 @@ import { Modal } from '@stage-labs/kit/react-native/modal';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { ChatFile } from '@metro-labs/core/chat';
 import { Spinner } from '../Spinner.js';
+import { useBannerSpace } from '../shell/OfflineBanner.js';
 import { RoundButton } from '../ui/RoundButton.js';
 import { ROUND_BUTTON_SIZE } from '../ui/sizes.js';
 import { BrokenImage, useImageUri } from './ChatImage.js';
@@ -164,6 +165,7 @@ export function ImageViewer({ file, settled, opened, onClose }: ViewerProps): Re
   const images = useContext(ChatGalleryContext);
   const screen = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const above = useBannerSpace();
   const touch = useIsTouch();
   const [shownId, setShownId] = useState(file.id);
   const shown = images.find((image) => image.file.id === shownId) ?? { file, settled, message: null };
@@ -175,7 +177,7 @@ export function ImageViewer({ file, settled, opened, onClose }: ViewerProps): Re
   };
   useGalleryKeys(step);
   const arrows = !touch && (before !== null || after !== null);
-  const corner = StyleSheet.flatten([styles.edge, { top: insets.top + EDGE_GAP, right: insets.right + EDGE_GAP }]);
+  const corner = StyleSheet.flatten([styles.edge, { top: Math.max(insets.top, above) + EDGE_GAP, right: insets.right + EDGE_GAP }]);
   return (
     <Modal open onClose={onClose} animationType="none" fullBleedPanel gestureRoot>
       <Shown key={shown.file.id} image={shown} opened={shown.file.id === file.id ? opened : null} screen={screen} area={viewArea(screen, arrows)} onClose={onClose} onStep={step} />

@@ -30,7 +30,7 @@ import { effortFor, keepEffort, type EffortChoice } from '../../lib/chat-effort.
 import { fileInputOf, fileMaxOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { handSent } from '../../lib/chat-handover.js';
 import { useSiblingChats } from '../../lib/chat-link-choices.js';
-import { changeChatTags, changeChatView, chatGate, holdSent, putChat, skillsSourceOf, useBoxStatus, useChatsQuery, useChatViewQuery } from '../../lib/chat-queries.js';
+import { changeChatTags, changeChatView, chatGate, holdSent, putChat, skillsSourceOf, useBoxStatus, useChatsQuery, useChatViewQuery, useReachableGate } from '../../lib/chat-queries.js';
 import { logError } from '../../lib/log.js';
 import { useIsNarrow, useIsTouch } from '../../lib/media.js';
 import { go, goInstead } from '../../lib/nav.js';
@@ -87,7 +87,7 @@ interface StartBoxProps {
 }
 
 function StartBox({ server, status, ephemeral, project, footer, onSend }: StartBoxProps): ReactNode {
-  const gate = chatGate(server, status);
+  const gate = useReachableGate(chatGate(server, status));
   const touch = useIsTouch();
   const chats = useSiblingChats(server?.id ?? null, ephemeral ? null : project);
   return (

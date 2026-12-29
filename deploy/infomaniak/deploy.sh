@@ -22,7 +22,7 @@ running() { [ -n "$(docker compose ps -q --status running "$1")" ]; }
 
 prune() {
   local registry=${REGISTRY:-ghcr.io/bonustrack} name old
-  for name in api mcp gateway; do
+  for name in api mcp gateway web; do
     docker images "$registry/metro-$name" --format '{{.CreatedAt}}|{{.Tag}}' \
       | { grep -v -e '|latest$' -e '|<none>$' -e "|$tag\$" || true; } \
       | sort -r | tail -n +3 | cut -d'|' -f2 \
@@ -49,25 +49,26 @@ prune_unused() {
   echo "deploy: the system disk has $(free) (free, used) after"
 }
 
-swap_api() {
-  local new=api-a old=api-b
-  if running api-a; then new=api-b old=api-a; fi
+swap() {
+  local new=$1-a old=$1-b
+  if running "$1-a"; then new=$1-b old=$1-a; fi
   docker compose up -d --no-deps "$new"
   healthy "$new"
   sleep 10
   docker compose rm -sf "$old"
 }
 
-docker compose pull --quiet api-a mcp-a gateway-a migrate
+docker compose pull --quiet api-a mcp-a gateway-a web-a migrate
 echo "deploy: migrating the database with $tag"
 docker compose --profile migrate run --rm migrate
-swap_api
+swap api
 for service in mcp gateway; do
   for copy in a b; do
     docker compose up -d --no-deps "$service-$copy"
     healthy "$service-$copy"
   done
 done
+swap web
 docker compose up -d --no-deps caddy
 docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
 echo "deploy: $tag is live"

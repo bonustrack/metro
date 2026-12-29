@@ -3,7 +3,7 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { side } from '../ui/edges.js';
 import { CHAT_BAR_PAD, CHAT_TOP_BAR, PANE_GUTTER } from '../ui/sizes.js';
-import { WEB, webOnly } from '../../lib/style.js';
+import { belowBanner, WEB, webOnly } from '../../lib/style.js';
 import { BarPortal, BarSlot, type BarNode } from './BarSlot.js';
 
 export interface BarSlots {
@@ -14,7 +14,7 @@ export interface BarSlots {
 const BarContext = createContext<BarSlots | null>(null);
 const InBarContext = createContext(false);
 
-const STICKY = webOnly({ position: 'sticky', top: 0, zIndex: 3 });
+const STICKY = webOnly({ position: 'sticky', top: belowBanner(), zIndex: 3 });
 
 export const useBar = (): BarSlots | null => useContext(BarContext);
 

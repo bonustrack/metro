@@ -4,7 +4,7 @@
 **/.env
 **/.env.*
 # Rebuilt in the image.
-node_modules
+**/node_modules
 **/dist
 # Not needed at runtime. (*.md excluded so docs-only pushes don't rebuild/redeploy.)
 .git

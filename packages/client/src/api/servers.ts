@@ -1,5 +1,6 @@
 import { filled, isRecord, pngAvatar, unexpected } from '../read.js';
 import { call } from './client.js';
+import { checkConnection, untilOnline } from './connection.js';
 import { fetchMode } from './mode.js';
 import { baseFromSegment, builtInDaemon, daemonBase } from '../auth/daemon.js';
 import { rememberAgents } from '../auth/agent-route.js';
@@ -168,8 +169,18 @@ function probeOnce(base: string): Promise<ServerStatus | null> {
     });
 }
 
+async function probeTwice(base: string): Promise<ServerStatus | null> {
+  const first = await probeOnce(base);
+  if (first !== null) return first;
+  if (!(await checkConnection())) return null;
+  return (await probeOnce(base)) ?? ((await checkConnection()) ? offline() : null);
+}
+
 export async function probeServer(host: string): Promise<ServerStatus> {
   const base = baseFromSegment(host);
-  const status = (await probeOnce(base)) ?? (await probeOnce(base)) ?? offline();
-  return duringUpdate(base, status);
+  for (;;) {
+    const status = await probeTwice(base);
+    if (status !== null) return duringUpdate(base, status);
+    await untilOnline();
+  }
 }

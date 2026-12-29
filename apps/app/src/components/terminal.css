@@ -2,7 +2,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  height: 100dvh;
+  height: calc(100dvh - var(--metro-banner, 0px));
   min-height: 360px;
   background: var(--metro-bg);
 }
@@ -11,8 +11,8 @@
   position: fixed;
   left: 0;
   right: 0;
-  top: var(--terminal-top, 0px);
-  height: var(--terminal-height, 100dvh);
+  top: calc(var(--terminal-top, 0px) + var(--metro-banner, 0px));
+  height: calc(var(--terminal-height, 100dvh) - var(--metro-banner, 0px));
   min-height: 0;
 }
 

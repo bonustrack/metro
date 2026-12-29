@@ -20,9 +20,9 @@ import { isFocusPage } from '../../lib/focus-pages.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { useServerStatus, useSessionQuery } from '../../lib/queries.js';
 import { noteTitle } from '../../lib/title.js';
-import { webOnly } from '../../lib/style.js';
+import { belowBanner, webOnly } from '../../lib/style.js';
 
-const STICKY = webOnly({ position: 'sticky', top: 0, zIndex: 3 });
+const STICKY = webOnly({ position: 'sticky', top: belowBanner(), zIndex: 3 });
 
 interface AgentScreenProps {
   server: BoxServer;

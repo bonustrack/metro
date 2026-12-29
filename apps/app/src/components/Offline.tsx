@@ -12,6 +12,7 @@ import { Group } from './ui/Group.js';
 import { Item } from './ui/Item.js';
 import { StateBlock } from './ui/StateBlock.js';
 import { shortVersion } from '../lib/agent-line.js';
+import { useOnline } from '../lib/online.js';
 import { useServerStatus, useServersQuery } from '../lib/queries.js';
 import { LOCAL_NETWORK_BLOCKED } from '../lib/local-network-state.js';
 import { useLocalNetworkBlocked } from '../lib/local-network.js';
@@ -61,9 +62,11 @@ function MachineLink({ server }: { server: BoxServer }): ReactNode {
 }
 
 function OfflineState({ server, name, onRetry, link = true }: { server: BoxServer | undefined; name: string; onRetry: () => void; link?: boolean }): ReactNode {
+  const online = useOnline();
   const blocked = useLocalNetworkBlocked();
   const checks = useChecks(blocked);
   const host = currentServer()?.host;
+  if (!online) return <StateBlock icon="cloudOff" title="You are offline" text="This page loads when your connection is back." />;
   const answer = host !== undefined ? `Metro does not answer at ${host}.` : 'Metro does not answer.';
   return (
     <Column gap={40}>
