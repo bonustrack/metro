@@ -238,6 +238,7 @@ describe('who can write', () => {
     { name: 'a sender that is not an address, against a domain', senders: ['@example.com'], data: mail('example.com'), outcome: 'dropped_sender' },
     { name: 'no sender in the event', senders: ['boss@example.com'], data: { subject: 'Hello', senderVerified: true }, outcome: 'dropped_sender' },
     { name: 'a sender that is not a string', senders: ['boss@example.com'], data: { from: { address: ['boss@example.com'] }, senderVerified: true }, outcome: 'dropped_sender' },
+    { name: 'a sender, when nobody is listed', senders: [], data: mail('stranger@example.com'), outcome: 'dropped_sender' },
     { name: 'anyone, when the list is *', senders: ['*'], data: mail('stranger@example.com'), outcome: 'waiting' },
     { name: 'a sender who could be forged, when the list is *', senders: ['*'], data: mail('stranger@example.com', false), outcome: 'waiting' },
   ];

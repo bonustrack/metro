@@ -10,6 +10,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 const api = await import('@metro-labs/client/api/org-connectors');
 const LISA = 'agntLisa001';
 let groups = [], items = [], switches = [], skeletons = [], polls = [], people = [], saves = [];
+let asked = [], dialogs = [], pressed = [];
+let cards = { data: undefined, isLoading: false };
 let save = () => Promise.resolve({});
 const wrap = ({ children }) => createElement('div', null, children);
 mock.module('@tanstack/react-query', () => ({ useQueryClient: () => ({}) }));
@@ -18,21 +20,22 @@ mock.module('@stage-labs/kit/react-native/text', () => ({ Text: () => null }));
 mock.module('@stage-labs/kit/react-native/theme-context', () => ({ useKitPalette: () => ({ link: 'white' }) }));
 mock.module('@metro-labs/client/api/org-connectors', () => ({ ...api, setConnectorAgentEvents: (...args) => { saves.push(args); return save(); } }));
 mock.module('./src/components/Icon.js', () => ({ Icon: () => null }));
+mock.module('./src/components/DeleteMenu.js', () => ({ ConfirmDialog: (props) => { dialogs.push(props); return null; }, useConfirm: (run) => ({ run, show: () => { pressed.push('show'); } }) }));
 mock.module('./src/components/NameModal.js', () => ({ NameModal: () => null }));
 mock.module('./src/components/chats/PersonRow.js', () => ({ PersonRow: (props) => { people.push(props); return null; } }));
 mock.module('./src/components/ui/Group.js', () => ({ Group: (props) => { groups.push(props); return wrap(props); } }));
-mock.module('./src/components/ui/Item.js', () => ({ Item: (props) => { items.push(props); return createElement('div', null, props.trailing); } }));
+mock.module('./src/components/ui/Item.js', () => ({ Item: (props) => { items.push(props); return createElement('div', null, props.trailing); }, ItemSkeleton: (props) => { skeletons.push(props.title); return null; } }));
 const SwitchSkeleton = () => { skeletons.push('switch'); return null; };
 const SkeletonText = () => null;
 mock.module('./src/components/ui/Skeleton.js', () => ({ Skeleton: wrap, SkeletonText, SkeletonBlock: (props) => { skeletons.push(props); return null; }, SwitchSkeleton }));
-mock.module('./src/lib/org-connector-queries.js', () => ({ refreshOrgConnectors: () => Promise.resolve(), useOrgConnectorsPoll: (every) => { polls.push(every); } }));
+mock.module('./src/lib/org-connector-queries.js', () => ({ refreshOrgConnectors: () => Promise.resolve(), useConnectorPeople: (...args) => { asked.push(args); return cards; }, useOrgConnectorsPoll: (every) => { polls.push(every); } }));
 mock.module('./src/lib/queries.js', () => ({ queryError: (err) => err.message, useServerStatuses: () => [] }));
 const { ConnectorEvents } = await import('./src/components/connectors/ConnectorEvents.tsx');
 const OFFERED = [{ name: 'item.created', title: 'Item created', description: 'A new item was added.', sender: true }, { name: 'item.updated', title: 'Item updated', description: '', sender: false }];
 const tracker = (agent, more = {}) => api.toOrgConnector({ id: 'connTrack01', name: 'Tracker', url: 'https://tracker.example', auth: 'header', events: OFFERED, agents: [{ id: LISA, senders: ['*'], ...agent }], ...more });
 const BOX = { remote: false, version: null };
 const render = (connector, props = {}) => {
-  groups = []; items = []; switches = []; skeletons = []; polls = []; people = [];
+  groups = []; items = []; switches = []; skeletons = []; polls = []; people = []; asked = []; dialogs = [];
   return renderToStaticMarkup(createElement(ConnectorEvents, { connector, agentId: LISA, name: 'Lisa', admin: true, box: BOX, ...props }));
 };
 const titles = () => items.map((item) => item.title);
@@ -78,6 +81,43 @@ render(tracker({}));
 assert.deepEqual(groups.map((group) => group.label), ['Events']);
 assert.deepEqual(switches.map((one) => one.value), [false, false]);
 assert.deepEqual(polls, [null]);
+`;
+
+const writers = `${fixture}
+const open = { events: ['item.created'], senders: ['*'] };
+render(tracker(open));
+const press = (title) => items.find((item) => item.title === title).onPress();
+press('Anyone');
+assert.deepEqual([saves, pressed], [[], []]);
+press('Only these people');
+await tick();
+assert.deepEqual(saves, [['connTrack01', LISA, { senders: [] }]]);
+saves = [];
+render(tracker({ ...open, senders: ['2522', '@example.com'] }));
+assert.deepEqual(asked, [['connTrack01', LISA, ['2522']]]);
+press('Only these people');
+press('Anyone');
+await tick();
+assert.deepEqual([saves, pressed], [[], ['show']]);
+assert.equal(dialogs[0].title, 'Let anyone write?');
+await dialogs[0].confirming.run();
+assert.deepEqual(saves, [['connTrack01', LISA, { senders: ['*'] }]]);
+saves = [];
+render(tracker({ ...open, senders: ['2522'] }));
+people[0].onRemove();
+await tick();
+assert.deepEqual(saves, [['connTrack01', LISA, { senders: [] }]]);
+cards = { data: undefined, isLoading: true };
+render(tracker({ ...open, senders: ['2522'] }));
+assert.deepEqual([people.length, skeletons.includes(140)], [0, true]);
+cards = { data: [{ id: '2522', name: 'Ada', handle: '@ada' }], isLoading: false };
+render(tracker({ ...open, senders: ['2522'] }));
+assert.deepEqual([people[0].person.title, people[0].person.subtitle], ['Ada', '@ada · 2522']);
+cards = { ...cards, isPlaceholderData: true };
+render(tracker({ ...open, senders: ['2522', '77', '@example.com'] }));
+assert.deepEqual([people.map((row) => row.person.title), skeletons.includes(140)], [['Ada', '@example.com'], true]);
+render(tracker({}));
+assert.deepEqual(asked, [['connTrack01', LISA, []]]);
 `;
 
 const locked = `${fixture}
@@ -227,6 +267,10 @@ function verify(program: string): void {
 
 test('the Events group lists what the connector offers, shows each state and saves one change at a time', () => {
   verify(rows);
+});
+
+test('only a confirmed click opens the list to anyone, and people show by name once it is known', () => {
+  verify(writers);
 });
 
 test('a member, an agent without a server, an unknown agent and an older api each get the honest version of the group', () => {

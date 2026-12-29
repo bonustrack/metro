@@ -156,8 +156,9 @@ describe('who can write', () => {
   });
 
   test('each entry is a person or a whole domain, and nobody can approve from here', () => {
-    expect(senderPeople(['*'])).toEqual([]);
-    expect(senderPeople(['lisa@example.org', '@example.com'])).toEqual([
+    expect(senderPeople(['*'], [])).toEqual([]);
+    expect(senderPeople(['2522'], [{ id: '2522', name: 'Ada', handle: '@ada', avatar: 'https://files.example/a.jpg' }])).toEqual([{ id: '2522', title: 'Ada', subtitle: '@ada · 2522', avatar: 'https://files.example/a.jpg', approves: null, link: null }]);
+    expect(senderPeople(['lisa@example.org', '@example.com'], [])).toEqual([
       { id: 'lisa@example.org', title: 'lisa@example.org', subtitle: null, avatar: null, approves: null, link: null },
       { id: '@example.com', title: '@example.com', subtitle: 'Anyone with an address at example.com', avatar: null, approves: null, link: null },
     ]);

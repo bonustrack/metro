@@ -90,7 +90,8 @@ the agent ── tool_search / tool_call on that connector, from a worker
 
 **Opt-in, and the client owns the state.** What an agent wants lives on its assignment
 (`connector_agents`): `events`, a JSON list of event names (default none), and `senders`, who
-can write (default `["*"]`, anyone). Only an agent with a server (kind `box`) can receive;
+can write (`[]`, nobody, for a connector added since 2026-12-30; the column's own default stays
+`["*"]`, anyone, for rows from before). Only an agent with a server (kind `box`) can receive;
 api.metro.box answers 409 for another kind.
 
 mcp.metro.box keeps one `connector_subscriptions` row per connector, agent and event name and
@@ -199,12 +200,18 @@ The gate runs on mcp.metro.box, for every event, from what the server declared:
   that pointer is the boolean `true`; a missing or odd value counts as "could be forged".
 - The list matches like a channel's, with the same code (`@metro-labs/http/sender-list`, which
   the daemon's channel allowlist uses too): case-insensitive, an exact entry, an `@domain` entry
-  matches an email address at exactly that domain, `*` or an empty list is anyone. **A stored
+  matches an email address at exactly that domain, `*` is anyone. **An empty list is nobody**
+  (2026-12-30; on a channel an empty allowlist still means anyone). **A stored
   list that cannot be read lets nobody write**, and the api answers it as `[]`, which the page
   shows as nobody.
 - Not on the list: dropped. On the list but `verified` false: dropped. With `*` everything is
   delivered, and the agent sees `sender_verified="false"`.
-- An event type that declares no sender is delivered only when the list is `*`.
+- An event type that declares no sender is delivered only when the list is `*`. So turning on
+  only such event types on an empty list stores `*`, and the list goes back to nobody when an
+  event type that names its sender joins them or when all are turned off (`sendersFor`).
+- **Names and pictures**: `box.metro/sender` may carry `profile: {tool, argument}`, a read tool
+  of that server that takes one sender id and answers `structuredContent` with `name`, `username`
+  and `avatar` (https). api.metro.box calls it for the page; nothing else depends on it.
 
 A dropped event is settled (200) and gets its activity row. Nothing of its content is kept:
 its `connector_events` row holds only the ids, so the same event sent again is a duplicate.
@@ -317,11 +324,15 @@ parameters: a cursor, an event id, a sealed body.
 - `GET /api/connectors`: each connector carries `events` (what its server offers and Metro can
   receive) and each assigned agent `events`, `senders` and `subscriptions`.
 - `PUT /api/connectors/<id>/agents/<agent>/events` (admin): `{events?, senders?}`.
+- `GET /api/connectors/<id>/agents/<agent>/people`: `{senders: [{id, name?, handle?, avatar?}]}`,
+  who the listed ids are (`connectors/people.ts`): 50 ids at most, 4 calls at once, 8 seconds in
+  all, kept in memory for 10 minutes, and an id that cannot be named is left out.
 - `GET /api/connectors/activity`: each row carries `kind`.
 - The connector's page for an agent (under the agent and under the organization) has an
   Events group: one switch per event type, the subscription's state in words, and Who can
   write when an event type declares a sender. Who can write is the channel's own editor
-  (`chats/WhoCanWrite.tsx`), without the Can approve column. The group is a skeleton until the
+  (`chats/WhoCanWrite.tsx`), without the Can approve column. Only these people saves an empty list
+  at once, and Anyone asks for a confirmation. The group is a skeleton until the
   agent's Metro version is known, so its note never changes after it shows. Live activity shows
   event rows in words.
 - A page against an api without these fields shows no Events group.
@@ -330,7 +341,7 @@ parameters: a cursor, an event id, a sealed body.
 
 Column adds with defaults, and two new tables:
 
-- `connector_agents.events` (`'[]'`) and `senders` (`'["*"]'`).
+- `connector_agents.events` (`'[]'`) and `senders` (`'["*"]'`; a new assignment is written with `'[]'`).
 - `connector_tools.events`: the event descriptors, kept and redacted with the tool list.
 - `mcp_calls.kind` (`'call'`), with a check added `NOT VALID` so no row is scanned.
 - `connector_subscriptions`: `id`, `owner`, `connector`, `agent`, `event`, the sealed `secret`,

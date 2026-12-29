@@ -42,6 +42,7 @@ const MAX_TOOLS = 2000;
 const EVENT_PAGES = 5;
 const MAX_EVENTS = 100;
 const EVENTS_ID = 1000;
+const CALLS_ID = 2000;
 const DELIVERY_RE = /^[a-z]{1,16}$/;
 const DELIVERY_MAX = 8;
 const INSTRUCTIONS_MAX = 4096;
@@ -191,14 +192,30 @@ async function walkEvents(url: URL, auth: ConnectorAuth, session: Map<string, st
 export const listRemoteTools = async (url: URL, auth: ConnectorAuth, fetchImpl?: FetchLike): Promise<RemoteTool[]> => (await listRemoteServer(url, auth, fetchImpl)).tools;
 
 export async function listRemoteServer(url: URL, auth: ConnectorAuth, fetchImpl?: FetchLike): Promise<RemoteServer> {
+  return withRemote(url, auth, fetchImpl, async (session, init) => {
+    const tools = await walkTools(url, auth, session, fetchImpl);
+    return { tools, icons: serverIconsOf(init), events: declaresEvents(init) ? await walkEvents(url, auth, session, fetchImpl) : [], ...identityOf(init) };
+  });
+}
+
+export type RemoteCall = (tool: string, args: Record<string, unknown>) => Promise<Record<string, unknown> | null>;
+
+export function withRemoteTools<T>(url: URL, auth: ConnectorAuth, fetchImpl: FetchLike, work: (call: RemoteCall) => Promise<T>): Promise<T> {
+  let id = CALLS_ID;
+  return withRemote(url, auth, fetchImpl, (session) => work((name, args) => {
+    id += 1;
+    return rpc(url, auth, session, { jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }, fetchImpl);
+  }));
+}
+
+async function withRemote<T>(url: URL, auth: ConnectorAuth, fetchImpl: FetchLike | undefined, work: (session: Map<string, string>, init: Record<string, unknown>) => Promise<T>): Promise<T> {
   const session = new Map<string, string>();
   try {
     const init = await rpc(url, auth, session, INITIALIZE, fetchImpl);
     if (init === null || typeof init.protocolVersion !== 'string') throw refused(`${url.hostname} answered, but it does not speak MCP.`);
     session.set('mcp-protocol-version', init.protocolVersion);
     await rpc(url, auth, session, { jsonrpc: '2.0', method: 'notifications/initialized' }, fetchImpl);
-    const tools = await walkTools(url, auth, session, fetchImpl);
-    return { tools, icons: serverIconsOf(init), events: declaresEvents(init) ? await walkEvents(url, auth, session, fetchImpl) : [], ...identityOf(init) };
+    return await work(session, init);
   } finally {
     await endSession(url, auth, session, fetchImpl);
   }

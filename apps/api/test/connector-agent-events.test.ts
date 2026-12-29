@@ -136,7 +136,7 @@ describe('events in the connector view', () => {
     });
     expect(shown.events).toEqual([{ name: 'item.created', title: 'Item created', description: 'A new item was added.', sender: true }]);
     expect(agentOf(shown, OURS)).toMatchObject({ events: [], senders: [], subscriptions: [{ event: 'item.created', status: 'pending' }] });
-    expect(agentOf(shown, SECOND)).toMatchObject({ events: ['item.created'], senders: ['*'], subscriptions: [] });
+    expect(agentOf(shown, SECOND)).toMatchObject({ events: ['item.created'], senders: [], subscriptions: [] });
     expect(connectorView(row, [assignment])).toMatchObject({ events: [], agents: [{ id: OURS, events: [], senders: [], subscriptions: [] }] });
   });
 });
@@ -158,7 +158,32 @@ describe('turning event types on and off for one agent', () => {
     expect(agentOf(off, OURS)).toMatchObject({ events: [], senders: ['*'] });
     expect(agentOf(off, SECOND)).toMatchObject({ events: [], senders: ['*'] });
     expect(await stored(TRACKER, SECOND)).toEqual({ events: '[]', senders: '["*"]' });
-    expect(agentOf(await view(await put(TRACKER, OURS, { senders: [] })), OURS)?.senders).toEqual(['*']);
+    expect(agentOf(await view(await put(TRACKER, OURS, { senders: [] })), OURS)?.senders).toEqual([]);
+    expect(await stored(TRACKER, OURS)).toEqual({ events: '[]', senders: '[]' });
+  });
+
+  test('a newly added connector starts with nobody, and one already in use keeps its setting', async () => {
+    await view(await call('PUT', `/${TRACKER}/agents/${SECOND}`, {}));
+    expect(await stored(TRACKER, SECOND)).toEqual({ events: '[]', senders: '[]' });
+    await view(await put(TRACKER, SECOND, { events: ['item.created'] }));
+    expect(await stored(TRACKER, SECOND)).toEqual({ events: '["item.created"]', senders: '[]' });
+    await view(await put(TRACKER, OURS, { events: ['item.created'] }));
+    await view(await call('PUT', `/${TRACKER}/agents/${OURS}`, {}));
+    expect(await stored(TRACKER, OURS)).toEqual({ events: '["item.created"]', senders: '["*"]' });
+  });
+
+  test('events that name no sender arrive without a list, and the list closes again when one that names its sender joins', async () => {
+    await view(await call('PUT', `/${TRACKER}/agents/${SECOND}`, {}));
+    const senders = async (events: string[]): Promise<string | undefined> => {
+      await view(await put(TRACKER, SECOND, { events }));
+      return (await stored(TRACKER, SECOND))?.senders;
+    };
+    expect(await senders(['item.updated'])).toBe('["*"]');
+    expect(await senders(['item.updated', 'item.created'])).toBe('[]');
+    expect(await senders(['item.updated'])).toBe('["*"]');
+    expect(await senders([])).toBe('[]');
+    await view(await put(TRACKER, SECOND, { events: ['item.updated', 'item.created'], senders: ['*'] }));
+    expect(await stored(TRACKER, SECOND)).toMatchObject({ senders: '["*"]' });
   });
 
   test('a name the connector does not offer cannot be turned on, but one that is on can be kept or turned off', async () => {
