@@ -336,7 +336,8 @@ Always commit `bun.lock`: CI and Docker install with `--frozen-lockfile`.
   [docs/INFOMANIAK.md](docs/INFOMANIAK.md) and
   [deploy/infomaniak/README.md](deploy/infomaniak/README.md).
 - **apps/app** is deployed to https://metro.box on Netlify (the Expo web export, set by
-  the root `netlify.toml`). Every pull request gets a deploy preview. There are two phone
+  the root `netlify.toml`), and the Geneva server runs the same page as the `metro-web` image, ready
+  for the DNS change (`deploy/infomaniak/README.md`). Every pull request gets a deploy preview. There are two phone
   apps: Metro, a release build that follows `main`, and Metro Dev, the dev client that
   opens branch previews. `App dev client APK` builds both APKs when the native runtime
   changes, and `App preview` publishes every push as an EAS Update for that branch,

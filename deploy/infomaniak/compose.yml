@@ -48,6 +48,18 @@ x-gateway: &gateway
     retries: 3
     start_period: 30s
 
+x-web: &web
+  <<: *service
+  image: ${REGISTRY:-ghcr.io/bonustrack}/metro-web:${TAG:?TAG names the image tag to run}
+  environment: {}
+  mem_limit: 128m
+  healthcheck:
+    test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8450/health"]
+    interval: 10s
+    timeout: 5s
+    retries: 3
+    start_period: 10s
+
 services:
   migrate:
     <<: *api
@@ -75,6 +87,12 @@ services:
   gateway-b:
     <<: *gateway
     ports: ["127.0.0.1:18441:8440"]
+  web-a:
+    <<: *web
+    ports: ["127.0.0.1:18450:8450"]
+  web-b:
+    <<: *web
+    ports: ["127.0.0.1:18451:8450"]
 
   caddy:
     image: caddy:2.10
