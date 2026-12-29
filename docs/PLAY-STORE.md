@@ -4,13 +4,12 @@ How the Android app (`box.metro`) gets to https://play.google.com/console. Start
 
 ## The developer account
 
-The app must be published from an **organization** account. The account "Bonustrack" is a
-personal one today: a personal account needs a closed test with 12 testers for 14 days first,
-and Google refused Stage from it on 2026-06-12 because its declared features need an
-organization. Change it in Play Console, Manage account, Account details, About you
-(https://support.google.com/googleplay/android-developer/answer/16260648). It needs the
-company's D-U-N-S number and a website Google can verify, and cannot be undone. Google asks to
-wait 72 hours before sending a new app.
+The app must be published from an **organization** account, never a personal one. After an account
+changes type, Google asks to wait 72 hours before sending a new app
+(https://support.google.com/googleplay/android-developer/answer/16260648).
+
+This repository is public: the account's details, the store texts under review, documents and the
+reviewer's sign-in stay out of it.
 
 ## Build
 
@@ -44,5 +43,6 @@ A native change needs a new bundle; a JS change reaches the app as an EAS Update
   then Report. Reports reach the operator on the admin overview. A private chat Metro does not
   store has no Report, since the server has no copy of its replies.
 - Data safety: email, name, user id, photos, files, messages and other in-app content, device
-  token. Collected to provide the app, encrypted in transit, deletion available. Voice is not
-  collected: speech is recognized on the device.
+  token, and the random installation id expo-updates sends to Expo. Collected to provide the app,
+  encrypted in transit, deletion available. Voice is not collected: speech is recognized on the
+  device.
