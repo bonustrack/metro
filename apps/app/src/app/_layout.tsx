@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { Slot } from 'expo-router';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
@@ -17,6 +17,8 @@ import { prepareStorage } from '../lib/storage.js';
 import { logError } from '../lib/log.js';
 import { checkDevClient } from '../lib/dev-client.js';
 import { followAppUpdates } from '../lib/app-update.js';
+
+export const unstable_settings = Platform.OS === 'web' ? {} : { anchor: 'index' };
 
 const FONTS = { 'Calibre-Medium': calibreMedium, 'Calibre-Semibold': calibreSemibold };
 
