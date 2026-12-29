@@ -20,6 +20,7 @@ jobs:
       contents: read
       packages: write
     strategy:
+      fail-fast: false
       matrix:
         include:
           - name: api
@@ -28,6 +29,11 @@ jobs:
             args: SERVICE=mcp
           - name: gateway
             args: SERVICE=gateway
+          - name: web
+            dockerfile: deploy/web/Dockerfile
+            args: |
+              GIT_COMMIT=${{ github.sha }}
+              GIT_COMMIT_TIME=${{ github.event.head_commit.timestamp }}
           - name: agent
             dockerfile: deploy/agent/Dockerfile
             context: deploy/agent
