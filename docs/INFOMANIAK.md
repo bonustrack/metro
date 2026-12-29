@@ -405,16 +405,14 @@ again at gateway.threema.ch.
    the agent's row), `sigv4`, Tailscale Funnel and every Tailscale check, `move-out.sh`, and the
    `METRO_SESSIONS_AGENTS` switch (api.metro.box saves every agent's sessions); see
    `docs/rules/REMOVED.md`. **The Fly part of the repo is done on 2026-12-29**: the three `fly.toml`
-   files, `mcp.yml` and `gateway.yml`; Less deletes the three Fly apps and the GitHub secrets
-   `FLY_API_TOKEN` and `FLY_GATEWAY_API_TOKEN` by hand. `metro serve` and a new `metro service install` now need
+   files, `mcp.yml` and `gateway.yml`; Less deleted the three Fly apps and the GitHub secrets
+   `FLY_API_TOKEN` and `FLY_GATEWAY_API_TOKEN` the same day. `metro serve` and a new `metro service install` now need
    `--public-url`. Left for Less, by hand:
    1. Delete the env vars nothing reads any more from `/etc/metro/*.env`: `METRO_AWS_ROLE_KEY_ID`,
       `METRO_AWS_ROLE_KEY_SECRET`, `METRO_AWS_ROLE_ARN`, `METRO_AWS_ACCESS_KEY_ID`,
       `METRO_AWS_SECRET_ACCESS_KEY`, `METRO_AWS_TEMPLATES`, `METRO_LAUNCH_TAILNET`,
       `METRO_TAILSCALE_CLIENT_ID`, `METRO_TAILSCALE_CLIENT_SECRET` and `METRO_TAILSCALE_AUTH_KEY`.
-      `METRO_SESSIONS_AGENTS` stays until 2026-12-24, and Fly's secrets stay as they are until the
-      Fly apps go: Fly and an older api image still run the code with the sessions switch, where an
-      unset `METRO_SESSIONS_AGENTS` stops every agent's session saving.
+      Done: the AWS and Tailscale ones on 2026-12-19, `METRO_SESSIONS_AGENTS` on 2026-12-29.
    2. In AWS, delete the access key of the IAM user `metro-api-key`, then that user, the role
       `metro-api` and Fly's OIDC provider (the CloudFormation stack `metro-identity` made the
       three), and the `metro-access` and `metro-box` roles where they were made (the
@@ -423,12 +421,9 @@ again at gateway.threema.ch.
       key, never this role.
    3. Terminate each stopped EC2 instance once its week is over (step 7.5).
    4. Remove the old box nodes and the launcher's OAuth client from the tailnet.
-   5. One deploy after this one, the migration that drops the `agents` columns `instance_id`,
-      `launch_region`, `launched_at` and `aws_connection` and the tables `aws_connections` and
-      `aws_external_ids` (CLAUDE.md, Database: a column drop ships one deploy after the code stops
-      naming it), and only once the Fly apps are gone (2026-12-24): Fly runs older code that still
-      reads these columns, so after the drop it could no longer serve as the way back. Until then,
-      deleting an organization leaves its rows in the two tables, which nothing reads.
+   5. Done on 2026-12-29, once the Fly apps were deleted: `0080_drop_aws` drops the `agents` columns
+      `instance_id`, `launch_region`, `launched_at` and `aws_connection` and the tables
+      `aws_connections` and `aws_external_ids`.
 
 ## Risks
 

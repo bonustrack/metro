@@ -137,16 +137,14 @@ export async function seedOrganizations(db: Database): Promise<void> {
 
 const rowsOf = <T>(answer: unknown): T[] => (Array.isArray(answer) ? (answer as T[]) : ((answer as { rows: T[] }).rows));
 
-const UNREAD_TABLES = new Set(['aws_connections', 'aws_external_ids']);
-
 export async function publicTables(db: Database): Promise<string[]> {
   const answer = await db.execute(sql`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name`);
-  return rowsOf<{ table_name: string }>(answer).map((r) => r.table_name).filter((table) => !UNREAD_TABLES.has(table));
+  return rowsOf<{ table_name: string }>(answer).map((r) => r.table_name);
 }
 
 export async function organizationColumns(db: Database): Promise<{ table: string; column: string }[]> {
   const answer = await db.execute(sql`SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND (column_name = 'owner' OR column_name LIKE '%organization%') ORDER BY table_name, column_name`);
-  return rowsOf<{ table_name: string; column_name: string }>(answer).map((r) => ({ table: r.table_name, column: r.column_name })).filter((c) => !UNREAD_TABLES.has(c.table));
+  return rowsOf<{ table_name: string; column_name: string }>(answer).map((r) => ({ table: r.table_name, column: r.column_name }));
 }
 
 export async function everyRow(db: Database): Promise<Map<string, string[]>> {
