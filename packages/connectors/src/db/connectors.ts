@@ -50,6 +50,7 @@ export interface SubscriptionState {
 
 export const NO_EVENTS = '[]';
 const ANYONE_LIST = '["*"]';
+const NOBODY_LIST = '[]';
 export const EVENTS_MAX = 50;
 
 export function eventNamesOf(text: string | null): string[] {
@@ -62,7 +63,7 @@ export function eventNamesOf(text: string | null): string[] {
   }
 }
 
-const eventsOf = (held: AssignmentRow | undefined): Pick<AssignmentRow, 'events' | 'senders'> => (held === undefined ? { events: NO_EVENTS, senders: ANYONE_LIST } : { events: held.events, senders: held.senders });
+const eventsOf = (held: AssignmentRow | undefined): Pick<AssignmentRow, 'events' | 'senders'> => (held === undefined ? { events: NO_EVENTS, senders: NOBODY_LIST } : { events: held.events, senders: held.senders });
 
 export interface OrgConnectorStore {
   list: (owner: string) => Promise<{ connectors: ConnectorRow[]; assignments: AssignmentRow[] }>;
@@ -117,13 +118,28 @@ async function unassignIn(tx: Database, input: Pick<AssignInput, 'owner' | 'conn
   if (gone.length === 0) throw new ApiError('that agent does not have this connector', 404);
 }
 
-async function checkEvents(tx: Database, connector: string, boxed: boolean, held: string[], wanted: string[]): Promise<void> {
+function checkEvents(offered: RemoteEvent[], boxed: boolean, held: string[], wanted: string[]): void {
   if (wanted.length > 0 && !boxed) throw new ApiError('This agent has no server, so it cannot receive events. It can still use the tools.', 409);
   const added = wanted.filter((name) => !held.includes(name));
-  if (added.length === 0) return;
-  const offered = (await readOfferedEvents(tx, [connector])).get(connector) ?? [];
   const unknown = added.find((name) => !offered.some((event) => event.name === name));
   if (unknown !== undefined) throw new ApiError(`This connector does not offer "${unknown}".`, 400);
+}
+
+function sendersFor(offered: RemoteEvent[], held: AssignmentRow, wanted: string[]): string {
+  const before = offered.filter((event) => eventNamesOf(held.events).includes(event.name));
+  const after = offered.filter((event) => wanted.includes(event.name));
+  const named = (event: RemoteEvent): boolean => event.sender !== undefined;
+  if (held.senders === NOBODY_LIST && after.length > 0 && !after.some(named)) return ANYONE_LIST;
+  if (held.senders === ANYONE_LIST && before.length > 0 && !before.some(named) && (after.length === 0 || after.some(named))) return NOBODY_LIST;
+  return held.senders;
+}
+
+async function eventsChange(tx: Database, input: EventsInput, held: AssignmentRow, boxed: boolean): Promise<Partial<Pick<AssignmentRow, 'events' | 'senders'>>> {
+  const senders = input.senders === undefined ? {} : { senders: JSON.stringify(input.senders) };
+  if (input.events === undefined) return senders;
+  const offered = (await readOfferedEvents(tx, [held.connector])).get(held.connector) ?? [];
+  checkEvents(offered, boxed, eventNamesOf(held.events), input.events);
+  return { events: JSON.stringify(input.events), senders: sendersFor(offered, held, input.events), ...senders };
 }
 
 async function setEventsIn(tx: Database, input: EventsInput): Promise<AssignmentRow> {
@@ -132,8 +148,7 @@ async function setEventsIn(tx: Database, input: EventsInput): Promise<Assignment
   const assigned = and(eq(connectorAgents.connector, connector.id), eq(connectorAgents.agent, input.agent));
   const held = agent === undefined ? undefined : (await tx.select().from(connectorAgents).where(assigned))[0];
   if (agent === undefined || held === undefined) throw new ApiError('that agent does not have this connector', 404);
-  if (input.events !== undefined) await checkEvents(tx, connector.id, agent.kind === 'box', eventNamesOf(held.events), input.events);
-  const change = { ...(input.events === undefined ? {} : { events: JSON.stringify(input.events) }), ...(input.senders === undefined ? {} : { senders: JSON.stringify(input.senders) }) };
+  const change = await eventsChange(tx, input, held, agent.kind === 'box');
   return Object.keys(change).length === 0 ? held : ((await tx.update(connectorAgents).set(change).where(assigned).returning())[0] ?? held);
 }
 

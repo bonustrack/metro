@@ -4,6 +4,7 @@ import { location, signInReturnUrl } from '../platform.js';
 import { call, JSON_HEADERS, type CallInit } from './client.js';
 import { accountIdentity, accountScopeIdentity, checkAccountIdentity } from '../auth/account.js';
 import { connectorToolsOf, type ConnectorTool } from './connectors.js';
+import { senderCardsOf, type SenderCard } from './senders.js';
 import { agentEventsOf, offeredEventsOf, type AgentEvents, type AgentEventsChange, type OfferedEvent } from './connector-events.js';
 import { policyOf, type ToolPolicy } from './policy.js';
 
@@ -199,6 +200,8 @@ export const setOrgConnectorAgentPolicy = async (id: string, agent: string, poli
 
 export const setConnectorAgentEvents = async (id: string, agent: string, change: AgentEventsChange): Promise<OrgConnector> =>
   toOrgConnector(await orgCall({ method: 'PUT', base: base(), path: `/${id}/agents/${agent}/events`, headers: JSON_HEADERS, body: JSON.stringify(change) }));
+
+export const fetchConnectorPeople = async (id: string, agent: string): Promise<SenderCard[]> => senderCardsOf(await orgCall({ method: 'GET', base: base(), path: `/${id}/agents/${agent}/people` }));
 
 export const unassignOrgConnector = async (id: string, agent: string): Promise<OrgConnector> =>
   toOrgConnector(await orgCall({ method: 'DELETE', base: base(), path: `/${id}/agents/${agent}` }));

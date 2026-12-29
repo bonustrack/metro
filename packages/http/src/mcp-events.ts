@@ -18,9 +18,15 @@ const INDEX_RE = /^(?:0|[1-9]\d{0,8})$/;
 const CHALLENGE_MAX = 1024;
 const DATA_DEPTH = 32;
 
+export interface ProfileTool {
+  tool: string;
+  argument: string;
+}
+
 export interface SenderPointers {
   id: string;
   verified?: string;
+  profile?: ProfileTool;
 }
 
 export interface EventSender {
@@ -57,13 +63,21 @@ export function declaresEvents(initialize: Record<string, unknown>): boolean {
 
 const pointerOf = (raw: unknown): string | null => (typeof raw === 'string' && raw.length <= POINTER_MAX && POINTER_RE.test(raw) ? raw : null);
 
+const PROFILE_NAME_RE = /^[A-Za-z0-9_.-]{1,64}$/;
+
+function profileToolOf(raw: unknown): ProfileTool | null {
+  if (!isRecord(raw) || typeof raw.tool !== 'string' || typeof raw.argument !== 'string') return null;
+  return PROFILE_NAME_RE.test(raw.tool) && PROFILE_NAME_RE.test(raw.argument) ? { tool: raw.tool, argument: raw.argument } : null;
+}
+
 export function senderPointersOf(meta: unknown): SenderPointers | null {
   const declared = isRecord(meta) ? meta[SENDER_META] : undefined;
   if (!isRecord(declared)) return null;
   const id = pointerOf(declared.id);
   if (id === null) return null;
   const verified = pointerOf(declared.verified);
-  return verified === null ? { id } : { id, verified };
+  const profile = profileToolOf(declared.profile);
+  return { id, ...(verified === null ? {} : { verified }), ...(profile === null ? {} : { profile }) };
 }
 
 export function pointerValue(data: unknown, pointer: string): unknown {

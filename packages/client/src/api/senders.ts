@@ -9,8 +9,7 @@ export interface SenderCard {
   avatar?: string;
 }
 
-export async function fetchSenderCards(agentId: string, station: string, accountId: string): Promise<SenderCard[]> {
-  const body = await call({ method: 'GET', path: `${accountPath(agentId, station, accountId)}/profiles` });
+export function senderCardsOf(body: unknown): SenderCard[] {
   if (!isRecord(body) || !Array.isArray(body.senders)) return [];
   return body.senders.flatMap((raw): SenderCard[] => {
     if (!isRecord(raw) || typeof raw.id !== 'string') return [];
@@ -19,6 +18,10 @@ export async function fetchSenderCards(agentId: string, station: string, account
     const avatar = filled(raw.avatar);
     return [{ id: raw.id, ...(name === null ? {} : { name }), ...(handle === null ? {} : { handle }), ...(avatar !== null && (avatar.startsWith('https://') || avatar.startsWith('data:image/')) ? { avatar } : {}) }];
   });
+}
+
+export async function fetchSenderCards(agentId: string, station: string, accountId: string): Promise<SenderCard[]> {
+  return senderCardsOf(await call({ method: 'GET', path: `${accountPath(agentId, station, accountId)}/profiles` }));
 }
 
 const telegramLink = (id: string, handle: string | undefined): string | null => {

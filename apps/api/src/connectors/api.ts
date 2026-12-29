@@ -6,6 +6,7 @@ import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-h
 import type { KeySource } from '@metro-labs/http/user-token';
 import { createConnector, startSignIn, viewOf, type Caller } from './actions.js';
 import { completeSignIn } from './complete.js';
+import { connectorPeople } from './people.js';
 import type { McpCallStore } from '@metro-labs/connectors/db/mcp-calls';
 import { connectorActivity, type CallSight } from './activity.js';
 import { connectorActivityStats } from './activity-stats.js';
@@ -37,7 +38,7 @@ type Target =
   | { kind: 'connector'; id: string }
   | { kind: 'sign-in' | 'copy'; id: string }
   | { kind: 'tools'; id: string }
-  | { kind: 'agent' | 'agent-policy' | 'agent-events'; id: string; agent: string };
+  | { kind: 'agent' | 'agent-policy' | 'agent-events' | 'agent-people'; id: string; agent: string };
 
 const METHODS: Record<Target['kind'], string[]> = {
   collection: ['GET', 'POST'],
@@ -52,6 +53,7 @@ const METHODS: Record<Target['kind'], string[]> = {
   agent: ['PUT', 'DELETE'],
   'agent-policy': ['PUT'],
   'agent-events': ['PUT'],
+  'agent-people': ['GET'],
 };
 
 const NAMED: Record<string, Target> = {
@@ -69,6 +71,7 @@ function byAgent(id: string, rest: string[]): Target | 'unknown' {
   if (rest.length === 2) return { kind: 'agent', id, agent };
   if (rest.length !== 3) return 'unknown';
   if (rest[2] === 'policy') return { kind: 'agent-policy', id, agent };
+  if (rest[2] === 'people') return { kind: 'agent-people', id, agent };
   return rest[2] === 'events' ? { kind: 'agent-events', id, agent } : 'unknown';
 }
 
@@ -127,10 +130,11 @@ const ROUTES: Record<string, (c: Context) => Promise<unknown>> = {
   'PUT agent': (c) => assignConnector(c.deps, c.caller, c.id, c.agent, c.body),
   'PUT agent-policy': (c) => updateConnectorAgentPolicy(c.deps, c.caller, c.id, c.agent, c.body),
   'PUT agent-events': (c) => updateConnectorAgentEvents(c.deps, c.caller, c.id, c.agent, c.body),
+  'GET agent-people': (c) => connectorPeople(c.deps, c.caller.owner, shown(c), c.agent),
   'DELETE agent': (c) => unassignConnector(c.deps, c.caller, c.id, c.agent),
 };
 
-const MEMBER_READS = new Set(['GET collection', 'GET activity', 'GET activity-stats', 'GET connector', 'GET tools']);
+const MEMBER_READS = new Set(['GET collection', 'GET activity', 'GET activity-stats', 'GET connector', 'GET tools', 'GET agent-people']);
 
 async function answer(req: IncomingMessage, deps: ConnectorsApiDeps, target: Exclude<Target, { kind: 'callback' }>): Promise<unknown> {
   const caller = await callerOf(req, deps.keys);

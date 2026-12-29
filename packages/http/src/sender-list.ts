@@ -36,7 +36,7 @@ export function normalizeSenderList(raw: unknown): string[] {
     seen.add(key);
     out.push(value);
   }
-  return out.length === 0 ? [ANYONE] : out;
+  return out;
 }
 
 export function senderListOf(text: string | null): string[] | null {
@@ -44,7 +44,7 @@ export function senderListOf(text: string | null): string[] | null {
   try {
     const parsed: unknown = JSON.parse(text);
     if (!Array.isArray(parsed) || parsed.some((entry) => typeof entry !== 'string')) return null;
-    return parsed.length === 0 || parsed.includes(ANYONE) ? [ANYONE] : parsed.filter((entry): entry is string => entry !== '');
+    return parsed.includes(ANYONE) ? [ANYONE] : parsed.filter((entry): entry is string => entry !== '');
   } catch {
     return null;
   }
@@ -63,7 +63,7 @@ export function senderListed(list: string[], id: string): boolean {
 
 export function senderVerdict(list: string[] | null, sender: ListedSender | null): SenderVerdict {
   if (list === null) return 'not_listed';
-  if (anyoneListed(list)) return 'allow';
-  if (sender === null || sender.id === null || !senderListed(list, sender.id)) return 'not_listed';
+  if (list.includes(ANYONE)) return 'allow';
+  if (list.length === 0 || sender === null || sender.id === null || !senderListed(list, sender.id)) return 'not_listed';
   return sender.verified === false ? 'not_verified' : 'allow';
 }

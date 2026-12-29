@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import { accountScopeIdentity, subscribeAccountScope } from '@metro-labs/client/auth/account';
 import { useQueries, useQuery, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { fetchOrgConnectorTools, fetchOrgConnectors, orgConnectorSignedOut, type OrgConnector, type OrgConnectors } from '@metro-labs/client/api/org-connectors';
+import { fetchConnectorPeople, fetchOrgConnectorTools, fetchOrgConnectors, orgConnectorSignedOut, type OrgConnector, type OrgConnectors } from '@metro-labs/client/api/org-connectors';
+import type { SenderCard } from '@metro-labs/client/api/senders';
 import type { ConnectorTool } from '@metro-labs/client/api/connectors';
 import { orgKey } from './queries.js';
 import { useSharedPoll } from './shared-poll.js';
@@ -34,6 +35,16 @@ export const useOrgConnectorToolsQuery = (connector: ToolsOf): UseQueryResult<Co
 
 export const useOrgConnectorToolLists = (connectors: (ToolsOf | null)[]): UseQueryResult<ConnectorTool[]>[] =>
   useQueries({ queries: connectors.map((connector) => toolsQuery(connector ?? NO_CONNECTOR, connector !== null)) });
+
+export const useConnectorPeople = (connector: string, agent: string, ids: string[]): UseQueryResult<SenderCard[]> =>
+  useQuery({
+    queryKey: orgKey('org-connector-people', String(accountScopeIdentity()), connector, agent, ids.join('\n')),
+    queryFn: () => fetchConnectorPeople(connector, agent),
+    staleTime: 600_000,
+    retry: false,
+    enabled: ids.length > 0,
+    placeholderData: (before) => before,
+  });
 
 export async function refreshOrgConnectors(client: QueryClient): Promise<void> {
   await client.invalidateQueries({ queryKey: orgKey('org-connectors') });

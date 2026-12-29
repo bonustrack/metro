@@ -129,10 +129,11 @@ describe('who can write', () => {
   test('the list is normalized like a channel allowlist', () => {
     expect(normalizeSenderList([' Boss@Example.com ', 'boss@example.com', '@Example.COM', ''])).toEqual(['Boss@Example.com', '@example.com']);
     expect(normalizeSenderList(['a@b.c', '*'])).toEqual(['*']);
-    expect(normalizeSenderList([])).toEqual(['*']);
+    for (const none of [[], [''], [' ']]) expect(normalizeSenderList(none)).toEqual([]);
     for (const bad of ['x', [5], ['@'], ['@nodot'], ['@bad domain.com'], ['x'.repeat(201)], ['a\nb'], Array.from({ length: 501 }, (_unused, at) => `p${String(at)}@x.y`)]) expect(() => normalizeSenderList(bad)).toThrow();
     expect(senderListOf('["a@b.c"]')).toEqual(['a@b.c']);
-    for (const stored of [null, '[]', '["a@b.c","*"]']) expect(senderListOf(stored)).toEqual(['*']);
+    for (const stored of [null, '["a@b.c","*"]']) expect(senderListOf(stored)).toEqual(['*']);
+    expect(senderListOf('[]')).toEqual([]);
     for (const stored of ['', 'nope', '{}', '[5]']) {
       expect(senderListOf(stored)).toBeNull();
       expect(senderVerdict(senderListOf(stored), { id: 'a@b.c', verified: true })).toBe('not_listed');
@@ -142,6 +143,7 @@ describe('who can write', () => {
   test('the verdict: listed and not forged, or anyone', () => {
     expect(senderVerdict(['*'], null)).toBe('allow');
     expect(senderVerdict(['*'], { id: 'x@y.z', verified: false })).toBe('allow');
+    for (const sender of [null, { id: null }, { id: 'x@y.z', verified: true }]) expect(senderVerdict([], sender)).toBe('not_listed');
     expect(senderVerdict(['a@b.c'], null)).toBe('not_listed');
     expect(senderVerdict(['a@b.c'], { id: null })).toBe('not_listed');
     expect(senderVerdict(['a@b.c'], { id: 'A@B.C' })).toBe('allow');
