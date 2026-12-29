@@ -2,7 +2,7 @@ import type { Message } from '@mtcute/bun';
 import { errMsg, log } from '@metro-labs/core/log';
 import { emit } from '@metro-labs/core/stations/station-runtime';
 import { reportAttachment } from '@metro-labs/core/stations/train-events';
-import { envelope, isOwnEcho } from './format.js';
+import { envelope, isBotChat, isOwnEcho } from './format.js';
 import { downloadMedia, isDownloadable } from './attachments.js';
 import { subscribeReactions } from './reactions.js';
 import type { UserClient } from './client.js';
@@ -12,7 +12,7 @@ function emitMessage(client: UserClient, m: Message): void {
     { train: 'telegram', account: client.account.id, messageId: m.id },
     'inbound message received',
   );
-  if (isOwnEcho(m)) return;
+  if (isOwnEcho(m) || isBotChat(m)) return;
   const env = envelope(client.account.id, m);
   emit(env);
   const { media } = m;

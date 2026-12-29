@@ -1,4 +1,4 @@
-import type { tl } from '@mtcute/bun';
+import type { PeersIndex, tl } from '@mtcute/bun';
 import { getBarePeerId, getMarkedPeerId } from '@mtcute/bun';
 import { dropOldest } from '@metro-labs/core/bounded';
 import { errMsg } from '@metro-labs/core/log';
@@ -127,6 +127,12 @@ function computeChange(
   return diffCounts(prev.counts, next.counts, getBarePeerId(update.peer));
 }
 
+function isBotPeer(peer: tl.TypePeer, peers: PeersIndex): boolean {
+  if (peer._ !== 'peerUser') return false;
+  const user = peers.users.get(peer.userId);
+  return user?._ === 'user' && user.bot === true;
+}
+
 function handleUpdate(
   client: UserClient,
   update: tl.RawUpdateMessageReactions,
@@ -152,9 +158,10 @@ function handleUpdate(
 export function subscribeReactions(client: UserClient): void {
   const accountId = client.account.id;
   client.tg.onRawUpdate.add((info) => {
-    const { update } = info;
+    const { update, peers } = info;
     if (update._ !== 'updateMessageReactions') return;
     try {
+      if (isBotPeer(update.peer, peers)) return;
       handleUpdate(client, update);
     } catch (e) {
       process.stderr.write(

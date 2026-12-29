@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { PeersIndex, type tl } from '@mtcute/bun';
 import { subscribeReactions } from '../src/reactions.ts';
 import type { UserClient } from '../src/client.ts';
 
@@ -36,7 +37,7 @@ function reactionUpdate(
       msgId,
       reactions: { _: 'messageReactions', results: [], recentReactions: recent },
     },
-    peers: {},
+    peers: new PeersIndex(),
   };
 }
 
@@ -51,7 +52,7 @@ function aggregateUpdate(
       msgId,
       reactions: { _: 'messageReactions', results, recentReactions: [] },
     },
-    peers: {},
+    peers: new PeersIndex(),
   };
 }
 
@@ -121,6 +122,20 @@ describe('inbound reactions', () => {
       message_id: '43',
       payload: { removed: true },
     });
+  });
+
+  test('a reaction in a private chat with a bot is not told, one with a person is', () => {
+    subscribeReactions(fakeClient(emitter));
+    const known = (bot: boolean): PeersIndex =>
+      PeersIndex.from({ users: [{ _: 'user', id: 111, bot } as tl.RawUser] });
+    const cap = captureEmits();
+    emitter.fire({ ...(reactionUpdate([reactor(111, '👍')], 60) as object), peers: known(true) });
+    emitter.fire({ ...(aggregateUpdate([count('👍', 1)], 61) as object), peers: known(true) });
+    const fromBot = cap.events.length;
+    emitter.fire({ ...(reactionUpdate([reactor(111, '👍')], 62) as object), peers: known(false) });
+    cap.restore();
+    expect(fromBot).toBe(0);
+    expect(cap.events.map((event) => event.message_id)).toEqual(['62']);
   });
 
   test('filters out the session account own reaction (my flag)', () => {
