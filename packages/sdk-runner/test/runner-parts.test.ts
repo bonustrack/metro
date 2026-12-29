@@ -34,7 +34,7 @@ describe('the inbox', () => {
   test('pushes user messages with a uuid and channel origin, never interrupt priority', async () => {
     const inbox = new Inbox();
     const a = inbox.push('chat', 'first');
-    const b = inbox.push('call', 'second', 'now');
+    const b = inbox.push('note', 'second', 'now');
     const seen: unknown[] = [];
     for await (const m of inbox) {
       seen.push(m);
@@ -45,8 +45,6 @@ describe('the inbox', () => {
       expect.objectContaining({ uuid: b }),
     ]);
     expect(seen.some((item) => typeof item === 'object' && item !== null && 'priority' in item)).toBe(false);
-    expect(inbox.kindOf(a)).toBe('chat');
-    expect(inbox.kindOf(b)).toBe('call');
   });
 
   test('keeps chat messages until a turn finishes them, so unfinished work survives', () => {
@@ -54,7 +52,7 @@ describe('the inbox', () => {
     const inbox = new Inbox((left) => kept.push(left.length));
     const a = inbox.push('chat', 'one');
     inbox.push('chat', 'two');
-    inbox.push('call', 'words');
+    inbox.push('note', 'words');
     expect(inbox.unanswered().map((u) => u.text)).toEqual(['one', 'two']);
     inbox.started([a]);
     expect(inbox.unanswered().map((u) => u.state)).toEqual(['started', 'queued']);

@@ -1,5 +1,15 @@
 # Metro history
 
+## 2026-12-29: voice calls are removed
+
+A Stage call to an agent was answered by the box itself since 2026-10-01 (issue #112): WebRTC in the daemon, ElevenLabs for listening and speaking, and the words of the call inside the agent's own conversation. Less: "No", nobody uses them. The channels are about to leave the daemon, and a live call was the one part that needed UDP ports, native audio and a process that never sleeps. The agents' sandboxes in Geneva never got those ports either, so a call could not work well there.
+
+What changes for people: an agent does not answer a Stage call any more, and does not decline it, so it rings until Stage gives up. Call invites and signals never reach the agent as messages; `read` still leaves call signals out. The Voice page is gone and its old address opens Channels.
+
+At its first boot on this version a box deletes `voice.json`, because it holds an ElevenLabs API key nothing uses any more. The key itself still works at ElevenLabs until it is revoked there.
+
+The full rules of voice calls were in `docs/rules/VOICE.md`; read them in git history (`git log -- docs/rules/VOICE.md`).
+
 ## 2026-12-27: a private chat's usage is kept, its words are not
 
 Less: "We should store model / token usage, even for private chat. But dont store any answer / content." Most of it was there already: the gateway wrote one `model_calls` row for every request of a private chat, with the model, tokens and cost but no chat id, and the usage pages counted it. What was missing was the open chat's own Usage, which said tokens only, because a normal chat finds its models and cost by its id. Now the gateway answers such a call with the id of its row, and the agent's server holds the ids in memory while the chat is open, so the page shows models and cost and nothing new is stored. Two things were tightened on the way. Those rows held the id of the worker that made the call, which could group a worker's rows; they no longer do (rows written before keep it). And some log lines held the error text of a failed reply or the path of a file. The notice said the chat "isn't saved in Metro history"; it now says that Metro keeps the usage and never the messages.

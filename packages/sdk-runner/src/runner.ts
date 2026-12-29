@@ -5,7 +5,6 @@ import { isRecord } from '@metro-labs/core/is-record';
 import type { AutomationStore } from '@metro-labs/core/automation-store';
 import type { Activity } from './activity.js';
 import { Automation } from './automation.js';
-import { RunnerCalls } from './calls.js';
 import { channelText, type ChannelEvent } from './channel-text.js';
 import type { RunnerConfig } from './config.js';
 import { Inbox, type Unanswered, type Uuid } from './inbox.js';
@@ -99,7 +98,6 @@ function visibleOutput(m: Record<string, unknown>): boolean {
 
 export class Runner {
   readonly inbox: Inbox;
-  readonly calls: RunnerCalls;
   readonly automation: Automation | null;
   private readonly recovery: TaskRecovery;
   private readonly watch: SessionWatch;
@@ -128,7 +126,6 @@ export class Runner {
       input: (input) => { this.cancelCompact(); parts.activity?.input(input); },
       queue: (count, oldest) => { parts.activity?.pending(count, oldest); },
     });
-    this.calls = new RunnerCalls(this.inbox, parts.activity);
     const { unanswered: again, interrupted, context, tasks } = parts.store.recover();
     this.recovery = new TaskRecovery(parts.store, this.inbox, tasks, interrupted, (err) => {
       log.error({ err: errMsg(err) }, 'sdk-runner: task recovery could not be saved');
@@ -218,9 +215,7 @@ export class Runner {
 
   chat(event: ChannelEvent): Uuid {
     try {
-      const uuid = this.inbox.push('chat', channelText(METRO_SERVER, event.content, event.meta));
-      this.calls.chat(event);
-      return uuid;
+      return this.inbox.push('chat', channelText(METRO_SERVER, event.content, event.meta));
     } catch (err) {
       log.error('sdk-runner: could not save incoming chat; stopping before further work');
       try {
@@ -234,7 +229,6 @@ export class Runner {
 
   close(cancelActive = false): void {
     this.cancelCompact();
-    this.calls.close();
     try {
       this.recovery.close(cancelActive);
       this.automation?.close(cancelActive);
@@ -331,7 +325,7 @@ export class Runner {
 
   private compactReady(resuming = false): boolean {
     const waiting = this.inbox.pending > 0 && !this.compactUrgent;
-    const busy = this.maintenanceBusy || (!resuming && (this.calls.live || waiting));
+    const busy = this.maintenanceBusy || (!resuming && waiting);
     return compactDue({ context: this.watch.context, floor: this.compactFloor, limit: this.parts.compactAt ?? COMPACT_AT, busy });
   }
 

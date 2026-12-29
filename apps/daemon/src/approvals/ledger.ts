@@ -1,4 +1,3 @@
-import type { CallSource } from '@metro-labs/core/call';
 import { APPROVAL_PENDING_MAX, APPROVAL_USE_MS } from '@metro-labs/http/approval-rules';
 
 export type AskAnswer = 'allow' | 'deny' | 'expired';
@@ -24,7 +23,6 @@ export interface VideoChoice {
 export interface AskRoute {
   video?: VideoChoice;
   line: string | undefined;
-  call: CallSource | undefined;
   quiet?: boolean;
 }
 

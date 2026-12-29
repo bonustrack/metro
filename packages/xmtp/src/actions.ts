@@ -13,11 +13,10 @@ import type { EncodedContent } from '@xmtp/content-type-primitives';
 import { accounts, openConv, type Account } from './accounts.js';
 import { resolveMsgId } from './wire.js';
 import { emitOutbound } from './emit.js';
-import { CallSignalCodec, FrameCodec, PollCodec, buildPollContent, encodeDeleteMessage } from './codecs.js';
+import { FrameCodec, PollCodec, buildPollContent, encodeDeleteMessage } from './codecs.js';
 import { buildFrameContent } from './frames.js';
 import { buildWalletContent } from './wallet.js';
 import { network } from './network.js';
-import { callLeftovers } from './call-leftovers.js';
 import { convHandlers } from './actions-conv.js';
 import { messagingAliases } from '@metro-labs/core/stations/messaging-normalize';
 import { TrainError } from '@metro-labs/core/train-error';
@@ -148,14 +147,6 @@ async function remove(id: string, args: Args): Promise<void> {
   respond(id, { result: { messageId: sentId } });
 }
 
-async function callSignal(id: string, args: Args): Promise<void> {
-  const { line, signal } = args as { line: string; signal?: unknown };
-  if (typeof signal !== 'object' || signal === null) throw badArgs('callSignal requires a signal object');
-  const { conv } = await openConv(line);
-  const messageId = await conv.send(new CallSignalCodec().encode(signal as Record<string, unknown>), { shouldPush: false });
-  respond(id, { result: { messageId } });
-}
-
 async function sendAttachment(id: string, args: Args): Promise<void> {
   const { line, name, mime, dataB64 } = args as {
     line: string;
@@ -236,8 +227,6 @@ const handlers: Record<string, (id: string, args: Args) => Promise<void>> = {
   react,
   reply,
   delete: remove,
-  callSignal,
-  callLeftovers,
   sendAttachment,
   sendImage,
   ...convHandlers,
@@ -246,7 +235,7 @@ const handlers: Record<string, (id: string, args: Args) => Promise<void>> = {
 export const handleCall = makeStation({
   handlers: Object.fromEntries(Object.entries(handlers).map(([action, handler]) => [
     action,
-    action === 'accounts' || action === 'callLeftovers' || action === 'listChannels'
+    action === 'accounts' || action === 'listChannels'
       ? handler
       : (id: string, args: Args) => network.run(() => handler(id, args)),
   ])),

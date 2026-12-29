@@ -20,7 +20,6 @@
     "./runner-activity": "./src/runner-activity.ts",
     "./automation-store": "./src/automation-store.ts",
     "./automation-types": "./src/automation-types.ts",
-    "./call": "./src/call.ts",
     "./chat": "./src/chat.ts",
     "./chat-job": "./src/chat-job.ts",
     "./runner-link": "./src/runner-link.ts",

@@ -124,11 +124,6 @@ export class Activity {
     this.update();
   }
 
-  call(state: NonNullable<RunnerActivity['callState']>): void {
-    this.state.callState = state;
-    this.update();
-  }
-
   connected(): void {
     this.ready = true;
     this.update();

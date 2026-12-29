@@ -20,7 +20,6 @@ import * as term from '../../packages/client/src/api/terminal.ts';
 import type { Section } from '../../packages/client/src/export/pack.ts';
 import * as transfer from '../../packages/client/src/export/transfer.ts';
 import * as schedules from '../../packages/client/src/api/schedules.ts';
-import * as voice from '../../packages/client/src/api/voice.ts';
 import { getRunEvents, RUN_EVENTS_SINCE } from '../../packages/client/src/api/run-events.js';
 import { CHAT_NOW_SINCE, CHAT_STREAM_SINCE, nowTurn, streamLive, streamTurn } from '../../packages/client/src/api/chat-turns.ts';
 
@@ -180,12 +179,6 @@ if (gathered !== undefined)
   await ok('applyPayload', () => transfer.applyPayload(gathered.payload, new Set<Section>(['channels']), 'overwrite', { id: agent, name: '' }, skillHome));
 
 await ok('detachAccount', () => attach.detachAccount(agent, 'threema', account));
-
-const hasVoice = (await fetch(`http://${host}/api/voice`, { method: 'DELETE' })).status === 405;
-if (hasVoice) {
-  await ok('fetchVoice', () => voice.fetchVoice());
-  await ok('saveVoice', () => voice.saveVoice({ apiKey: 'compat-key', voiceId: 'compat', language: 'en', enabled: false }));
-}
 
 console.log(failed === 0 ? 'compat: every call passed' : `compat: ${String(failed)} call(s) failed`);
 process.exit(failed === 0 ? 0 : 1);

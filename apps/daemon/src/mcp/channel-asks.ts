@@ -1,6 +1,5 @@
 import type { VideoPicker } from '@metro-labs/core/approval-fields';
 import { ApiError } from '@metro-labs/http/api-error';
-import { sameCall, speechTarget, type CallRoute, type CallSource } from '@metro-labs/core/call';
 import { approvalId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
 import { str } from '@metro-labs/core/str';
@@ -11,16 +10,13 @@ import { AskLedger, type Ask, type AskAnswer, type AskedCall, type Spent, type V
 import { cancelPrompt, holdPrompt, isPromptHeld, type Behavior, type SettledVia } from '../approvals/pending.js';
 import { PREVIEW_MAX, previewText } from '../approvals/preview.js';
 import { onPoliciesChanged, policyFor, type PolicyTarget } from '../policy/policy.js';
-import { sharedCalls } from '../voice/shared.js';
 import { errResult } from './ctx.js';
 import { approvalLinkOf } from '../approvals/link.js';
 import { canTellAgent, ownerPromptLine, tellAgent } from './owner-route.js';
 import { approvalNotice } from './permission-prompt.js';
 import { chatTeller, metroSend } from './permission-relay.js';
-import { allowedAgents, currentIdentity } from './request-identity.js';
+import { currentIdentity } from './request-identity.js';
 import { toolGroupOf } from './tool-catalog.js';
-
-const CALL_ENDED = 'The call or its authorized source has ended or changed. Nothing was spoken.';
 
 const owner = {};
 const ledger = new AskLedger();
@@ -110,13 +106,13 @@ function holdAsk(ask: Ask, preview: string, chat: readonly string[] | null, vide
   }, owner, (behavior, via) => settled(id, behavior, via), chatTeller(line), video === undefined ? undefined : switcher(ask, video));
 }
 
-function open(call: AskedCall, args: Record<string, unknown>, bound: CallSource | undefined, chat: readonly string[] | null, video?: VideoOffer): Ask | string {
+function open(call: AskedCall, args: Record<string, unknown>, chat: readonly string[] | null, video?: VideoOffer): Ask | string {
   const preview = previewText(args);
   if (preview.length > PREVIEW_MAX)
     return `Its arguments are too large to show the owner (${String(preview.length)} characters, ${String(PREVIEW_MAX)} at most), so nothing was asked: make the call smaller.`;
   const id = freshId();
-  const line = chat !== null ? undefined : ownerPromptLine(id, bound?.route.line);
-  const ask = ledger.ask(id, call, { line, call: bound, quiet: chat !== null });
+  const line = chat !== null ? undefined : ownerPromptLine(id);
+  const ask = ledger.ask(id, call, { line, quiet: chat !== null });
   if (ask === undefined) return TOO_MANY_PENDING;
   holdAsk(ask, preview, chat, video);
   log.info({ id, tool: call.tool, station: call.station, inChat: line !== undefined, fromChat: chat !== null, people: chat?.length ?? null }, 'approvals: a channel call waits for the owner');
@@ -127,17 +123,11 @@ function open(call: AskedCall, args: Record<string, unknown>, bound: CallSource 
   return ask;
 }
 
-function asking(call: AskedCall, args: Record<string, unknown>, bound: CallSource | undefined, note: string, chat: readonly string[] | null, video?: VideoOffer): string {
+function asking(call: AskedCall, args: Record<string, unknown>, note: string, chat: readonly string[] | null, video?: VideoOffer): string {
   const held = ledger.standing(call, Date.now());
   if (held?.state === 'allow') return approvedText(held, note);
-  const asked = held ?? open(call, args, bound, chat, video);
+  const asked = held ?? open(call, args, chat, video);
   return typeof asked === 'string' ? `Needs the owner's approval for ${nameOf(call)}. ${note}${asked}` : waitingText(asked, note, held !== undefined, chat !== null);
-}
-
-function boundCall(tool: string, args: Record<string, unknown>): CallSource | null | undefined {
-  if (tool !== 'send' || args.speech === undefined) return undefined;
-  const target = speechTarget(args.speech);
-  return target === null ? null : sharedCalls.source(str(args.line), target, allowedAgents(currentIdentity()));
 }
 
 type Presented = 'run' | { refusal: string } | { note: string };
@@ -160,11 +150,9 @@ export function videoChoice(account: string, users: readonly string[], source: s
 }
 
 export function askOwner(tool: string, target: PolicyTarget, args: Record<string, unknown>, approval?: unknown, chat: readonly string[] | null = null, video?: VideoOffer): ToolResult | undefined {
-  const bound = boundCall(tool, args);
-  if (bound === null) return errResult(CALL_ENDED);
   const call: AskedCall = { tool, digest: digestOf(args, video?.choice), station: target.station, account: target.account, agent: currentIdentity()?.agentId ?? '', ...askerOf(chat) };
   const answer = presented(approval, call);
-  if (answer !== 'run') return errResult('refusal' in answer ? answer.refusal : asking(call, args, bound, answer.note, chat, video));
+  if (answer !== 'run') return errResult('refusal' in answer ? answer.refusal : asking(call, args, answer.note, chat, video));
   log.info({ id: str(approval), tool, station: target.station }, 'approvals: an approved channel call runs');
   return undefined;
 }
@@ -173,10 +161,6 @@ function withdraw(ask: Ask, why: string): void {
   if (!ledger.withdraw(ask)) return;
   cancelPrompt(ask.id, owner);
   log.info({ id: ask.id, tool: ask.tool, station: ask.station, why }, 'approvals: a channel approval was withdrawn');
-}
-
-export function revokeCallAsks(route: CallRoute): void {
-  for (const ask of ledger.live()) if (ask.call !== undefined && sameCall(ask.call.route, route)) withdraw(ask, 'its voice call ended');
 }
 
 onPoliciesChanged(() => {

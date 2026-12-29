@@ -4,7 +4,6 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { CallRoute } from '@metro-labs/core/call';
 import { approvalsThrough } from '../src/approvals.ts';
 import { Runner, type OpenSession } from '../src/runner.ts';
 import { SessionStore } from '../src/session-store.ts';
@@ -177,23 +176,23 @@ describe('bounded SDK input admission', () => {
     const f = fixture(async function* () {
       yield message(state('running'));
       yield message(tool('write'));
-      f.runner.inbox.push('call', 'voice');
+      f.runner.inbox.push('note', 'status');
       yield message(done('write'));
-      const voice = await f.next();
-      expect(voice.message.content).toBe('voice');
+      const note = await f.next();
+      expect(note.message.content).toBe('status');
       f.runner.inbox.push('chat', 'chat');
-      f.runner.inbox.push('chat', 'typed speech');
+      f.runner.inbox.push('chat', 'second chat');
       yield message({ type: 'system', subtype: 'status', status: 'requesting' });
       yield message(tool('next-write'));
       yield message(done('next-write'));
-      yield message(started(voice.uuid ?? 'missing'));
+      yield message(started(note.uuid ?? 'missing'));
       const chat = await f.next();
       expect(chat.message.content).toBe('chat');
       yield message({ type: 'stream_event', event: { type: 'message_start', message: {} } });
       yield message(tool('reply'));
       yield message(done('reply'));
       yield message(started(chat.uuid ?? 'missing'));
-      expect((await f.next()).message.content).toBe('typed speech');
+      expect((await f.next()).message.content).toBe('second chat');
       expect(f.runner.inbox.pending).toBe(0);
       expect(f.closes()).toBe(0);
     });
@@ -268,16 +267,16 @@ describe('bounded SDK input admission', () => {
     await f.runner.run();
   });
 
-  test('chat, call and notes progress fairly through five completion turns with no idle', async () => {
+  test('chat and notes progress fairly through five completion turns with no idle', async () => {
     const seen: string[] = [];
     const f = fixture(async function* () {
       yield message(state('running'));
       yield message(tool('initial'));
       f.runner.inbox.push('chat', 'chat1');
       f.runner.inbox.push('chat', 'chat2');
-      f.runner.inbox.push('call', 'call1');
-      f.runner.inbox.push('call', 'call2');
-      f.runner.inbox.push('note', 'note');
+      f.runner.inbox.push('chat', 'chat3');
+      f.runner.inbox.push('note', 'note2');
+      f.runner.inbox.push('note', 'note1');
       yield message(done('initial'));
       for (let index = 0; index < 5; index += 1) {
         const input = await f.next();
@@ -290,50 +289,7 @@ describe('bounded SDK input admission', () => {
       expect(f.closes()).toBe(0);
     });
     await f.runner.run();
-    expect(seen).toEqual(['chat1', 'call1', 'note', 'chat2', 'call2']);
+    expect(seen).toEqual(['chat1', 'note2', 'chat2', 'note1', 'chat3']);
     expect(f.runner.inbox.pending).toBe(0);
-  });
-
-  test('typed speech stays exactly bound and hangup cancels queued words during notification pressure', async () => {
-    const route: CallRoute = { agentId: 'agent', line: 'metro://xmtp/a/chat', from: 'metro://xmtp/a/user/caller', callId: 'call', generation: 'generation' };
-    const speech = { callId: route.callId, generation: route.generation, sourceId: 'typed' };
-    const f = fixture(async function* () {
-      yield message(state('running'));
-      yield message(tool('working', 'Read'));
-      f.runner.calls.reconcile(route);
-      const typed = f.runner.chat({ content: 'say ABC on this call', meta: { line: route.line, from: route.from, call_id: route.callId, call_generation: route.generation, call_source_id: speech.sourceId } });
-      f.runner.calls.notice({ type: 'heard', route, sourceId: 'words', text: 'do not replay after hangup' });
-      yield message(done('working'));
-      expect((await f.next()).uuid).toBe(typed);
-      yield message(started(typed));
-      const target = { line: route.line, text: 'ABC', speech };
-      const binding = f.runner.calls.approval('mcp__metro__send', target);
-      expect(binding?.call).toEqual({ route, sourceId: speech.sourceId });
-      const canUse = approvalsThrough({ ask: (_ask, signal) => new Promise((resolve) => {
-        signal.addEventListener('abort', () => { resolve('deny'); }, { once: true });
-      }) }, undefined, (name, input) => f.runner.calls.approval(name, input));
-      const pending = canUse('mcp__metro__send', target, { signal: new AbortController().signal, toolUseID: 'speech', requestId: 'approval' });
-      yield message(tool('speech'));
-      yield message(state('requires_action'));
-      for (let index = 0; index < 5; index += 1) yield message({ type: 'system', subtype: 'task_notification', task_id: `worker${index}`, status: 'completed' });
-      f.runner.calls.notice({ type: 'ended', route });
-      expect(await pending).toMatchObject({ behavior: 'deny' });
-      expect(binding?.signal.aborted).toBe(true);
-      expect(f.runner.calls.approval('mcp__metro__send', target)).toBeNull();
-      expect(f.runner.calls.approval('Bash', { command: 'still working' })).toBeUndefined();
-      expect(f.closes()).toBe(0);
-      const chat = f.runner.chat({ content: 'ordinary chat after hangup', meta: {} });
-      yield message(state('running'));
-      yield message(done('speech'));
-      const ended = await f.next();
-      expect(ended.message.content).toContain('ended');
-      yield message(started(ended.uuid ?? 'missing'));
-      yield message(result());
-      expect((await f.next()).uuid).toBe(chat);
-      expect(f.runner.inbox.pending).toBe(0);
-      expect(f.store.unanswered()).toContainEqual(expect.objectContaining({ uuid: typed, state: 'started' }));
-      expect(f.closes()).toBe(0);
-    });
-    await f.runner.run();
   });
 });

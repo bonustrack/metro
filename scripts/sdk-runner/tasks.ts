@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = mkdtempSync(join(tmpdir(), 'metro-shared-call-'));
+const root = mkdtempSync(join(tmpdir(), 'metro-tasks-'));
 const dirs = Object.fromEntries(['home', 'state', 'agents', 'claude', 'trains', 'runtime', 'runner', 'cache', 'tmp', 'bin'].map((name) => [name, join(root, name)]));
 for (const dir of Object.values(dirs)) mkdirSync(dir, { recursive: true });
 for (const name of ['tmux', 'systemctl', 'service', 'sudo', 'pkill', 'killall'])
@@ -20,11 +20,10 @@ const env = {
   DYLD_FALLBACK_LIBRARY_PATH: '/usr/lib', METRO_LOG_LEVEL: 'warn',
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
   DISABLE_AUTOUPDATER: '1', DISABLE_TELEMETRY: '1', DISABLE_ERROR_REPORTING: '1',
-  SHARED_CALL_FIXTURE_ROOT: root,
+  TASK_FIXTURE_ROOT: root,
 };
 process.stdout.write(`${JSON.stringify({ fixture: root, localOnly: true, inheritedCredentials: false })}\n`);
-const entry = process.argv.includes('--tasks') ? './task-lifecycle.ts' : process.argv.includes('--latency') ? './shared-call-latency.ts' : process.argv.includes('--staging') ? './shared-call-staging.ts' : './shared-call-fixture.ts';
-const child = Bun.spawn([process.execPath, fileURLToPath(new URL(entry, import.meta.url)), ...process.argv.slice(2)], {
+const child = Bun.spawn([process.execPath, fileURLToPath(new URL('./task-lifecycle.ts', import.meta.url)), ...process.argv.slice(2)], {
   cwd: dirs.home, env, stdin: 'ignore', stdout: 'inherit', stderr: 'inherit',
 });
 const timer = setTimeout(() => { child.kill('SIGTERM'); }, 240_000);

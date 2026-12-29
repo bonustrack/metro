@@ -210,7 +210,7 @@ test('completed recovery-only inputs keep delayed failed results inside their or
 
 for (const saturation of ['note lane', 'shared bytes']) test(`${saturation} saturation defers recovery without shutting down or spending a delivery`, async () => {
   const f = fixture();
-  const kind = saturation === 'note lane' ? 'note' : 'call';
+  const kind = saturation === 'note lane' ? 'note' : 'chat';
   const value = saturation === 'note lane' ? 'queued' : 'x'.repeat(256 * 1024);
   for (let index = 0; index < 16; index += 1) f.inbox.push(kind, value);
   f.recovery.observe(ended());

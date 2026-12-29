@@ -180,15 +180,14 @@ describe('starting the session', () => {
     expect(recorded().filter((c) => c.startsWith('kill-session'))).toHaveLength(1);
   });
 
-  test('a worker, a turn, a compaction, a queued message, an approval or a live call keeps a live runner busy; an idle one is not', async () => {
+  test('a worker, a turn, a compaction, a queued message, or an approval keeps a live runner busy; an idle one is not', async () => {
     const live = (fields: Record<string, unknown>): Promise<RunnerActivity | null> => {
       activity(process.pid, { ...IDLE, ...fields });
       return readAgentActivity(join(dir, 'home'));
     };
-    for (const busy of [{ workers: 1 }, { mainPhase: 'working' }, { mainPhase: 'compacting' }, { mainPhase: 'approval' }, { pending: 2 }, { approvals: 1 }, { callState: 'speaking' }])
+    for (const busy of [{ workers: 1 }, { mainPhase: 'working' }, { mainPhase: 'compacting' }, { mainPhase: 'approval' }, { pending: 2 }, { approvals: 1 }])
       expect(agentBusy(await live(busy))).toBe(true);
     expect(agentBusy(await live({}))).toBe(false);
-    expect(agentBusy(await live({ callState: 'ended' }))).toBe(false);
     activity(DEAD_PID, { ...IDLE, workers: 3 });
     expect(agentBusy(await readAgentActivity(join(dir, 'home')))).toBe(false);
     expect(agentBusy(null)).toBe(false);

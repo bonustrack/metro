@@ -1,7 +1,6 @@
 import type { VideoPicker } from '@metro-labs/core/approval-fields';
 import { ApiError } from '@metro-labs/http/api-error';
 import { errMsg, log } from '@metro-labs/core/log';
-import { sameCall, type CallRoute, type CallSource } from '@metro-labs/core/call';
 import { APPROVAL_TTL_MS } from '@metro-labs/http/approval-rules';
 import { previewMatches } from './preview.js';
 
@@ -18,7 +17,6 @@ export interface PendingPrompt {
   preview: string;
   line: string | undefined;
   at: number;
-  call?: CallSource;
   origin?: 'mcp-server' | 'channel';
   requestedBy?: string;
   audience?: readonly string[];
@@ -194,11 +192,6 @@ export function cancelPrompt(requestId: string, owner: object): void {
   entry.send('deny', 'cancel').catch((err: unknown) => {
     log.warn({ requestId, err: errMsg(err) }, 'approvals: cancelled prompt could not be answered');
   });
-}
-
-export function revokeCallPrompts(route: CallRoute): void {
-  for (const entry of [...held.values()])
-    if (entry.call !== undefined && sameCall(entry.call.route, route)) cancelPrompt(entry.requestId, entry.owner);
 }
 
 export const settlePromptsFor = (name: string, args: Record<string, unknown>): void => {

@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import { dropOldest } from '@metro-labs/core/bounded';
 import type { RunnerInput } from '@metro-labs/core/runner-activity';
 import { InputQueue } from './input-queue.js';
 import { InputTiming, type InputWatch } from './input-timing.js';
@@ -23,13 +22,11 @@ interface InboxHooks {
   input?: InputWatch;
 }
 
-const KINDS_MAX = 2_000;
 const LEDGER_MAX = 100;
 const LEDGER_AGE_MS = 6 * 60 * 60_000;
 
 export class Inbox implements AsyncIterable<SDKUserMessage> {
   private readonly queue = new InputQueue();
-  private readonly kinds = new Map<string, InputKind>();
   private readonly ledger = new Map<string, Unanswered>();
   private readonly dispatched = new Set<string>();
   private readonly timing: InputTiming;
@@ -65,7 +62,6 @@ export class Inbox implements AsyncIterable<SDKUserMessage> {
     if (this.closed) throw new Error('The SDK input queue is closed.');
     this.queue.check(kind, text);
     if (kind === 'chat') this.remember(uuid, text, at);
-    this.mark(uuid, kind);
     this.queue.push(kind, {
       type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null,
       uuid, ...provenance,
@@ -74,13 +70,6 @@ export class Inbox implements AsyncIterable<SDKUserMessage> {
     this.notify();
     return uuid;
   }
-
-  mark(uuid: string, kind: InputKind): void {
-    this.kinds.set(uuid, kind);
-    dropOldest(this.kinds, KINDS_MAX);
-  }
-
-  kindOf(uuid: string): InputKind | undefined { return this.kinds.get(uuid); }
 
   started(uuids: readonly string[]): void {
     let changed = false;
@@ -105,13 +94,6 @@ export class Inbox implements AsyncIterable<SDKUserMessage> {
     }
     if (changed) this.changed(this.unanswered());
     this.timing.finish(uuids);
-  }
-
-  cancel(uuids: readonly string[]): void {
-    const ephemeral = uuids.filter((uuid) => this.kindOf(uuid) !== 'chat');
-    const removed = this.queue.cancel(new Set(ephemeral));
-    this.timing.finish(removed, true);
-    this.notify();
   }
 
   startedUuids(): string[] {
