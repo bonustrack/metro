@@ -21,8 +21,8 @@ cd apps/app && bun run start      # Metro bundler for the dev client on a phone
 
 ## Build and deploy
 
-- `bun run build` writes the web export to `dist/`. Netlify builds it for metro.box and
-  for every pull request (the root `netlify.toml`).
+- `bun run build` writes the web export to `dist/`. The `metro-web`
+  image (`deploy/web/Dockerfile`) serves it on metro.box.
 - The phone app is a dev client. `App dev client APK` (`.github/workflows/app-dev-client.yml`)
   builds an APK on EAS when the native fingerprint changes and puts it on the
   `app-dev-client` release. `App preview` publishes each push as an EAS Update on the
