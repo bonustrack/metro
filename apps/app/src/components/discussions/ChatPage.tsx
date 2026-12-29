@@ -27,6 +27,7 @@ import { ChatFeed } from './ChatFeed.js';
 import { BareTop, ChatOpening } from './ChatOpening.js';
 import { ChatScroll } from './ChatScroll.js';
 import { MarkUnread } from './ChatMenu.js';
+import { ReportReplies } from './ReportReply.js';
 import { BELOW_BAR, TopBar, faceOf, useFill, useSideOpen } from './ChatTop.js';
 import { FeedColumn } from './FeedColumn.js';
 import { Composer } from './Composer.js';
@@ -246,7 +247,7 @@ function ChatContexts({ page, talk, mentions, closed, waiting, children }: Conte
           <MentionPeopleContext.Provider value={mentions}>
             <SkillLinksContext.Provider value={skills}>
               <ApprovalAnswererContext.Provider value={postAnswerer(talk)}>
-                <AgentClosedContext.Provider value={closed}><MarkUnread chat={page.chat}><ChatGallery talk={talk}>{children}</ChatGallery></MarkUnread></AgentClosedContext.Provider>
+                <AgentClosedContext.Provider value={closed}><MarkUnread chat={page.chat}><ReportReplies chat={id}><ChatGallery talk={talk}>{children}</ChatGallery></ReportReplies></MarkUnread></AgentClosedContext.Provider>
               </ApprovalAnswererContext.Provider>
             </SkillLinksContext.Provider>
           </MentionPeopleContext.Provider>

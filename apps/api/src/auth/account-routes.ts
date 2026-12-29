@@ -7,6 +7,7 @@ import type { KeySource, Session } from '@metro-labs/http/user-token';
 import type { SlugStore } from '../slug.js';
 import type { ServerEntry } from '../server-types.js';
 import { parseAccountName } from '../users.js';
+import { removeAccount } from '../db/account-deletion.js';
 import { AVATAR_BODY_MAX, parseAvatar, type OrganizationAvatars } from '../avatar.js';
 import { isOperator, mayCreateOrganization, stillIn } from './operator.js';
 import { ORGANIZATION_NAME_RE } from './directory.js';
@@ -47,6 +48,26 @@ export async function updateAccount(req: IncomingMessage, session: Session, deps
   if (hasAvatar) await deps.users.setAvatar(session.userId, parseAvatar(body.avatar));
   log.info({ user: session.userId, name: hasName, avatar: hasAvatar }, 'auth: account changed');
   return { ok: true };
+}
+
+function checkConfirmed(body: unknown, email: string | null): void {
+  const typed = stringOf(bodyField(body, 'confirm')).trim().toLowerCase();
+  if (typed === (email ?? 'delete').toLowerCase()) return;
+  throw new ApiError(email === null ? 'Type delete to confirm.' : 'Type the email address of this account to confirm.', 400);
+}
+
+export async function deleteAccount(req: IncomingMessage, session: Session, deps: AuthApiDeps): Promise<unknown> {
+  const body = await readJsonBody(req);
+  if (deps.db === undefined) throw new ApiError('Metro accounts are not set up on this server', 503);
+  const me = await deps.users.find(session.userId);
+  if (me === null) throw new ApiError('this account is already deleted', 404);
+  if (isOperator(me)) throw new ApiError('The operator of Metro cannot delete this account here.', 403);
+  checkConfirmed(body, me.email);
+  const removed = await removeAccount(deps.db(), me.id, (deps.now ?? Date.now)());
+  if (removed === null) throw new ApiError('this account is already deleted', 404);
+  log.info({ user: me.id, chats: removed.chats, organizations: removed.organizations }, 'auth: account deleted');
+  for (const id of new Set([session.sessionId, ...removed.sessions])) deps.signedOut?.(id);
+  return { deleted: true };
 }
 
 export async function refresh(req: IncomingMessage, deps: AuthApiDeps): Promise<unknown> {

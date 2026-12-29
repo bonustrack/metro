@@ -8,6 +8,7 @@ export type Selection =
   | { kind: 'settings' }
   | { kind: 'terms-of-use' }
   | { kind: 'privacy-policy' }
+  | { kind: 'delete-account' }
   | { kind: 'admin' }
   | { kind: 'admin-users' }
   | { kind: 'admin-organizations' }

@@ -137,7 +137,7 @@ export function Screen(): ReactNode {
   const selection = useSelection();
   const insets = useSafeAreaInsets();
   useEffect(followConnection, []);
-  const legal = selection.kind === 'terms-of-use' || selection.kind === 'privacy-policy';
+  const legal = selection.kind === 'terms-of-use' || selection.kind === 'privacy-policy' || selection.kind === 'delete-account';
   const root = [styles.root, { backgroundColor: palette.bg }];
   return (
     <View style={root}>

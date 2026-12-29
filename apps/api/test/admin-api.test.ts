@@ -28,6 +28,7 @@ beforeAll(async () => {
     agents: () => Promise.resolve([{ id: 'aB3-_xYz9Qw', owner: ORG, host: 'tony.example.ts.net', name: 'Tony', slug: 'tony', addedAt: '2026-09-10T00:00:00.000Z', avatar: null }]),
     deletion: { lookup: () => Promise.reject(new Error('not used here')), remove: () => Promise.resolve(null) },
     organizationDeletion: { holdings: () => Promise.resolve(null), remove: () => Promise.resolve(null) },
+    reports: { db: () => { throw new Error('not used here'); }, seal: () => null },
   };
   await deps.users.noteLogin({ id: 'user_01ABC', email: 'admin@stage.box', name: 'Stage Labs', picture: null, createdAt: '2026-09-01T10:00:00.000Z' }, '2026-09-19T10:00:00.000Z');
   await deps.users.setStatus('user_01ABC', 'approved');

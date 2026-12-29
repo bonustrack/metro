@@ -1,3 +1,4 @@
+import { reportReasonOf, type ReportReason } from '@metro-labs/core/chat-report';
 import { baseFromSegment, builtInDaemon } from '../auth/daemon.js';
 import { accessToken, scopedOrganizationAccessToken } from './auth.js';
 import { callBearer } from './client.js';
@@ -164,4 +165,21 @@ export async function fetchOrganizationDeletion(id: string): Promise<Organizatio
 
 export async function deleteOrganization(id: string, slug: string): Promise<void> {
   await call(deletionPath(id), 'POST', { confirm: slug });
+}
+
+export interface ReportedReply {
+  id: string;
+  reason: ReportReason;
+  text: string | null;
+  at: number;
+}
+
+export async function fetchReports(): Promise<ReportedReply[]> {
+  return rows(await call('/reports'), 'reports').flatMap((r) =>
+    typeof r.id === 'string' && typeof r.at === 'number' ? [{ id: r.id, reason: reportReasonOf(r.reason) ?? 'other', text: optional(r.text), at: r.at }] : [],
+  );
+}
+
+export async function closeReport(id: string): Promise<void> {
+  await call(`/reports/${encodeURIComponent(id)}`, 'DELETE');
 }

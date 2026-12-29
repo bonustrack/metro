@@ -8,6 +8,7 @@ import {
   agentSessions,
   agentTokens,
   agents,
+  chatReports,
   chats,
   chatTags,
   chatViews,
@@ -44,7 +45,7 @@ export const REFUSED_WHILE_HELD: PgColumn = agents.owner;
 
 export const CLEARED: PgColumn = users.lastOrganization;
 
-export const CASCADED: readonly PgColumn[] = [memberships.organization, chats.owner, chatTags.owner, chatViews.owner, routines.owner, skillSources.owner, skills.owner, skillBlobs.owner, memoryNotes.owner, memoryImports.owner, memoryReads.owner, memoryStores.owner, roles.owner, itemGrants.owner, memberTokens.owner, agentSessions.owner, agentLedgers.owner];
+export const CASCADED: readonly PgColumn[] = [memberships.organization, chats.owner, chatReports.owner, chatTags.owner, chatViews.owner, routines.owner, skillSources.owner, skills.owner, skillBlobs.owner, memoryNotes.owner, memoryImports.owner, memoryReads.owner, memoryStores.owner, roles.owner, itemGrants.owner, memberTokens.owner, agentSessions.owner, agentLedgers.owner];
 
 export const DELETED: readonly PgColumn[] = [
   connectors.owner,
@@ -109,7 +110,7 @@ async function holdingsOf(db: Database, id: string, lock: boolean): Promise<Orga
   return { organization, members, agents: held, rows: Object.fromEntries(counted) };
 }
 
-async function removeOrganization(db: Database, id: string, check: (held: OrganizationHoldings) => void): Promise<OrganizationRemoval | null> {
+export async function removeOrganization(db: Database, id: string, check: (held: OrganizationHoldings) => void): Promise<OrganizationRemoval | null> {
   return db.transaction(async (tx) => {
     const held = await holdingsOf(tx, id, true);
     if (held === null) return null;

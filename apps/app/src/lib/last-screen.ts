@@ -13,7 +13,7 @@ import { workerBack } from './swipe-back.js';
 const KEY = 'metro.last-screen';
 const START = '#/';
 
-const NOT_KEPT = new Set<Selection['kind']>(['none', 'chat-home', 'launch', 'terminal', 'shared-chat', 'terms-of-use', 'privacy-policy', 'org-memory-note-new', 'org-routine-new']);
+const NOT_KEPT = new Set<Selection['kind']>(['none', 'chat-home', 'launch', 'terminal', 'shared-chat', 'terms-of-use', 'privacy-policy', 'delete-account', 'org-memory-note-new', 'org-routine-new']);
 
 let reopened: string | null = null;
 

@@ -10,6 +10,7 @@ import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import { AdminHeader } from './AdminHeader.js';
 import { UserMark } from './Marks.js';
+import { ReportedReplies } from './ReportedReplies.js';
 import { SignupChart, SignupChartSkeleton, signupTotal } from './SignupChart.js';
 import { Stats } from './Stats.js';
 import { userName } from '../../lib/admin-people.js';
@@ -130,6 +131,7 @@ export function AdminOverview(): ReactNode {
         <ErrorState title="Could not read every number" text={queryError(error, 'Metro did not answer.')} onRetry={() => Promise.all([users.refetch(), organizations.refetch(), agents.refetch()])} />
       )}
       {users.data === undefined ? null : <Waiting users={users.data} now={now} />}
+      <ReportedReplies now={now} />
       {users.data === undefined ? (
         users.error === null ? <SignupsSkeleton now={now} /> : null
       ) : (

@@ -334,6 +334,11 @@ export async function updateAccount(changes: { name?: string; avatar?: string | 
   return refreshAccount();
 }
 
+export async function deleteAccount(confirm: string): Promise<void> {
+  const session = accountSessionIdentity();
+  await post('/account/deletion', { confirm }, await sessionBearer(session));
+}
+
 export async function logoutAccount(): Promise<void> {
   const current = activeAccount();
   const scope = beginAccountLogout();

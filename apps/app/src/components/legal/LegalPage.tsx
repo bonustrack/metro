@@ -13,7 +13,7 @@ import { PageScroll } from '../PageScroll.js';
 import { useDocumentTitle } from '../../lib/title.js';
 import { LEGAL_PAGES } from './content.js';
 
-type LegalKind = 'terms-of-use' | 'privacy-policy';
+type LegalKind = keyof typeof LEGAL_PAGES;
 
 const BODY = FONT_SIZE['2xl'];
 const LINE = Math.round(BODY * 1.6);
@@ -37,7 +37,7 @@ export function LegalPage({ kind }: { kind: LegalKind }): ReactNode {
       </Column>
       <Row justify="spaceBetween" align="center" gap={16} width="100%" maxWidth={MAX} padding={{ x: 24, y: 24 }} style={CENTER}>
         <Text size="md" color="secondary">
-          Stage Labs
+          Bonustrack Company Limited
         </Text>
         <Row gap={16}>
           <LegalLinks />

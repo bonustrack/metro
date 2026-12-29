@@ -6,6 +6,7 @@ import { useIsNarrow } from '../lib/media.js';
 import { useDocumentTitle } from '../lib/title.js';
 import { AccountRows } from './AccountRows.js';
 import { AccountSettings } from './AccountSettings.js';
+import { DeleteAccount } from './DeleteAccount.js';
 import { PhoneNotifications } from './PhoneNotifications.js';
 
 export function Settings({ onLock }: { onLock: () => void }): ReactNode {
@@ -18,6 +19,7 @@ export function Settings({ onLock }: { onLock: () => void }): ReactNode {
       <AccountSettings />
       <PhoneNotifications />
       {narrow ? <AccountRows onLock={onLock} /> : null}
+      <DeleteAccount onDeleted={onLock} />
     </Groups>
   );
 }

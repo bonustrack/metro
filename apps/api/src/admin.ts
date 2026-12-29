@@ -7,6 +7,7 @@ import { bearerSession, type KeySource, type Session } from '@metro-labs/http/us
 import { isOperator } from './auth/operator.js';
 import type { Directory } from './auth/directory.js';
 import type { AgentSummary, DeletionRow } from './db/servers.js';
+import { closeReport, listReports, type ReportsDeps } from './chats/report.js';
 import { confirmDeletion, deletionView, type DeletionCore } from './deletion.js';
 import { confirmOrganizationDeletion, organizationDeletionView } from './admin-organizations.js';
 import type { OrganizationDeletionStore } from './db/organization-deletion.js';
@@ -18,6 +19,7 @@ const PREFIX = '/api/admin';
 const STATUS_RE = /^\/users\/([A-Za-z0-9_]+)\/status$/;
 const DELETION_RE = /^\/servers\/([^/]+)\/deletion$/;
 const ORGANIZATION_DELETION_RE = /^\/organizations\/([A-Za-z0-9_-]+)\/deletion$/;
+const REPORT_RE = /^\/reports\/([A-Za-z0-9_-]{11})$/;
 
 interface AdminDeletionDeps extends DeletionCore {
   lookup: (id: string) => Promise<DeletionRow>;
@@ -32,6 +34,7 @@ export interface AdminApiDeps {
   agents: () => Promise<AgentSummary[]>;
   deletion: AdminDeletionDeps;
   organizationDeletion: OrganizationDeletionStore;
+  reports: ReportsDeps;
 }
 
 async function operator(req: IncomingMessage, deps: AdminApiDeps): Promise<Session> {
@@ -100,6 +103,7 @@ const LISTS = new Map<string, (deps: AdminApiDeps) => Promise<unknown>>([
   ['/users', listUsers],
   ['/organizations', organizations],
   ['/agents', agentsList],
+  ['/reports', (deps) => listReports(deps.reports)],
 ]);
 
 async function organizationDeletion(req: IncomingMessage, deps: AdminApiDeps, session: Session, path: string, method: string): Promise<{ body: unknown } | null> {
@@ -110,12 +114,17 @@ async function organizationDeletion(req: IncomingMessage, deps: AdminApiDeps, se
   return null;
 }
 
+async function reportClosing(deps: AdminApiDeps, path: string, method: string): Promise<{ body: unknown } | null> {
+  const report = REPORT_RE.exec(path)?.[1];
+  return report === undefined || method !== 'DELETE' ? null : { body: await closeReport(deps.reports, report) };
+}
+
 async function byId(req: IncomingMessage, deps: AdminApiDeps, session: Session, path: string, method: string): Promise<{ body: unknown } | null> {
   const status = STATUS_RE.exec(path);
   if (status !== null && method === 'POST') return { body: await setStatus(req, deps, session, status[1] ?? '') };
   const deletion = DELETION_RE.exec(path);
   if (deletion !== null && (method === 'GET' || method === 'POST')) return { body: await serverDeletion(req, deps, session, deletion[1] ?? '') };
-  return organizationDeletion(req, deps, session, path, method);
+  return (await reportClosing(deps, path, method)) ?? organizationDeletion(req, deps, session, path, method);
 }
 
 async function answer(req: IncomingMessage, res: ServerResponse, deps: AdminApiDeps, path: string): Promise<void> {

@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, index, integer, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import type { ReportReason } from '@metro-labs/core/chat-report';
 import type { ChatFieldKind, ChatPriority, ChatSortBy, ChatSortDirection } from '@metro-labs/core/chat-tags';
 import type { RunState } from '@metro-labs/core/routine';
 import { agents, organizations } from '@metro-labs/connectors/db/schema';
@@ -187,6 +188,21 @@ export const chatMessages = pgTable(
     hops: integer('hops'),
   },
   (t) => [uniqueIndex('chat_messages_seq_idx').on(t.chat, t.seq), uniqueIndex('chat_messages_reply_idx').on(t.chat, t.replyTo), index('chat_messages_from_idx').on(t.fromChat, t.at).where(sql`${t.fromChat} is not null`)],
+);
+
+export const chatReports = pgTable(
+  'chat_reports',
+  {
+    id: text('id').primaryKey(),
+    owner: text('owner').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+    chat: text('chat').notNull().references(() => chats.id, { onDelete: 'cascade' }),
+    message: text('message').notNull(),
+    userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
+    reason: text('reason').$type<ReportReason>().notNull(),
+    body: text('body').notNull(),
+    at: bigint('at', { mode: 'number' }).notNull(),
+  },
+  (t) => [uniqueIndex('chat_reports_once_idx').on(t.message, t.userId), index('chat_reports_at_idx').on(t.at), index('chat_reports_owner_idx').on(t.owner), index('chat_reports_chat_idx').on(t.chat), index('chat_reports_user_idx').on(t.userId)],
 );
 
 export const chatWorkers = pgTable(

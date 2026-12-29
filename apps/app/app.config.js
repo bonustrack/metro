@@ -28,6 +28,8 @@ const variant = IS_PROD
 
 const BACKGROUND = '#0e0f10';
 
+const BLOCKED_PERMISSIONS = ['CAMERA', 'READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE', 'SYSTEM_ALERT_WINDOW'].map((name) => `android.permission.${name}`);
+
 const GOOGLE_SERVICES_JSON = (process.env.GOOGLE_SERVICES_JSON || '').trim();
 
 const config = {
@@ -66,6 +68,7 @@ const config = {
     predictiveBackGestureEnabled: false,
     softwareKeyboardLayoutMode: 'resize',
     allowBackup: false,
+    blockedPermissions: BLOCKED_PERMISSIONS,
     intentFilters: [
       {
         action: 'VIEW',

@@ -16,7 +16,7 @@ mock.module('react-native', () => ({
   Alert: { alert: (title, text, buttons) => alerts.push({ title, text, buttons }) },
   Linking: { openURL: (url) => { opened.push(url); return Promise.resolve(); } },
 }));
-mock.module('expo-updates', () => ({ runtimeVersion: scene.runtime, manifest: scene.manifest }));
+mock.module('expo-updates', () => ({ channel: scene.channel, runtimeVersion: scene.runtime, manifest: scene.manifest }));
 mock.module('expo-application', () => ({ applicationId: scene.app }));
 globalThis.fetch = (url) => {
   fetched.push(String(url));
@@ -43,6 +43,7 @@ if (!scene.alerts) {
 
 interface Scene {
   app: string;
+  channel: string;
   platform: string;
   runtime: string | null;
   manifest: object;
@@ -54,11 +55,12 @@ interface Scene {
 }
 
 const MAIN = { metadata: { branchName: 'main', updateGroup: 'group' } };
-const base: Scene = { app: 'box.metro', platform: 'android', runtime: 'runtime-old', manifest: MAIN, published: { runtime: 'runtime-new', apk: 'metro-dev-client-1234567.apk' }, status: 200, reads: true, alerts: false, failure: null };
+const base: Scene = { app: 'box.metro', channel: 'main', platform: 'android', runtime: 'runtime-old', manifest: MAIN, published: { runtime: 'runtime-new', apk: 'metro-dev-client-1234567.apk' }, status: 200, reads: true, alerts: false, failure: null };
 
 const scenes: Record<string, Partial<Scene>> = {
   'an older app on main is told to install the new one': { alerts: true },
   'an older dev client on main is sent to the dev client file, never to the app': { app: 'box.metro.dev', alerts: true },
+  'the app from Google Play is never sent to a file outside Play': { channel: 'production', reads: false },
   'a dev client on main\'s runtime is not': { runtime: 'runtime-new' },
   'a branch preview is never compared with main': { manifest: { metadata: { branchName: 'feat_2fx', updateGroup: 'group' } }, reads: false },
   'an update without a branch, like an embedded one, is left alone': { manifest: {}, reads: false },

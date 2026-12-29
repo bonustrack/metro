@@ -44,13 +44,17 @@ function Frame({ open, style, children }: { open: Open | undefined; style?: Styl
 }
 
 export const MarkUnreadContext = createContext<(() => void) | null>(null);
+export const ReportContext = createContext<((message: string) => void) | null>(null);
 
-export function MessageMenu({ text, style, children }: { text: string | null; style?: StyleProp<ViewStyle>; children: ReactNode }): ReactNode {
+export function MessageMenu({ text, reply, style, children }: { text: string | null; reply?: string; style?: StyleProp<ViewStyle>; children: ReactNode }): ReactNode {
   const [at, setAt] = useState<ContextMenuPoint | null>(null);
   const unread = useContext(MarkUnreadContext);
+  const report = useContext(ReportContext);
   const words = text?.trim() ?? '';
   const copy: MenuItem[] = words === '' ? [] : [{ label: 'Copy', icon: 'copy', onSelect: () => { copyText(words).catch(logError('copy')); } }];
-  const items: MenuItem[] = unread === null ? copy : [...copy, { label: 'Mark as unread', icon: 'mail', onSelect: unread }];
+  const mark: MenuItem[] = unread === null ? [] : [{ label: 'Mark as unread', icon: 'mail', onSelect: unread }];
+  const flag: MenuItem[] = report === null || reply === undefined || words === '' ? [] : [{ label: 'Report', icon: 'flag', onSelect: () => { report(reply); } }];
+  const items = [...copy, ...mark, ...flag];
   return (
     <>
       <Frame open={items.length === 0 ? undefined : setAt} style={style}>{children}</Frame>

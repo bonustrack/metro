@@ -11,12 +11,13 @@ import { ID } from '../server-route.js';
 import { withTitles } from './links.js';
 import { chatView, guestAccess, memberAccess, openTitle, type Viewer } from './model.js';
 import { activityOf, ALL_SEEN, chatMessages, chatPeople, keysOf, lastOf, readChat, withoutEmails, type Caller, type ChatPage, type ChatsDeps } from './read.js';
+import { reportReply } from './report.js';
 import { knownRev, sinceKnown } from './since.js';
 import { postMessage, retryTicket, watchTicket } from './write.js';
 
 const LIST = /^\/api\/shared\/chats\/?$/;
 const ONE = new RegExp(`^/api/shared/chats/${ID}$`);
-const WRITE = new RegExp(`^/api/shared/chats/${ID}/(?:(messages)|(ticket)|messages/${ID}/ticket)$`);
+const WRITE = new RegExp(`^/api/shared/chats/${ID}/(?:(messages)|(ticket)|messages/${ID}/ticket|messages/${ID}/(report))$`);
 const BODY_MAX = 128 * 1024;
 const PUBLIC_KEPT_MS = 3_000;
 const PUBLIC_KEPT_MAX = 500;
@@ -95,13 +96,14 @@ async function guestPage(deps: ChatsDeps, session: Session, row: ChatRow): Promi
   return outside(page, await facts(deps, row, 'guest', page.ticket !== '' || page.watch !== undefined));
 }
 
-async function guestWrite(deps: SharedChatsDeps, req: IncomingMessage, [rawId = '', messages, ticket, message = '']: string[]): Promise<unknown> {
+async function guestWrite(deps: SharedChatsDeps, req: IncomingMessage, [rawId = '', messages, ticket, message = '', reported = '', report]: string[]): Promise<unknown> {
   const session = await needSession(req, deps.keys);
   const id = parseId(rawId);
   const row = id === null ? null : await chatById(deps.db(), id);
   if (row === null) throw NOT_FOUND();
   const caller = guestCaller(session, row.owner);
   if (messages !== undefined) return postMessage(deps, caller, row.id, await readJsonBody(req, BODY_MAX));
+  if (report !== undefined) return reportReply(deps, caller, row.id, reported, await readJsonBody(req, BODY_MAX));
   return ticket === undefined ? retryTicket(deps, caller, row.id, message) : watchTicket(deps, caller, row.id);
 }
 

@@ -1,5 +1,5 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { fetchAllAgents, fetchAllOrganizations, fetchUsers, type AgentRow, type OrganizationSummary, type UserRow } from '@metro-labs/client/api/admin';
+import { fetchAllAgents, fetchAllOrganizations, fetchReports, fetchUsers, type AgentRow, type OrganizationSummary, type ReportedReply, type UserRow } from '@metro-labs/client/api/admin';
 import type { DashboardState } from '@metro-labs/client/api/dashboard';
 import { duringUpdate } from '@metro-labs/client/api/servers';
 import { baseFromSegment } from '@metro-labs/client/auth/daemon';
@@ -10,6 +10,9 @@ import { useMetroRelease } from './metro-release.js';
 export const ADMIN_USERS_KEY = ['admin', 'users'];
 export const ADMIN_AGENTS_KEY = ['admin', 'agents'];
 export const ADMIN_ORGANIZATIONS_KEY = ['admin', 'organizations'];
+export const ADMIN_REPORTS_KEY = ['admin', 'reports'];
+
+export const useAdminReports = (): UseQueryResult<ReportedReply[]> => useQuery({ queryKey: ADMIN_REPORTS_KEY, queryFn: fetchReports, staleTime: 15_000, retry: false });
 
 export const useAdminUsers = (): UseQueryResult<UserRow[]> => useQuery({ queryKey: ADMIN_USERS_KEY, queryFn: fetchUsers, staleTime: 15_000, retry: false });
 

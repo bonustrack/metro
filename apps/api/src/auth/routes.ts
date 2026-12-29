@@ -10,7 +10,7 @@ import { bearerSession, type Session } from '@metro-labs/http/user-token';
 import { linkIdentity } from '../db/identities.js';
 import type { UserLogin } from '../users.js';
 import { admit, type Arrival, type Intent, type Refusal } from './operator.js';
-import { createOrg, logout, mePayload, organizationsOf, refresh, switchOrg, tokensPayload, updateAccount, type AuthApiDeps } from './account-routes.js';
+import { createOrg, deleteAccount, logout, mePayload, organizationsOf, refresh, switchOrg, tokensPayload, updateAccount, type AuthApiDeps } from './account-routes.js';
 import { guestOf, landingOrganization, startSession, userLoginOf, type Placement, type Tokens } from './metro-tokens.js';
 import { openState, sealState, stateKeyOr } from './state-seal.js';
 import { authorizeUrl, newAttempt, providerOf, providerProof, type Attempt } from './oauth.js';
@@ -237,6 +237,7 @@ const PRIVATE: Record<string, PrivateRoute> = {
   '/organizations': { method: 'GET', run: (_req, deps, session) => organizationsOf(deps, session) },
   '/switch': { method: 'POST', run: (req, deps, session) => switchOrg(req, session, deps) },
   '/account': { method: 'PUT', run: (req, deps, session) => updateAccount(req, session, deps) },
+  '/account/deletion': { method: 'POST', run: (req, deps, session) => deleteAccount(req, session, deps) },
 };
 
 async function navigation(req: IncomingMessage, res: ServerResponse, deps: AuthApiDeps, path: string, query: URLSearchParams): Promise<boolean> {
