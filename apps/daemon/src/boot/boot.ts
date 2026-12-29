@@ -99,7 +99,7 @@ import { Backfill } from '../sessions/backfill.js';
 import { CutRestart } from '../sessions/cut-restart.js';
 import { SessionOffsets } from '../sessions/offsets.js';
 import { handleSessionsEndpoint } from '../mcp/sessions-endpoint.js';
-import { isCallEvent, leaveCallsForShutdown, onCallEvent, sweepLeftoverCalls } from '../voice/calls.js';
+import { removeVoiceLeftovers } from './voice-leftovers.js';
 
 installCrashGuard();
 acquireLock(join(STATE_DIR, '.tail-lock'));
@@ -119,10 +119,6 @@ const supervisor = new TrainSupervisor();
 const emit = makeEmit();
 
 supervisor.onTrainEvent((env, train) => {
-  if (isCallEvent(env)) {
-    onCallEvent(env, train);
-    return;
-  }
   const entry = trainEventToMetroEvent(env, train);
   if (entry) emit(entry);
 });
@@ -215,6 +211,7 @@ async function main(): Promise<void> {
   removeConnectorLeftovers();
   removeModelLeftovers();
   removeMailLeftovers();
+  removeVoiceLeftovers();
   removeGitHubSkillsLeftovers();
   removeSkillsLeftovers();
   removeOldOwnerChat(STATE_DIR);
@@ -226,7 +223,6 @@ async function main(): Promise<void> {
   ensureStationDeps();
   forgetOrphans(knownAccounts());
   supervisor.start();
-  sweepLeftoverCalls();
   const models = startOrgModels({ owner: localOwner, key: () => readAgentKey(), api: METRO_API });
   watchRowNames({ owner: localOwner, key: () => readAgentKey(), api: METRO_API });
   moveOldChatSessions(agentsDir(), chatSessions).catch((err: unknown) => {
@@ -359,7 +355,6 @@ async function shutdown(): Promise<void> {
   stopConnectorEvents().catch((err: unknown) => {
     log.warn({ err: errMsg(err) }, 'mcp-server: could not stop the connector event loop');
   });
-  const leaving = leaveCallsForShutdown();
   stopOrgModels();
   stopAgentMemory();
   stopRowNames();
@@ -380,7 +375,6 @@ async function shutdown(): Promise<void> {
       }),
     ]);
   }
-  await leaving;
   await closingChats;
   await supervisor.stop();
   process.exit(exitCode);

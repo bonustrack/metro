@@ -3,8 +3,8 @@ import type { RunnerInput } from '@metro-labs/core/runner-activity';
 
 type InputKind = RunnerInput['kind'];
 
-const LANES: readonly InputKind[] = ['chat', 'call', 'note'];
-const CAPS: Record<InputKind, number> = { chat: 100, call: 32, note: 16 };
+const LANES: readonly InputKind[] = ['chat', 'note'];
+const CAPS: Record<InputKind, number> = { chat: 100, note: 16 };
 const BYTES_MAX = 4 * 1024 * 1024;
 const INPUT_MAX = 256 * 1024;
 
@@ -55,18 +55,6 @@ export class InputQueue {
       return this.remove(index)?.message;
     }
     return undefined;
-  }
-
-  cancel(uuids: ReadonlySet<string>): string[] {
-    const removed: string[] = [];
-    for (let index = this.items.length - 1; index >= 0; index -= 1) {
-      const uuid = this.items[index]?.message.uuid;
-      if (uuid !== undefined && uuids.has(uuid)) {
-        this.remove(index);
-        removed.push(uuid);
-      }
-    }
-    return removed;
   }
 
   private remove(index: number): Queued | undefined {

@@ -107,20 +107,6 @@ export function Control({ title, note, noteTone = 'secondary', error = null, inl
   );
 }
 
-export function ControlSkeleton({ title, note, children }: { title: string; note: SkeletonWidth | readonly SkeletonWidth[]; children?: ReactNode }): ReactNode {
-  const text = (
-    <>
-      <ControlText title={title} text={undefined} danger={false} tone="secondary" />
-      <SkeletonText size="xs" width={note} />
-    </>
-  );
-  return (
-    <ControlFrame text={text} inline={false}>
-      {children}
-    </ControlFrame>
-  );
-}
-
 function ControlFrame({ text, inline, children }: { text: ReactNode; inline: boolean; children?: ReactNode }): ReactNode {
   const palette = useKitPalette();
   const narrow = useIsNarrow() && !inline;

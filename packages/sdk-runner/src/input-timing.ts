@@ -47,12 +47,12 @@ export class InputTiming {
     }
   }
 
-  finish(uuids: readonly string[], cancelled = false): void {
+  finish(uuids: readonly string[]): void {
     for (const id of uuids) {
       const input = this.inputs.get(id);
       if (input === undefined) continue;
       input.completedAt = Date.now();
-      input.state = cancelled ? 'cancelled' : 'completed';
+      input.state = 'completed';
       this.inputs.delete(id);
       this.active.delete(id);
       this.note(input);

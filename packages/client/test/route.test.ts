@@ -46,7 +46,6 @@ describe('the first segment is the daemon', () => {
         { kind: 'memory', project, claudeProject: '-Users-less-Cursor-bonustrack-metro', file: 'project_cli_redesign.md' },
         { kind: 'memory', project, claudeProject: '-root', file: 'entities/people/less.md' },
         { kind: 'memory', project, claudeProject: '-root', file: 'entities/people' },
-        { kind: 'voice', project },
       ];
       for (const selection of cases) expect(routeSelection(routeHash(selection))).toEqual(selection);
     }
@@ -56,6 +55,10 @@ describe('the first segment is the daemon', () => {
     expect(routeSelection('#/x.tail1234.ts.net/channel/a1/exceptions/%E0%A4%A')).toEqual({ kind: 'station', project: 'x.tail1234.ts.net', accountId: 'a1', rule: 'exceptions/%E0%A4%A' });
     expect(routeHash({ kind: 'home', project: '127.0.0.1:8420' })).toBe('#/127.0.0.1:8420');
     expect(routeSelection('#/127.0.0.1:8420/')).toEqual({ kind: 'home', project: '127.0.0.1:8420' });
+  });
+
+  test('the address of the removed voice page opens the channels', () => {
+    expect(routeSelection('#/x.tail1234.ts.net/voice')).toEqual({ kind: 'chats', project: 'x.tail1234.ts.net' });
   });
 
   test('the fixed pages win over a host that happens to spell their name', () => {

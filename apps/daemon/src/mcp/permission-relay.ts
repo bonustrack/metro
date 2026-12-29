@@ -3,10 +3,8 @@ import { z } from 'zod';
 import type { InboundRelay } from '../channels/inbound.js';
 import { cancelPrompt, holdPrompt, type Behavior } from '../approvals/pending.js';
 import { lineReceives } from '../agents/map.js';
-import { sharedCalls } from '../voice/shared.js';
 import { metroCall } from './ctx.js';
 import { promptNotice } from './permission-prompt.js';
-import { permissionCall } from './call-permission.js';
 
 const PermissionRequestSchema = z.object({
   method: z.literal('notifications/claude/channel/permission_request'),
@@ -15,7 +13,6 @@ const PermissionRequestSchema = z.object({
     tool_name: z.string(),
     description: z.string(),
     input_preview: z.string(),
-    call: z.unknown().optional(),
   }),
 });
 
@@ -40,17 +37,12 @@ export interface PermissionRelayDeps {
 
 export type PromptLineDeps = Pick<PermissionRelayDeps, 'relay' | 'inScope' | 'live' | 'log'>;
 
-const callChat = (deps: PromptLineDeps): string | undefined => {
-  const route = sharedCalls.snapshot();
-  return route !== null && deps.inScope(route.line) ? route.line : undefined;
-};
-
-export function relayLine(deps: PromptLineDeps, requestId: string, callLine?: string): string | undefined {
+export function relayLine(deps: PromptLineDeps, requestId: string): string | undefined {
   if (!deps.live()) {
     deps.log('permission_request: live events are off, so no link is posted in chat; it waits on metro.box', requestId);
     return undefined;
   }
-  const line = callLine ?? callChat(deps) ?? deps.relay.knownLine;
+  const line = deps.relay.knownLine;
   if (!line) {
     deps.log('permission_request: no known chat, so no link is posted; it waits on metro.box', requestId);
     return undefined;
@@ -76,12 +68,7 @@ export function registerPermissionRelay(deps: PermissionRelayDeps): void {
   };
   mcp.setNotificationHandler(PermissionRequestSchema as never, async (n: PermissionRequest) => {
     const { params } = n;
-    const call = permissionCall(params, deps.inScope);
-    if (call === null) {
-      await answer(params.request_id)('deny');
-      return;
-    }
-    const line = relayLine(deps, params.request_id, call?.route.line);
+    const line = relayLine(deps, params.request_id);
     const held = holdPrompt(
       {
         requestId: params.request_id,
@@ -90,7 +77,6 @@ export function registerPermissionRelay(deps: PermissionRelayDeps): void {
         preview: params.input_preview,
         line,
         at: Date.now(),
-        ...(call === undefined ? {} : { call }),
       },
       mcp,
       answer(params.request_id),

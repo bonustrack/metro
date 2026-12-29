@@ -1,7 +1,6 @@
 import type { ToolDef } from './tool-def.js';
 import { attachmentItem, CREATE_UPLOAD_TOOL } from './attachment-schema.js';
 import { frameSchema } from './frame-schema.js';
-import { speechSchema } from './speech-schema.js';
 
 const lineProp = {
   type: 'string',
@@ -36,7 +35,7 @@ export const COMMON_TOOLS: ToolDef[] = [
     group: 'write',
     description:
       'Send a message (and/or media) to a Metro conversation. Args: line, text?, reply_to?, ' +
-      'attachments?, frame?, wallet?, speech?. `speech` speaks text only in an authorized active call, never posts it in chat. The station is derived from the line. Each attachment names EXACTLY ONE ' +
+      'attachments?, frame?, wallet?. The station is derived from the line. Each attachment names EXACTLY ONE ' +
       'source, and the choice matters: `upload` (an `upload_id` from `create_upload`, the ' +
       'route for any real file on your own machine, confidential or not, up to 64 MiB); ' +
       '`data` (base64 inline -- TINY FILES ONLY, a few KB, because the base64 has to be ' +
@@ -54,7 +53,6 @@ export const COMMON_TOOLS: ToolDef[] = [
           type: 'string',
           description: 'The message text (optional if sending only media).',
         },
-        speech: speechSchema,
         reply_to: {
           type: 'string',
           description: 'Optional message_id to quote/reply to.',

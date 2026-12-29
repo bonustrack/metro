@@ -122,8 +122,8 @@ export interface RunnerFailure extends RunnerEvent {
 
 export interface RunnerInput {
   id: string;
-  kind: 'chat' | 'call' | 'note';
-  state: 'accepted' | 'consumed' | 'output' | 'completed' | 'cancelled';
+  kind: 'chat' | 'note';
+  state: 'accepted' | 'consumed' | 'output' | 'completed';
   acceptedAt: number;
   dispatchedAt: number | null;
   consumedAt: number | null;
@@ -144,7 +144,6 @@ export interface RunnerActivity {
   pending: number;
   queueOldestAt?: number | null;
   inputs?: RunnerInput[];
-  callState?: 'started' | 'ended' | 'accepted' | 'queued' | 'speaking' | 'completed' | 'interrupted' | 'failed';
   workers: number;
   approvals: number;
   tools: string[];
@@ -236,8 +235,8 @@ function failureFields(raw: Record<string, unknown>): Pick<RunnerActivity, 'last
 
 function input(raw: unknown): RunnerInput | null {
   if (!isRecord(raw) || sessionId(raw.id) === null) return null;
-  const kind = (['chat', 'call', 'note'] as const).find((value) => value === raw.kind);
-  const state = (['accepted', 'consumed', 'output', 'completed', 'cancelled'] as const).find((value) => value === raw.state);
+  const kind = (['chat', 'note'] as const).find((value) => value === raw.kind);
+  const state = (['accepted', 'consumed', 'output', 'completed'] as const).find((value) => value === raw.state);
   if (kind === undefined || state === undefined) return null;
   return {
     id: String(raw.id), kind, state, acceptedAt: count(raw.acceptedAt),
@@ -246,13 +245,10 @@ function input(raw: unknown): RunnerInput | null {
   };
 }
 
-function inputFields(raw: Record<string, unknown>): Pick<RunnerActivity, 'inputs' | 'queueOldestAt' | 'callState'> {
-  const states = ['started', 'ended', 'accepted', 'queued', 'speaking', 'completed', 'interrupted', 'failed'] as const;
-  const callState = states.find((state) => state === raw.callState);
+function inputFields(raw: Record<string, unknown>): Pick<RunnerActivity, 'inputs' | 'queueOldestAt'> {
   return {
     ...(raw.inputs === undefined ? {} : { inputs: list(raw.inputs, input, 40) }),
     ...(raw.queueOldestAt === undefined ? {} : { queueOldestAt: count(raw.queueOldestAt) || null }),
-    ...(callState === undefined ? {} : { callState }),
   };
 }
 

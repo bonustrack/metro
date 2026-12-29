@@ -23,7 +23,6 @@ import type { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/se
 import { channelLog, RUNNER_CLIENT, type McpSession } from './session.js';
 import { SessionSlot } from './session-slot.js';
 import { SideSessions, type JobEnded, type SideMark } from './side-sessions.js';
-import { connectCallBridge } from './call-bridge.js';
 import { connectOwnerRoute, type OwnerRoute } from './owner-route.js';
 import { relayLine } from './permission-relay.js';
 import { publishEvent } from '@metro-labs/core/events';
@@ -147,9 +146,9 @@ function noticeModel(session: McpSession | undefined, model: string | null, mode
   return true;
 }
 
-function promptLineIn(session: McpSession | undefined, requestId: string, callLine?: string): string | undefined {
+function promptLineIn(session: McpSession | undefined, requestId: string): string | undefined {
   if (session === undefined) return undefined;
-  return relayLine({ relay: session.relay, inScope: (line) => session.inScope(line), live: session.live, log: channelLog }, requestId, callLine);
+  return relayLine({ relay: session.relay, inScope: (line) => session.inScope(line), live: session.live, log: channelLog }, requestId);
 }
 
 export async function createMetroMcp(options: { liveEvents?: boolean; publish?: OwnerRoute['publish']; jobEnded?: JobEnded } = {}): Promise<{
@@ -172,9 +171,8 @@ export async function createMetroMcp(options: { liveEvents?: boolean; publish?: 
   stopToolNotices = onConnectorToolsChanged(() => {
     slot.current?.toolsChanged();
   });
-  connectCallBridge(() => slot.current);
   connectOwnerRoute({
-    promptLine: (requestId, callLine) => promptLineIn(slot.current, requestId, callLine),
+    promptLine: (requestId) => promptLineIn(slot.current, requestId),
     knownLine: () => slot.current?.relay.knownLine,
     live: () => slot.liveEvents,
     publish: options.publish ?? publishEvent,

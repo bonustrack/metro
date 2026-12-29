@@ -24,6 +24,8 @@ const SILENT_TYPES = new Set([
   'groupUpdated',
   'group_updated',
   'deleteRequest',
+  'callInvite',
+  'callSignal',
 ]);
 
 async function handleStreamMessage(

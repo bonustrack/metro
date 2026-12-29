@@ -9,7 +9,6 @@ import { ModelRoutePage } from './settings/ModelRoutePage.js';
 import { ClaudeSettings } from './ClaudeSettings.js';
 import { ChannelPage } from './chats/ChannelPage.js';
 import { ChatsPage } from './chats/ChatsPage.js';
-import { VoicePage } from './VoicePage.js';
 import { RoutinePage } from './tools/RoutinePage.js';
 import { ScheduledPage } from './tools/ScheduledPage.js';
 import { ToolsPage } from './tools/ToolsPage.js';
@@ -76,7 +75,6 @@ function ScopedPanel({ project, selection }: { project: string; selection: Selec
   const home = homePage(project, selection);
   if (home !== null) return home;
   if (selection.kind === 'agent-settings') return <AgentSettings project={project} />;
-  if (selection.kind === 'voice') return <VoicePage project={project} />;
   if (selection.kind === 'chats') return <ChatsPage project={project} />;
   if (selection.kind === 'station') return <ChannelPage project={project} accountId={selection.accountId} rule={selection.rule} />;
   return <Home project={project} />;

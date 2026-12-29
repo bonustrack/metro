@@ -40,8 +40,6 @@ async function connected(cfg: RunnerConfig, hooks: AppHooks, release: () => Prom
   const runner = new Runner({ search, store, automationStore, routeModels: cfg.routeModels, readOnly: (tool) => tools?.readOnly(tool) ?? false, ...hooks });
   const link = await MetroLink.open(cfg.mcpUrl, cfg.key, {
     channel: (event) => { runner.chat(event); },
-    call: (notice) => { runner.calls.notice(notice); },
-    callState: (state) => { runner.calls.reconcile(state.route); },
     toolsChanged: () => { tools?.changed(); },
     model: (model, routeModels) => {
       log.info({ model }, 'sdk-runner: the Gateway page picked a model');
@@ -67,7 +65,7 @@ async function connected(cfg: RunnerConfig, hooks: AppHooks, release: () => Prom
     tools = metroTools(link, search);
     const resume = store.resumable();
     log.info({ resume, model: cfg.model, mode: cfg.permissionMode }, 'sdk-runner: starting the Agent SDK session');
-    const approvals = approvalsThrough(link, (id, ask) => { hooks.activity?.approval(id, ask); runner.approval(id, ask); }, (tool, input) => runner.calls.approval(tool, input));
+    const approvals = approvalsThrough(link, (id, ask) => { hooks.activity?.approval(id, ask); runner.approval(id, ask); });
     const [rules, memory] = await Promise.all([sessionRules(cfg, hooks.fetch), sessionMemory(cfg, hooks.fetch)]);
     runner.start(runnerOptions(cfg, tools, approvals, resume, hooks.env, rules, memory));
     return { runner, link, done: runner.run(hooks.observe), stop };
