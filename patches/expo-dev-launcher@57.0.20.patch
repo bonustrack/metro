@@ -13,3 +13,56 @@ index 1a3b8706b1130fb1899c9d6cf5cc20fd6de77df7..32e3e723b13f50b2de15eb1603044e65
            }
          } ?: run {
          // If no pending intent is available, use the extras from the intent that was used to launch the app.
+diff --git a/android/src/debug/java/expo/modules/devlauncher/services/ImageLoaderService.kt b/android/src/debug/java/expo/modules/devlauncher/services/ImageLoaderService.kt
+index 53e12cd728fd2c8635dcc7734a3cd21a513c2f6a..a06ed8b3d31b06b74b8ee709f90002db2a795e4a 100644
+--- a/android/src/debug/java/expo/modules/devlauncher/services/ImageLoaderService.kt
++++ b/android/src/debug/java/expo/modules/devlauncher/services/ImageLoaderService.kt
+@@ -10,6 +10,7 @@ import kotlinx.coroutines.withContext
+ import okhttp3.Request
+ import java.io.File
+ import java.io.FileOutputStream
++import java.io.IOException
+ 
+ class ImageLoaderService(
+   context: Context,
+@@ -33,15 +34,18 @@ class ImageLoaderService(
+   suspend fun loadImage(url: String): Bitmap? = withContext(Dispatchers.IO) {
+     val fileName = URLUtil.guessFileName(url, null, null)
+     val imageFile = imageDirector.resolve(fileName)
+-    val bitmap = if (imageFile.exists()) {
+-      loadFromFile(imageFile)
+-    } else if (downloadImage(url, imageFile)) {
+-      loadFromFile(imageFile)
+-    } else {
++    val bitmap = try {
++      if (imageFile.exists() || downloadImage(url, imageFile)) {
++        loadFromFile(imageFile)
++      } else {
++        null
++      }
++    } catch (_: IOException) {
+       null
+     }
+ 
+     if (bitmap == null) {
++      imageFile.delete()
+       inMemoryCache.remove(url)
+     } else {
+       inMemoryCache[url] = bitmap
+@@ -50,7 +54,7 @@ class ImageLoaderService(
+     return@withContext bitmap
+   }
+ 
+-  private fun loadFromFile(file: File): Bitmap {
++  private fun loadFromFile(file: File): Bitmap? {
+     return BitmapFactory.decodeFile(file.path)
+   }
+ 
+@@ -70,6 +74,7 @@ class ImageLoaderService(
+       return false
+     }
+ 
++    to.parentFile?.mkdirs()
+     responseBody.byteStream().use { inputStream ->
+       FileOutputStream(to).use { outputStream ->
+         inputStream.copyTo(outputStream)
