@@ -328,7 +328,7 @@ const sharedUrl = (): string => `${builtInDaemon()}/api/shared/chats`;
 
 const asGuest = new Set<string>();
 
-const chatUrl = (id: string): string => `${asGuest.has(id) ? sharedUrl() : chatsUrl()}/${id}`;
+export const chatUrl = (id: string): string => `${asGuest.has(id) ? sharedUrl() : chatsUrl()}/${id}`;
 
 function noteGuest(id: string, guest: boolean): void {
   if (guest) asGuest.add(id);

@@ -1,0 +1,79 @@
+name: Google Play release
+
+# Builds the app bundle (AAB) of apps/app for Google Play on EAS, with the
+# `production` profile: id box.metro, scheme metro, the same signing key as the
+# metro.apk of app-dev-client.yml, and the EAS channel `production`, which this
+# run points at the branch `main`, so the app takes main's EAS Updates exactly
+# as metro.apk does. The channel name is also how the app knows it came from
+# Play and must never offer an APK from GitHub (apps/app/src/lib/dev-client.ts).
+#
+# By hand only, from main. With `submit`, EAS sends the bundle to the internal
+# test track as a draft; nobody gets it until the release is confirmed on
+# https://play.google.com/console. It needs the Google service account key on
+# EAS and a first bundle uploaded by hand (docs/PLAY-STORE.md).
+
+on:
+  workflow_dispatch:
+    inputs:
+      submit:
+        description: Also send the bundle to Google Play's internal test track, as a draft
+        type: boolean
+        default: false
+
+concurrency:
+  group: play-release
+  cancel-in-progress: false
+
+env:
+  EXPO_NO_TELEMETRY: '1'
+
+jobs:
+  bundle:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      - run: bun install --frozen-lockfile
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Point the production channel at main's updates
+        working-directory: apps/app
+        run: |
+          set -euo pipefail
+          eas channel:view production --non-interactive > /dev/null 2>&1 || eas channel:create production --non-interactive
+          eas channel:edit production --branch main --non-interactive
+
+      - name: Build the bundle on EAS
+        working-directory: apps/app
+        run: |
+          set -euo pipefail
+          eas build -p android --profile production --non-interactive --json --wait > "$RUNNER_TEMP/eas-build.json"
+          URL=$(jq -r '.[0].artifacts.buildUrl // .[0].artifacts.applicationArchiveUrl // empty' "$RUNNER_TEMP/eas-build.json")
+          [ -n "$URL" ] || { echo "::error::No bundle URL from EAS"; exit 1; }
+          {
+            echo "## Google Play bundle"
+            echo ""
+            echo "versionCode $(jq -r '.[0].appBuildVersion' "$RUNNER_TEMP/eas-build.json"), commit \`${GITHUB_SHA::7}\`: [Download the AAB]($URL)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Send it to the internal test track
+        if: inputs.submit
+        working-directory: apps/app
+        run: |
+          set -euo pipefail
+          eas submit -p android --profile production --id "$(jq -r '.[0].id' "$RUNNER_TEMP/eas-build.json")" --non-interactive --wait
+          echo "Sent to the internal test track as a draft: https://play.google.com/console" >> "$GITHUB_STEP_SUMMARY"

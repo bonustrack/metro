@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -13,6 +13,7 @@ import { inNewTab } from '../sign-in-tab.js';
 import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { Actions } from '../ui/Actions.js';
+import { Radio } from '../ui/Radio.js';
 import { FocusIntro } from '../ui/FocusFrame.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { connectorNaming, nameFromAddress } from '../../lib/connector-address.js';
@@ -37,19 +38,6 @@ interface Fields {
   clientId: string;
   clientSecret: string;
   resource: string;
-}
-
-const RADIO = 22;
-const DOT = 10;
-const styles = StyleSheet.create({
-  radio: { width: RADIO, height: RADIO, borderRadius: RADIO / 2, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: DOT, height: DOT, borderRadius: DOT / 2 },
-});
-
-function Radio({ on }: { on: boolean }): ReactNode {
-  const palette = useKitPalette();
-  const ring = StyleSheet.flatten([styles.radio, { borderColor: on ? palette.link : palette.sub }]);
-  return <View style={ring}>{on ? <View style={StyleSheet.flatten([styles.dot, { backgroundColor: palette.link }])} /> : null}</View>;
 }
 
 function Advanced({ mode, fields, set, busy }: { mode: Mode; fields: Fields; set: (key: keyof Fields) => (value: string) => void; busy: boolean }): ReactNode {

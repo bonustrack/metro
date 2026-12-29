@@ -307,7 +307,7 @@ function StoredReply({ message, agent, answeredBy, waited, onAnswer }: Pick<RowP
   const footer = <ReplyFooter text={text} took={waited ?? ms} />;
   const note = answeredBy === undefined ? undefined : <AnsweredLine answered={answeredBy} />;
   return (
-    <MessageMenu text={text}>
+    <MessageMenu text={text} reply={message.id}>
       <AgentReply agent={agent} at={message.at} parts={parts} live={false} settled state={state} error={error} note={note} footer={footer} onAnswer={onAnswer} />
     </MessageMenu>
   );

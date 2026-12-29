@@ -1,5 +1,5 @@
 import { Alert, Linking, Platform } from 'react-native';
-import { manifest, runtimeVersion } from 'expo-updates';
+import { channel, manifest, runtimeVersion } from 'expo-updates';
 import { filled, recordOf } from '@metro-labs/client/read';
 import { isDevClient } from './app-kind.js';
 import { logError } from './log.js';
@@ -9,6 +9,7 @@ export const MAIN_RUNTIME_URL = `${RELEASE}/metro-dev-client.json`;
 export const APP_APK = `${RELEASE}/metro.apk`;
 export const DEV_CLIENT_APK = `${RELEASE}/metro-dev-client.apk`;
 const MAIN_BRANCH = 'main';
+const STORE_CHANNEL = 'production';
 
 export const OLD_DEV_CLIENT_TITLE = 'New version of the app';
 export const OLD_DEV_CLIENT_TEXT = 'Metro now needs a newer app on this phone, so this one shows an older version. Install the new one, then open the app again.';
@@ -18,7 +19,7 @@ function install(): void {
 }
 
 export async function checkDevClient(): Promise<void> {
-  if (Platform.OS !== 'android' || runtimeVersion === null) return;
+  if (Platform.OS !== 'android' || runtimeVersion === null || channel === STORE_CHANNEL) return;
   if (filled(recordOf(recordOf(manifest).metadata).branchName) !== MAIN_BRANCH) return;
   const response = await fetch(MAIN_RUNTIME_URL);
   if (!response.ok) throw new Error(`metro-dev-client.json answered ${String(response.status)}`);

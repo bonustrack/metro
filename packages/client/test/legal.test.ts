@@ -7,7 +7,7 @@ import { isOrganizationSlug, namedSegment } from '../src/auth/org-segment.js';
 import { routedSegment } from '../src/auth/daemon.js';
 import { installTestAccount } from './account-fixture.js';
 
-const KINDS = ['terms-of-use', 'privacy-policy'] as const;
+const KINDS = ['terms-of-use', 'privacy-policy', 'delete-account'] as const;
 
 afterEach(() => {
   clearAccount();

@@ -91,6 +91,7 @@ async function contentRows(db: Database, { org, tag, agent }: Owner): Promise<vo
   await db.insert(s.chatPins).values({ chat, userId: SHARED, pinnedAt: AT });
   await db.insert(s.chatMessages).values({ id: `msg${tag}01`, chat, seq: 1, role: 'user', author: SHARED, body: 'v1.sealed', at: AT });
   await db.insert(s.chatReads).values({ chat, userId: SHARED, seenSeq: 1 });
+  await db.insert(s.chatReports).values({ id: `rep${tag}01`, owner: org, chat, message: `msg${tag}01`, reason: 'other', body: 'v1.sealed', at: AT });
   await db.insert(s.chatTags).values({ id: `tag${tag}01`, owner: org, kind: 'label', name: 'bug', createdBy: SHARED, createdAt: AT });
   await db.insert(s.chatLabels).values({ chat, tag: `tag${tag}01`, addedAt: AT });
   await db.insert(s.chatViews).values({ owner: org, userId: SHARED, groupBy: 'status', updatedAt: AT });

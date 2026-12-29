@@ -13,6 +13,7 @@ import { feedRows, shownLength, useWorkerStates } from './ChatPage.js';
 import { ApprovalAnswererContext, WorkerStatesContext } from './ChatParts.js';
 import { BELOW_BAR, FILL, GUTTER } from './ChatTop.js';
 import { Composer } from './Composer.js';
+import { ReportReplies } from './ReportReply.js';
 import { ChatBoxContext } from './ServerApproval.js';
 import { side } from '../ui/edges.js';
 import { GUEST_ANSWERS } from '../../lib/chat-askers.js';
@@ -98,15 +99,17 @@ export function SharedConversation({ page, host, agent, top, place, reads = fals
       <ChatFileContext.Provider value={files}>
         <WorkerStatesContext.Provider value={states}>
           <ApprovalAnswererContext.Provider value={GUEST_ANSWERS}>
-            <ChatGallery talk={talk}>
-              <Column weight={1} style={FILL}>
-                {top}
-                <Column weight={1} minWidth={0} style={BELOW_BAR}>
-                  <ChatFeed key={chat.id} rows={feedRows(page, talk, agent, { reply: refuse, post: refuse }, true)} place={place} />
-                  {reads ? <ReadNote page={page} /> : <GuestComposer talk={talk} page={page} agent={agent} />}
+            <ReportReplies chat={chat.id}>
+              <ChatGallery talk={talk}>
+                <Column weight={1} style={FILL}>
+                  {top}
+                  <Column weight={1} minWidth={0} style={BELOW_BAR}>
+                    <ChatFeed key={chat.id} rows={feedRows(page, talk, agent, { reply: refuse, post: refuse }, true)} place={place} />
+                    {reads ? <ReadNote page={page} /> : <GuestComposer talk={talk} page={page} agent={agent} />}
+                  </Column>
                 </Column>
-              </Column>
-            </ChatGallery>
+              </ChatGallery>
+            </ReportReplies>
           </ApprovalAnswererContext.Provider>
         </WorkerStatesContext.Provider>
       </ChatFileContext.Provider>

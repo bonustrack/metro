@@ -15,7 +15,7 @@ test('0080 drops the four AWS columns and the two AWS tables, and keeps every ag
       INSERT INTO aws_connections (id, owner, account_id, role_arn, added_at) VALUES ('aws00000001', 'org_a', '123456789012', 'arn:fixture', 'now');
       INSERT INTO aws_external_ids (owner, external_id, created_at) VALUES ('org_a', 'external', 'now');`);
     const before = { columns: await columns(), rules: await rules(), agents: await rows(client, 'agents') };
-    await migrateTo();
+    await migrateTo(80);
     expect(await columns()).toEqual(before.columns.filter((name) => !TABLES.includes(name.split('.')[0] ?? '') && !GONE.some((column) => name === `agents.${column}`)));
     expect(await rules()).toEqual(before.rules);
     expect(await rows(client, 'agents')).toEqual(before.agents.map((row) => Object.fromEntries(Object.entries(row).filter(([column]) => !GONE.includes(column)))));

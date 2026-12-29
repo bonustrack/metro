@@ -110,6 +110,7 @@ const adminApi: AdminApiDeps = {
   agents: listAllServers,
   deletion: { lookup: deletionRowById, remove: deleteServerRow },
   organizationDeletion: organizationDeletionStore(getDb),
+  reports: { db: getDb, seal: () => connectorsSetup.key },
 };
 const machineAccess = accessReader(getDb);
 const gate = machineGate(machineAccess);

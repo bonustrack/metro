@@ -48,6 +48,7 @@ const COUNTS = {
   agents: 0,
   memberships: 2,
   chats: 1,
+  chat_reports: 1,
   chat_tags: 1,
   chat_views: 1,
   routines: 1,
