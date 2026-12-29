@@ -41,10 +41,11 @@ const BAR = 40;
 const UNDER_ROW = 38;
 const INLINE_PAD = (BAR - LINE) / 2;
 const BOX_Y = 8;
+const TOP_RADIUS = 8;
 
 const styles = StyleSheet.create({
   stop: { width: STOP, height: STOP, borderRadius: 3 },
-  flush: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
+  flush: { borderTopLeftRadius: TOP_RADIUS, borderTopRightRadius: TOP_RADIUS },
   slot: { width: BAR, height: BAR, alignItems: 'center', justifyContent: 'center' },
 });
 
@@ -220,7 +221,7 @@ function Box({ hint, field, action, chips, notes, under, floating, flush, onFocu
   const lifted = floating ? webOnly({ boxShadow: `0 8px 28px ${palette.bg}` }) : undefined;
   return (
     <Pressable accessible={false} onPress={onFocus} style={TEXT_CURSOR}>
-      <Column radius="sm" gap={2} padding={{ x: 10, top: BOX_Y, bottom: BOX_Y + (flush ? room : 0) }} background={palette.border} style={[lifted, flush ? styles.flush : null]}>
+      <Column radius={flush ? undefined : 'sm'} gap={2} padding={{ x: 10, top: BOX_Y, bottom: BOX_Y + (flush ? room : 0) }} background={palette.border} style={[lifted, flush ? styles.flush : null]}>
         {notes}
         {chips}
         <Row>{field}</Row>
