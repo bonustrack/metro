@@ -2,9 +2,10 @@ import type { ReactNode, RefObject } from 'react';
 import { StyleSheet, View, type TextInput, type ViewStyle } from 'react-native';
 import { DropdownMenu, DropdownMenuItem } from '@stage-labs/kit/react-native/menu';
 import { AgentAvatar } from '../AgentAvatar.js';
-import { AVATAR_SIZE } from '../ui/sizes.js';
+import { AVATAR_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { chatQuery, insertChatLink, linkStarts } from '../../lib/chat-link-text.js';
 import type { ChatLinkChoice } from '../../lib/chat-link-choices.js';
+import { useIsNarrow } from '../../lib/media.js';
 import type { WireText } from '../../lib/use-wire-text.js';
 import { activeMention, insertMention, matchPeople, mentionKey, mentionQuery, type MentionChoice } from '../../lib/mention-menu.js';
 import type { SkillSource } from '@metro-labs/client/api/chat-skills';
@@ -13,7 +14,7 @@ import { KEEP_FOCUS, useSkillMenu, useTyped, type SkillMenu } from './ComposerSk
 const MENU_WIDTH = 260;
 const CHATS_WIDTH = 400;
 
-const styles = StyleSheet.create({ menu: { position: 'absolute', left: 0, bottom: '100%', marginBottom: 8, zIndex: 4 }, wide: { right: 0 } });
+const styles = StyleSheet.create({ menu: { position: 'absolute', left: 0, bottom: '100%', marginBottom: 8, zIndex: 4 }, wide: { right: 0 }, inset: { left: PANE_GUTTER }, insetWide: { right: PANE_GUTTER } });
 
 const MENU_BOX: ViewStyle = { width: MENU_WIDTH };
 const CHATS_BOX: ViewStyle = { width: '100%', maxWidth: CHATS_WIDTH };
@@ -77,9 +78,10 @@ export function useComposerMenus(sources: MenuSources, field: WireText, input: R
 }
 
 export function MentionMenuView({ menu }: { menu: MentionMenu }): ReactNode {
+  const narrow = useIsNarrow();
   if (menu.matches.length === 0) return null;
   return (
-    <View style={styles.menu} {...KEEP_FOCUS}>
+    <View style={StyleSheet.flatten([styles.menu, narrow ? styles.inset : null])} {...KEEP_FOCUS}>
       <DropdownMenu style={MENU_BOX}>
         {menu.matches.map((person, at) => (
           <DropdownMenuItem
@@ -96,9 +98,10 @@ export function MentionMenuView({ menu }: { menu: MentionMenu }): ReactNode {
 }
 
 export function ChatMenuView({ menu }: { menu: ChatMenu }): ReactNode {
+  const narrow = useIsNarrow();
   if (menu.matches.length === 0) return null;
   return (
-    <View style={StyleSheet.flatten([styles.menu, styles.wide])} {...KEEP_FOCUS}>
+    <View style={StyleSheet.flatten([styles.menu, styles.wide, narrow ? styles.inset : null, narrow ? styles.insetWide : null])} {...KEEP_FOCUS}>
       <DropdownMenu style={CHATS_BOX}>
         {menu.matches.map((chat, at) => (
           <DropdownMenuItem key={chat.id} label={`#${chat.name}`} highlighted={at === menu.active} onPress={() => { menu.pick(chat); }} />

@@ -1,6 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import { NO_CHAT_LIST_VIEW } from '@metro-labs/core/chat-tags';
 import { Column } from '@stage-labs/kit/react-native/column';
@@ -33,7 +32,6 @@ import { handSent } from '../../lib/chat-handover.js';
 import { useSiblingChats } from '../../lib/chat-link-choices.js';
 import { changeChatTags, changeChatView, chatGate, holdSent, putChat, skillsSourceOf, useBoxStatus, useChatsQuery, useChatViewQuery } from '../../lib/chat-queries.js';
 import { logError } from '../../lib/log.js';
-import { useKeyboardShown } from '../../lib/keyboard-shown.js';
 import { useIsNarrow, useIsTouch } from '../../lib/media.js';
 import { go, goInstead } from '../../lib/nav.js';
 import { agentUsage, arrangeAgents, inOrder, keepAgent, lastAgent } from '../../lib/new-chat-agents.js';
@@ -168,8 +166,27 @@ interface StartProps {
   onPrivate: (session: PrivateChatSession) => void;
 }
 
+interface StartOptionsProps {
+  narrow: boolean;
+  ephemeral: boolean;
+  canHide: boolean;
+  project: string | null;
+  onProject: (project: string | null) => void;
+  onPrivate: () => void;
+}
+
+function StartOptions({ narrow, ephemeral, canHide, project, onProject, onPrivate }: StartOptionsProps): ReactNode {
+  return (
+    <Row align="center" justify={ephemeral ? 'end' : 'spaceBetween'} gap={8} padding={{ x: narrow ? PANE_GUTTER : 0 }}>
+      {ephemeral ? null : <NewChatProject value={project} onChange={onProject} />}
+      {canHide ? <PrivateToggle active={ephemeral} onToggle={onPrivate} /> : null}
+    </Row>
+  );
+}
+
 function Start({ boxes, saved, initial, onPrivate }: StartProps): ReactNode {
   const client = useQueryClient();
+  const narrow = useIsNarrow();
   const [picked, setPicked] = useState<string | null>(() => firstAgent(boxes, initial));
   const [effort, setEffort] = useState<EffortChoice>(null);
   const [model, setModel] = useState<ModelChoice>(null);
@@ -212,8 +229,10 @@ function Start({ boxes, saved, initial, onPrivate }: StartProps): ReactNode {
     setOrder(next);
     changeChatView(client, { ...view, agents: next }).catch(logError('agent order'));
   };
+  const options = <StartOptions narrow={narrow} ephemeral={ephemeral} canHide={canHide} project={project} onProject={(next) => { setProject(next); keepProject(next); }} onPrivate={() => { setWantsPrivate((now) => !now); }} />;
   return (
     <Column gap={12}>
+      {narrow ? options : null}
       <Column>
         <AgentTabs boxes={inOrder(boxes, order)} picked={server?.id ?? null} onPick={pick} onOrder={reorder} />
         <StartBox
@@ -225,22 +244,17 @@ function Start({ boxes, saved, initial, onPrivate }: StartProps): ReactNode {
           onSend={send}
         />
       </Column>
-      <Row align="center" justify={ephemeral ? 'end' : 'spaceBetween'} gap={8}>
-        {ephemeral ? null : <NewChatProject value={project} onChange={(next) => { setProject(next); keepProject(next); }} />}
-        {canHide ? <PrivateToggle active={ephemeral} onToggle={() => { setWantsPrivate((now) => !now); }} /> : null}
-      </Row>
+      {narrow ? null : options}
     </Column>
   );
 }
 
 function Placed({ children }: { children: ReactNode }): ReactNode {
   const narrow = useIsNarrow();
-  const insets = useSafeAreaInsets();
-  const keyboard = useKeyboardShown();
-  const padding = narrow ? { x: PANE_GUTTER, top: EDGE, bottom: PANE_GUTTER + (keyboard ? 0 : insets.bottom) } : { x: PAGE_PAD, y: EDGE };
+  const padding = narrow ? { top: EDGE } : { x: PAGE_PAD, y: EDGE };
   return (
     <Column weight={1} align="center" justify={narrow ? 'end' : 'center'} padding={padding}>
-      <Column width="100%" maxWidth={CHAT_WIDTH}>
+      <Column width="100%" maxWidth={narrow ? undefined : CHAT_WIDTH}>
         {children}
       </Column>
     </Column>

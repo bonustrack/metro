@@ -1,6 +1,5 @@
 import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, View, type NativeSyntheticEvent, type TextInput, type TextInputKeyPressEventData } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -11,10 +10,10 @@ import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
 import { CHAT_FILE_MAX, CHAT_TEXT_MAX } from '@metro-labs/core/chat';
 import { Icon } from '../Icon.js';
 import { topTip } from '../shell/RailTip.js';
-import { CHAT_LINE, CHAT_WIDTH, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
+import { CHAT_LINE, ICON_SIZE } from '../ui/sizes.js';
 import { AttachButton, PickedChips } from './ComposerFiles.js';
 import { DictateButton, DictationBar, joinDictationMenu } from './ComposerDictation.js';
-import { JumpToLatest } from './JumpToLatest.js';
+import { Frame, useBottomRoom } from './ComposerFrame.js';
 import type { SkillSource } from '@metro-labs/client/api/chat-skills';
 import { ChatMenuView, MentionMenuView, useComposerMenus, type FieldMenu } from './ComposerMentions.js';
 import { SkillMenuAnchor } from './ComposerSkills.js';
@@ -27,14 +26,12 @@ import { sendDraft, type Draft } from '../../lib/chat-outbox.js';
 import { NO_RECALL, recallStep, type Recall, type RecallKey } from '../../lib/chat-recall.js';
 import { pickChatFiles, releasePicked, usePastedFiles } from '../../lib/chat-pick.js';
 import { useFocusHandover } from '../../lib/composer-focus.js';
-import { useKeyboardShown } from '../../lib/keyboard-shown.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { queryError } from '../../lib/queries.js';
-import { CENTER_SELF, webOnly, WEB } from '../../lib/style.js';
+import { webOnly, WEB } from '../../lib/style.js';
 import { useAction } from '../../lib/use-action.js';
 import { useComposerDictation, type ComposerDictationState } from '../../lib/use-composer-dictation.js';
 
-const DOCKED = webOnly({ position: 'sticky', bottom: 0, zIndex: 3 });
 const TEXT_CURSOR = webOnly({ cursor: 'text' });
 const LINE = CHAT_LINE;
 const FIELD_X = 8;
@@ -43,9 +40,11 @@ const STOP = 14;
 const BAR = 40;
 const UNDER_ROW = 38;
 const INLINE_PAD = (BAR - LINE) / 2;
+const BOX_Y = 8;
 
 const styles = StyleSheet.create({
   stop: { width: STOP, height: STOP, borderRadius: 3 },
+  flush: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
   slot: { width: BAR, height: BAR, alignItems: 'center', justifyContent: 'center' },
 });
 
@@ -210,16 +209,18 @@ interface BoxProps {
   notes: ReactNode;
   under: ReactNode;
   floating: boolean;
+  flush: boolean;
   onFocus: () => void;
 }
 
-function Box({ hint, field, action, chips, notes, under, floating, onFocus }: BoxProps): ReactNode {
+function Box({ hint, field, action, chips, notes, under, floating, flush, onFocus }: BoxProps): ReactNode {
   const palette = useKitPalette();
   const tip = hint === null ? null : topTip(hint);
+  const room = useBottomRoom();
   const lifted = floating ? webOnly({ boxShadow: `0 8px 28px ${palette.bg}` }) : undefined;
   return (
     <Pressable accessible={false} onPress={onFocus} style={TEXT_CURSOR}>
-      <Column radius="sm" gap={2} padding={{ x: 10, top: 8, bottom: 8 }} background={palette.border} style={lifted}>
+      <Column radius="sm" gap={2} padding={{ x: 10, top: BOX_Y, bottom: BOX_Y + (flush ? room : 0) }} background={palette.border} style={[lifted, flush ? styles.flush : null]}>
         {notes}
         {chips}
         <Row>{field}</Row>
@@ -298,25 +299,6 @@ function useComposerFiles(attach: boolean, max: number): ComposerFiles {
   return { files, refused, pick, remove, put };
 }
 
-export function DockFrame({ children }: { children: ReactNode }): ReactNode {
-  return <Frame docked>{children}</Frame>;
-}
-
-function Frame({ docked, above, children }: { docked: boolean; above?: ReactNode; children: ReactNode }): ReactNode {
-  const insets = useSafeAreaInsets();
-  const keyboard = useKeyboardShown();
-  if (!docked) return children;
-  return (
-    <Column style={DOCKED}>
-      <Column width="100%" maxWidth={CHAT_WIDTH + 2 * PANE_GUTTER} padding={{ x: PANE_GUTTER, bottom: PANE_GUTTER + (keyboard ? 0 : insets.bottom) }} style={CENTER_SELF}>
-        <JumpToLatest />
-        {above}
-        {children}
-      </Column>
-    </Column>
-  );
-}
-
 interface Sending {
   busy: boolean;
   failed: string | null;
@@ -374,7 +356,7 @@ export function Composer(props: ComposerProps): ReactNode {
     setText(next);
   };
   return (
-    <Frame docked={docked} above={props.above}>
+    <Frame docked={docked} flush={narrow} above={props.above}>
       <SkillMenuAnchor menu={skills}>
         <MentionMenuView menu={mentions} />
         <ChatMenuView menu={chats} />
@@ -383,6 +365,7 @@ export function Composer(props: ComposerProps): ReactNode {
           notes={<Notes blocked={block.note} refused={picked.refused} failed={sending.failed ?? dictation.error} />}
           under={<Under buttons={buttons} footer={props.footer} dictation={dictation} disabled={dictateOff} />}
           floating={docked}
+          flush={narrow}
           field={<Field rows={props.rows ?? 1} value={value} setText={editText} placeholder={fieldPlaceholder(dictation.phase, props.placeholder)} autoFocus={props.autoFocus === true && !narrow} history={props.history ?? NO_HISTORY} onEnter={send} input={input} menu={menu} />}
           action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} sendFirst={props.sendWhileAnswering === true} />}
           chips={<PickedChips files={files} onRemove={picked.remove} />}

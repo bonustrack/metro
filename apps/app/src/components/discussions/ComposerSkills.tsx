@@ -6,8 +6,10 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { SkillChoice, SkillSource } from '@metro-labs/client/api/chat-skills';
 import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
+import { PANE_GUTTER } from '../ui/sizes.js';
 import { caretIn, insertSkill, menuAction, menuView, MENU_ROWS, queryKey, scrollFor, skillQuery, type Caret, type MenuAction, type MenuView, type SkillQuery, type Span } from '../../lib/skill-menu.js';
 import { useChatSkillsQuery } from '../../lib/chat-queries.js';
+import { useIsNarrow } from '../../lib/media.js';
 import { NO_SHRINK, WEB } from '../../lib/style.js';
 
 const ROW = DROPDOWN_MENU.lineHeight + 2 * DROPDOWN_MENU.itemPadY;
@@ -17,6 +19,7 @@ const PENDING_NAMES = [60, 44] as const;
 
 const styles = StyleSheet.create({
   menu: { position: 'absolute', left: 0, right: 0, bottom: '100%', marginBottom: 8, zIndex: 4 },
+  inset: { left: PANE_GUTTER, right: PANE_GUTTER },
   list: { maxHeight: ROW * MENU_ROWS },
   name: { lineHeight: DROPDOWN_MENU.lineHeight, flexShrink: 0 },
   about: { lineHeight: DROPDOWN_MENU.lineHeight, flexShrink: 1, minWidth: 0 },
@@ -176,11 +179,12 @@ function MenuBody({ view, onPick }: { view: MenuView; onPick: SkillMenu['pick'] 
 }
 
 export function SkillMenuAnchor({ menu, children }: { menu: SkillMenu; children: ReactNode }): ReactNode {
+  const narrow = useIsNarrow();
   return (
     <View>
       {children}
       {menu.view === null ? null : (
-        <View style={styles.menu} {...KEEP_FOCUS}>
+        <View style={StyleSheet.flatten([styles.menu, narrow ? styles.inset : null])} {...KEEP_FOCUS}>
           <DropdownMenu style={MENU_BOX}>
             <MenuBody view={menu.view} onPick={menu.pick} />
           </DropdownMenu>

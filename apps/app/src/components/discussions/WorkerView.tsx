@@ -11,7 +11,7 @@ import { StateBlock } from '../ui/StateBlock.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import { AgentReply, CARD_LEAD, PARTS_GAP, type AgentFace } from './ChatMessages.js';
 import { ChatFileContext } from './ChatFiles.js';
-import { DockFrame } from './Composer.js';
+import { DockFrame } from './ComposerFrame.js';
 import { ToolRunSkeleton } from './ChatParts.js';
 import { useSteps, type StepsRead } from './WorkerPath.js';
 import type { WorkerStopState } from '../../lib/chat-live.js';
