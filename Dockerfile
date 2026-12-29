@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7-labs
 # The three hosted services, one image each, picked with the SERVICE build argument:
-#   api      api.metro.box: sign-in, the server list and the AWS launcher, on :8420
+#   api      api.metro.box: sign-in, organizations, the agent list and the operator pages, on :8420
 #   mcp      mcp.metro.box: the one MCP endpoint every agent uses for its organization connectors, on :8430
 #   gateway  gateway.metro.box: the model router every agent and access key goes through, on :8440
 # Build it from the repository root, which must hold every workspace manifest:
