@@ -413,14 +413,15 @@ again at gateway.threema.ch.
       `METRO_AWS_SECRET_ACCESS_KEY`, `METRO_AWS_TEMPLATES`, `METRO_LAUNCH_TAILNET`,
       `METRO_TAILSCALE_CLIENT_ID`, `METRO_TAILSCALE_CLIENT_SECRET` and `METRO_TAILSCALE_AUTH_KEY`.
       Done: the AWS and Tailscale ones on 2026-12-19, `METRO_SESSIONS_AGENTS` on 2026-12-29.
-   2. Done on 2026-12-19, except the `metro-box` role in the Stage Labs account: in AWS, delete the access key of the IAM user `metro-api-key`, then that user, the role
+   2. Done on 2026-12-19, and the last `metro-box` role on 2026-12-29: in AWS, delete the access key of the IAM user `metro-api-key`, then that user, the role
       `metro-api` and Fly's OIDC provider (the CloudFormation stack `metro-identity` made the
       three), and the `metro-access` and `metro-box` roles where they were made (the
       `metro-access` template). Both templates left the repo on 2026-12-18; git history keeps them.
       Keep every Amazon Bedrock API key and its IAM user: a Bedrock model connection uses its own
       key, never this role.
-   3. Terminate each stopped EC2 instance once its week is over (step 7.5). Done in the Stage Labs
-      account (checked on 2026-12-29: no Metro server or disk left); the two in Anderra's are to check.
+   3. Terminate each stopped EC2 instance once its week is over (step 7.5). Done
+      by 2026-12-29: no Metro server or disk is left in the Stage Labs account (checked), and Less
+      removed the two in Anderra's.
    4. Remove the old box nodes and the launcher's OAuth client from the tailnet.
    5. Done on 2026-12-29, once the Fly apps were deleted: `0080_drop_aws` drops the `agents` columns
       `instance_id`, `launch_region`, `launched_at` and `aws_connection` and the tables
