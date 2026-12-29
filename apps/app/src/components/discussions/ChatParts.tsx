@@ -232,6 +232,7 @@ function ApprovalCard({ part, live, settled, onAnswer }: { part: ApprovalPart; o
       </Row>
       <Text size="sm" fontWeight="semibold">{toolLabel(part.tool)}</Text>
       {summary === '' ? null : <Text size="sm" color="secondary" selectable>{summary}</Text>}
+      {part.reason === undefined ? null : <Text size="sm" selectable>{`Why it asks: ${part.reason}`}</Text>}
       <Everything rows={callFields(part.input)} />
       <AnswerSlot shown={shown} only={only} busy={busy} answer={answer} />
       {failed === null ? null : <Text size="sm" color="danger">{failed}</Text>}

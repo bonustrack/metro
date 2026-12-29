@@ -198,7 +198,7 @@ export class ChatSession {
     const reply = this.askedIn(options.agentID);
     const id = approvalId();
     this.out({ t: 'ask', id, of: owners ?? [...reply.owners] });
-    const n = reply.parts.ask(id, tool, input);
+    const n = reply.parts.ask(id, tool, input, options.decisionReason);
     if (n === null || this.closed || reply.stopping) return { behavior: 'deny', message: DENIED };
     reply.asks += 1;
     const answered = await this.asks.wait(id, tool, input, reply, options.signal);

@@ -3,6 +3,7 @@ import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { chatPartOf, type ToolPart } from '@metro-labs/core/chat';
 import { ChatParts } from '../src/chat-parts.ts';
 import { WORKER_UPDATES } from '../src/chat-rules.ts';
+import { RM_RULE } from '../src/rules.ts';
 import { chatOptions } from '../src/chat-turn.ts';
 import { WorkBook } from '../src/chat-work.ts';
 import { runnerConfig } from '../src/config.ts';
@@ -116,10 +117,15 @@ describe('chat workers are asked for those notes', () => {
   test("Claude Code's subagent prompt flag carries the line in every chat, never the main thread's prompt, and the runner's own session has none", () => {
     for (const live of [false, true]) {
       const options = chatOptions(cfg, tools.config, null, deny, {}, null, live);
-      expect(options.extraArgs).toEqual({ 'append-subagent-system-prompt': WORKER_UPDATES });
+      expect(options.extraArgs).toEqual({ 'append-subagent-system-prompt': `${WORKER_UPDATES}\n\n${RM_RULE}` });
       const prompt = options.systemPrompt;
       expect(!Array.isArray(prompt) && typeof prompt === 'object' && prompt.type === 'preset' ? prompt.append : '').not.toContain(WORKER_UPDATES);
     }
-    expect(runnerOptions(cfg, tools, deny, null, {}).extraArgs).toEqual({ 'system-prompt-snapshot': 'off' });
+    expect(runnerOptions(cfg, tools, deny, null, {}).extraArgs).toEqual({ 'system-prompt-snapshot': 'off', 'append-subagent-system-prompt': RM_RULE });
+  });
+
+  test('the rm rule never offers a recursive delete in place of a glob', () => {
+    expect(RM_RULE).not.toMatch(/\brm\s+(-\S+\s+)*(-[a-z]*r|--recursive)/i);
+    expect(RM_RULE).toContain('rm -f /full/path/out/*');
   });
 });

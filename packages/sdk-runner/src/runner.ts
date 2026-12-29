@@ -9,7 +9,7 @@ import { RunnerCalls } from './calls.js';
 import { channelText, type ChannelEvent } from './channel-text.js';
 import type { RunnerConfig } from './config.js';
 import { Inbox, type Unanswered, type Uuid } from './inbox.js';
-import { FRONT_RULES } from './rules.js';
+import { FRONT_RULES, RM_RULE } from './rules.js';
 import { INTERRUPTED_NOTICE } from './recovery.js';
 import type { SessionStore } from './session-store.js';
 import { completedCommand, SessionWatch, startedCommand, uuidsOf } from './session-watch.js';
@@ -58,7 +58,7 @@ export function runnerOptions(cfg: RunnerConfig, tools: MetroTools, canUseTool: 
     allowDangerouslySkipPermissions: cfg.permissionMode === 'bypassPermissions',
     canUseTool,
     includePartialMessages: true,
-    extraArgs: { 'system-prompt-snapshot': 'off' },
+    extraArgs: { 'system-prompt-snapshot': 'off', 'append-subagent-system-prompt': RM_RULE },
     ...(resume === null ? {} : { resume }),
   };
 }

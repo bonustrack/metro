@@ -25,7 +25,7 @@ export function approvalsThrough(asker: Asker, waiting: ApprovalWatch = () => un
       {
         request_id: id,
         tool_name: tool,
-        description: options.description ?? options.title ?? options.decisionReason ?? '',
+        description: [options.description ?? options.title, options.decisionReason].filter(Boolean).join('. '),
         input_preview: JSON.stringify(input),
         ...(binding === undefined ? {} : { call: binding.call }),
       },

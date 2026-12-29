@@ -115,6 +115,8 @@ describe('approvals', () => {
     answer = 'deny';
     expect(await canUse('mcp__metro__send', { line: 'l', text: 't' }, options)).toEqual({ behavior: 'deny', message: 'The owner did not approve this.' });
     expect(asks[0]).toEqual(expect.objectContaining({ tool_name: 'Bash', description: 'Claude wants to run ls', input_preview: '{"command":"ls"}' }));
+    await canUse('Bash', { command: 'ls' }, { ...options, decisionReason: 'Dangerous rm operation' });
+    expect(asks[2]?.description).toBe('Claude wants to run ls. Dangerous rm operation');
   });
 });
 

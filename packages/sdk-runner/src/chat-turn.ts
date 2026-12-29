@@ -14,7 +14,7 @@ import { appended, AUTO_MEMORY_OFF } from './memory.js';
 import { METRO_TOOLS, STARTERS, type ChatAskers } from './chat-askers.js';
 import { ownWorkersOnly, PEER_TOOLS_OFF, PEERS_REFUSED } from './own-workers.js';
 import { BUNDLED_SKILLS_OFF, NATIVE_SKILLS_OFF, SKILL_TOOL_OFF, UNUSED_TOOLS_OFF } from './skills-off.js';
-import { WORKER_MODEL_RULE } from './rules.js';
+import { RM_RULE, WORKER_MODEL_RULE } from './rules.js';
 import { CHAT_APPROVAL_RULE, CHAT_INTRO, CHAT_PEOPLE_RULES, CHAT_SESSIONS_RULE, CLAUDE_WORKERS_RULE, EPHEMERAL_CHAT_RULE, MEMORY_RULE, WORK_THROUGH_RULE, WORKER_UPDATES } from './chat-rules.js';
 import { needFor } from './stage-file.js';
 import { METRO_SERVER } from './tool-proxy.js';
@@ -25,6 +25,7 @@ const CHAT_RULES = [
   WORKER_MODEL_RULE,
   WORK_THROUGH_RULE,
   MEMORY_RULE,
+  `- ${RM_RULE}`,
   "- Each person's message gets its own answer, also while your workers still run.",
   CHAT_PEOPLE_RULES,
   '- A file sent to you is listed as [file: "name" (type, size) at path], a path on this machine you can read; images are also shown to you. [file not received: "name" (type, size)] is a file that did not reach this machine: say so, and they can send it again. To send a file or an image back in this chat, call share_file with its path; it shows in your reply.',
@@ -99,7 +100,7 @@ export function chatOptions(cfg: RunnerConfig, metro: McpSdkServerConfigWithInst
     canUseTool,
     ...workerOptions(cfg, live, askers),
     ...agentsOption(cfg),
-    extraArgs: { 'append-subagent-system-prompt': WORKER_UPDATES },
+    extraArgs: { 'append-subagent-system-prompt': `${WORKER_UPDATES}\n\n${RM_RULE}` },
     includePartialMessages: true,
     ...sessionOption(ephemeral, resume),
   };

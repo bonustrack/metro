@@ -72,6 +72,15 @@ export function answersTo(questions: readonly ChatQuestion[] | null, answers: Ch
   return known.length === questions.length ? Object.fromEntries(known) : null;
 }
 
+const REASON_MAX = 300;
+const PRIVATE_INPUT_TOOL = 'mcp__metro__generate_video';
+
+export interface AskReason {
+  reason?: string;
+}
+
+export const reasonOf = (tool: string, raw: unknown): AskReason => (tool !== PRIVATE_INPUT_TOOL && typeof raw === 'string' && raw.trim() !== '' ? { reason: raw.trim().slice(0, REASON_MAX) } : {});
+
 export function askedFieldsOf(raw: Record<string, unknown>): { questions?: ChatQuestion[]; answers?: ChatAnswers } {
   const questions = questionsOf(raw.questions);
   if (questions === null) return {};
