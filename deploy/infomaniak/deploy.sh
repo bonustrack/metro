@@ -32,6 +32,23 @@ prune() {
   done
 }
 
+free() { df -h --output=avail,pcent "${IMAGE_STORE:-/var/lib}" | tail -n 1 | xargs; }
+
+prune_unused() {
+  local agent=${REGISTRY:-ghcr.io/bonustrack}/metro-agent week old
+  week=$(date -d '7 days ago' '+%Y-%m-%d %H:%M:%S')
+  echo "deploy: the system disk has $(free) (free, used) before the unused images go"
+  docker images "$agent" --format '{{.CreatedAt}}|{{.Tag}}' \
+    | { grep -v -e '|latest$' -e '|<none>$' || true; } \
+    | awk -F'|' -v week="$week" 'substr($1, 1, 19) < week { print $2 }' \
+    | while read -r old; do
+        [ -z "$(docker ps -aq --filter "ancestor=$agent:$old")" ] || continue
+        docker rmi "$agent:$old" >/dev/null 2>&1 || echo "deploy: metro-agent:$old could not be removed" >&2
+      done
+  docker image prune -f | tail -n 1
+  echo "deploy: the system disk has $(free) (free, used) after"
+}
+
 swap_api() {
   local new=api-a old=api-b
   if running api-a; then new=api-b old=api-a; fi
@@ -55,3 +72,4 @@ docker compose up -d --no-deps caddy
 docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
 echo "deploy: $tag is live"
 prune || echo "deploy: the old images stay, removing them failed" >&2
+prune_unused || echo "deploy: the unused images stay, removing them failed" >&2

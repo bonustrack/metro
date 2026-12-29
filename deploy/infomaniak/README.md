@@ -26,6 +26,10 @@ apps are kept scaled to zero for a week as the way back.
   the deploy still counts as done). Docker 29 keeps images in containerd's store,
   `/var/lib/containerd` on the 48 GB system disk, not in `/srv/docker`: until 2026-12-19 nothing
   removed them, 244 old images filled that disk to 95%, and the first cleanup by hand freed 24 GB.
+  Since 2026-12-29 it also removes the images nothing uses: untagged ones (a new `metro-agent:latest`
+  leaves the one before it untagged) and tagged `metro-agent` images older than 7 days. An image any
+  container uses, even a stopped one, stays, and so do volumes and agents' files. The deploy's log
+  gives the disk's free space before and after.
 - `.github/workflows/infomaniak.yml`: runs on every push to `main`. Builds the images and pushes
   them to GHCR, which serves them to anyone, so nothing logs in. It never reaches the server.
 - `metro-update.sh` (`/usr/local/sbin/metro-update`, run every minute as `deploy` by
