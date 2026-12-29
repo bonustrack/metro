@@ -1,6 +1,6 @@
 export const PRIVACY = `# Privacy policy
 
-Updated 29 December 2026. Metro is operated by Bonustrack Company Limited.
+Updated 30 December 2026. Metro is operated by Bonustrack Company Limited.
 
 ## What this policy covers
 
@@ -32,6 +32,7 @@ Files shared in a chat, and files the agent works with, are kept on the agent's 
 ## The phone app
 
 - **Notifications.** If you allow them, Metro stores a device token and sends notifications about approvals through Expo and Google's Firebase Cloud Messaging. A notification contains the name of the tool and connector, never the details of the request. You can turn notifications off in the app or in Android settings, and signing out removes the device.
+- **App updates.** When the app looks for a new version, it sends Expo, the service that delivers updates, a random identifier of the installation and technical details such as the app version and platform. The identifier does not contain your name or email address.
 - **Microphone.** The app uses the microphone only while you dictate a message. Speech is turned into text by the speech recognition on your device. Metro receives the text you send, not the audio.
 - **Photos and files.** The app reads only the pictures and files you pick, and sends them to the agent you chat with.
 
