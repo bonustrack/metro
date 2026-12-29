@@ -16,6 +16,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 
 [[ "$agent" =~ ^[a-z0-9-]+$ ]] || { echo "That is not an agent name." >&2; exit 2; }
 [[ "$station" =~ ^[a-z-]+$ ]] || { echo "That is not a channel name." >&2; exit 2; }
+[[ "$address" =~ ^https://[^[:space:]]+$ ]] || { echo "That is not one web address. Copy the address of the sign-in page again." >&2; exit 2; }
 
 back="$( { printf '%s\n' "$address"; cat "$here/move-channel.py"; } | ssh -o BatchMode=yes "$SERVER" \
   "IFS= read -r address; export address; exec sudo -n --preserve-env=address python3 -I - $agent $station")"
