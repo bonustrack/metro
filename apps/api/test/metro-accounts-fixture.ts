@@ -45,7 +45,6 @@ export interface LandOptions {
   intent?: 'login' | 'waitlist';
   returnTo?: string;
   challenge?: string | null;
-  address?: string;
 }
 
 export interface Harness {
@@ -110,7 +109,7 @@ export async function harness(): Promise<Harness> {
   const start: Harness['start'] = (provider, options = {}) => {
     const challenge = options.challenge === undefined ? WEB_CHALLENGE : options.challenge;
     const query = new URLSearchParams({ provider, return_to: options.returnTo ?? 'https://metro.box/', ...(options.intent === undefined ? {} : { intent: options.intent }), ...(challenge === null ? {} : { code_challenge: challenge }) });
-    return fetch(`${base}/api/auth/login?${query.toString()}`, { redirect: 'manual', headers: { 'fly-client-ip': options.address ?? '192.0.2.1' } });
+    return fetch(`${base}/api/auth/login?${query.toString()}`, { redirect: 'manual' });
   };
   const land: Harness['land'] = async (provider, claims, options = {}) => {
     const started = startOf(await start(provider, options));

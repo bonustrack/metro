@@ -335,12 +335,6 @@ Always commit `bun.lock`: CI and Docker install with `--frozen-lockfile`.
   ([docs/OWN-ACCOUNTS.md](docs/OWN-ACCOUNTS.md)). See
   [docs/INFOMANIAK.md](docs/INFOMANIAK.md) and
   [deploy/infomaniak/README.md](deploy/infomaniak/README.md).
-- **Fly is the way back until 2026-12-24**, not the deploy. Until 2026-12-17 the three
-  services were the Fly apps `metro`, `metro-mcp` and `metro-gateway`. They are scaled to
-  zero, Fly's GitHub deploys of `metro` are off, and the `mcp.yml` and `gateway.yml`
-  workflows deploy to Fly only by hand. Going back is the old DNS records and the apps
-  scaled up again (api 1, mcp 2, gateway 2): step 6 of
-  [docs/INFOMANIAK.md](docs/INFOMANIAK.md). The `fly.toml` files stay until then.
 - **apps/app** is deployed to https://metro.box on Netlify (the Expo web export, set by
   the root `netlify.toml`). Every pull request gets a deploy preview. There are two phone
   apps: Metro, a release build that follows `main`, and Metro Dev, the dev client that

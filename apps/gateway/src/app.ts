@@ -117,13 +117,12 @@ function noRouteRow(caller: Caller, at: number, tags: CallTags): NewModelCall {
   };
 }
 
-const MACHINE = process.env.FLY_MACHINE_ID ?? '';
 
 const threadOf = (caller: Caller): string => (caller.token === null ? `agent ${caller.agent ?? ''}` : `key ${caller.token}`);
 
 function noteCall(caller: Caller, call: AttemptCall): void {
   const { connection, lane, kind, attempt, status, ms, firstTokenMs, tokens, effort } = call;
-  log.info({ ...(caller.agent === null ? { person: caller.user } : { agent: caller.agent }), machine: MACHINE, connection, lane, kind, effort, attempt, status, ms, firstTokenMs, input: tokens.input, cacheRead: tokens.cacheRead, cacheWrite: tokens.cacheWrite5m + tokens.cacheWrite1h }, 'gateway: call');
+  log.info({ ...(caller.agent === null ? { person: caller.user } : { agent: caller.agent }), connection, lane, kind, effort, attempt, status, ms, firstTokenMs, input: tokens.input, cacheRead: tokens.cacheRead, cacheWrite: tokens.cacheWrite5m + tokens.cacheWrite1h }, 'gateway: call');
 }
 
 const workerLends = async (tags: CallTags, allowed: () => Promise<boolean>): Promise<boolean> => tags.chat !== null && tags.worker !== null && (await allowed());

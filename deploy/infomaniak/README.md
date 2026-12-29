@@ -1,13 +1,12 @@
 # api, mcp and gateway on the Infomaniak server
 
 How Metro's three services run on the Infomaniak server (plan: `docs/INFOMANIAK.md`). They serve
-api.metro.box, mcp.metro.box and gateway.metro.box since the switch (step 6 of the plan); Fly's
-apps are kept scaled to zero for a week as the way back.
+api.metro.box, mcp.metro.box and gateway.metro.box since the switch (step 6 of the plan).
 
-- `compose.yml`: two copies of mcp and gateway, as on Fly, and two slots for api, of which only
-  one runs, as api keeps enrollment tickets and the agent requests it has seen in its own memory
-  (one machine on Fly too). Each is on a port of the host's loopback, with Caddy in front on the
-  host's network. The images are built from the same root `Dockerfile` Fly uses
+- `compose.yml`: two copies of mcp and gateway, and two slots for api, of which only
+  one runs, as api keeps enrollment tickets and the agent requests it has seen in its own memory.
+  Each is on a port of the host's loopback, with Caddy in front on the
+  host's network. The images are built from the root `Dockerfile`
   (one stage per service, picked with the `SERVICE` build argument), tagged with the commit and
   labelled with it.
 - `Caddyfile`: api.metro.box, mcp.metro.box and gateway.metro.box, all DNS only, with
@@ -55,9 +54,9 @@ apps are kept scaled to zero for a week as the way back.
    the updater, off.
 3. **DNS** in Cloudflare, DNS only: `*.agents.metro.box` to the server's IPv4.
 4. **Secrets** in `/etc/metro/api.env`, `mcp.env`, `gateway.env` (owner root, group deploy, mode
-   640): the names listed by `fly secrets list` for the apps `metro`, `metro-mcp` and
-   `metro-gateway`, with `DATABASE_URL` on port 6432, PlanetScale's PgBouncer
-   (`docs/rules/DATABASE.md`). Less sets the values; they never go through a chat or the
+   640): `DATABASE_URL` (port 6432, PlanetScale's PgBouncer, `docs/rules/DATABASE.md`) and
+   `METRO_CONNECTORS_KEY` in all three, and in `api.env` the sign-in secrets
+   (`docs/OWN-ACCOUNTS.md`). Less sets the values; they never go through a chat or the
    repository.
 5. **`/etc/metro/caddy.env`**: `API_HOST`, `MCP_HOST` and `GATEWAY_HOST` only while testing
    under other names; otherwise empty, but it must exist. `/etc/metro/origin` is mounted and may
@@ -190,6 +189,5 @@ never deletes a file the snapshot does not have), then
 
 ## At the switch
 
-Done on 2026-12-17 (`docs/INFOMANIAK.md`, step 6): the workflow builds on every push to `main`,
-Fly's GitHub deploys of `metro` are off, and the Fly workflows (`mcp.yml`, `gateway.yml`) run only
-by hand. They and the `fly.toml` files go after the week Fly stays scaled to zero.
+Done on 2026-12-17 (`docs/INFOMANIAK.md`, step 6): the workflow builds on every push to `main`.
+The services ran on Fly before; its files and workflows were removed on 2026-12-29.

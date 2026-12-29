@@ -274,7 +274,7 @@ started, the runner adds no skill root), `/name` in a metro.box chat loads an or
 
 - **One copy of the texts**, `packages/cli/skills/` (`METRO.md`, `STAGE.md`, `MEMORY.md`). The
   mcp.metro.box image copies that folder (the root `Dockerfile`'s `mcp` stage, an exception in `.dockerignore`,
-  which drops every other `*.md`, and the folder in `mcp.yml`'s paths so an edit redeploys). The CLI
+  which drops every other `*.md`; every merge to `main` redeploys). The CLI
   package now ships `skills/METRO.md` only, the fallback copy of the rules.
 - **The built-ins on mcp.metro.box** (`apps/mcp/src/builtin-skills.ts`, read once at boot; a missing
   or empty file stops the start, so the deploy fails and the old machine keeps serving): `stage` and

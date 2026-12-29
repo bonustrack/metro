@@ -23,7 +23,7 @@ afterAll(async () => {
   await h.close();
 });
 
-const refresh = (refreshToken: string, organization?: string, address = '192.0.2.50'): Promise<Response> => h.json('POST', '/api/auth/refresh', { refreshToken, ...(organization === undefined ? {} : { organization }) }, undefined, { 'fly-client-ip': address });
+const refresh = (refreshToken: string, organization?: string): Promise<Response> => h.json('POST', '/api/auth/refresh', { refreshToken, ...(organization === undefined ? {} : { organization }) });
 
 const body = async (res: Response): Promise<TokenBody> => {
   expect(res.status).toBe(200);

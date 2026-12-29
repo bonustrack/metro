@@ -82,7 +82,7 @@ Dashboard (or any service) with an access key
 
 `apps/gateway` (`@metro-labs/gateway`), two copies on the Geneva server since 2026-12-17,
 deployed with api and mcp (`docs/INFOMANIAK.md`). Before, Fly app `metro-gateway`, region `fra`
-since 2026-12-15 (`iad` from 2026-10-26 until the database moved to Frankfurt), two always-on machines, deployed by its own workflow like `mcp.yml`. Env: `DATABASE_URL`,
+since 2026-12-15 (`iad` from 2026-10-26 until the database moved to Frankfurt), two always-on machines, deployed by its own workflow. Env: `DATABASE_URL`,
 `METRO_CONNECTORS_KEY` (the same values as api.metro.box and mcp.metro.box). It imports
 `core`, `http` and `connectors`, never the daemon.
 

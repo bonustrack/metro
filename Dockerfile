@@ -46,9 +46,8 @@ COPY packages/connectors ./packages/connectors
 ENV METRO_HTTP_HOST=0.0.0.0 \
     METRO_LOG_LEVEL=info
 
-# CMD, never ENTRYPOINT: the migrate container's command (and Fly's release_command) replaces
-# CMD only, so an ENTRYPOINT would boot a SECOND server there instead of running the migration,
-# and never exit.
+# CMD, never ENTRYPOINT: the migrate container's command replaces CMD only, so an
+# ENTRYPOINT would boot a SECOND server there instead of running the migration, and never exit.
 FROM base AS api
 # The Geneva server takes compose.yml, the Caddyfile and deploy.sh out of the api image.
 COPY deploy/infomaniak/compose.yml deploy/infomaniak/Caddyfile deploy/infomaniak/deploy.sh ./deploy/infomaniak/

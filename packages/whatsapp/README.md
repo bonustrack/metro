@@ -117,8 +117,8 @@ So exactly two key types are durable, and no others:
 `tctoken` and `lid-mapping` (the PN ↔ LID index the token is filed under). They live in
 `~/.metro/whatsapp-tokens-<account>.json`, 0600, written debounced through the same
 `writeSecure` the daemon uses (`src/token-store.ts`), and seeded back into the key store on
-the next boot. `HOME=/data` on Fly, so the file is on the mounted volume and survives a
-deploy. Losing it is a degradation, never a failure: the state is exactly what it was
+the next boot. The daemon's home is kept on the server's disk, so the file survives an
+update. Losing it is a degradation, never a failure: the state is exactly what it was
 before this existed, and Baileys re-acquires a token from the contact or from its own
 post-463 recovery issuance.
 
@@ -144,13 +144,12 @@ pick up the new creds.
 ## Baileys log level
 
 `METRO_WHATSAPP_LOG_LEVEL` sets how much Baileys itself says on the train's stderr, which
-the daemon relays into the Fly log. Default `warn`; accepted values are `trace`, `debug`,
+the daemon relays into its own log. Default `warn`; accepted values are `trace`, `debug`,
 `info`, `warn`, `error` and `silent`, and anything else falls back to `warn`. The evidence
 for a send that never arrived — `recv retry request, but message not available`, and the
 device-list and session-fetch decisions — is logged by Baileys at **`debug`**, so a
 resend investigation needs `debug` and nothing less. It is chatty on a live account: set
-it for the window (`fly secrets set METRO_WHATSAPP_LOG_LEVEL=debug`) and take it off again
-(`fly secrets unset METRO_WHATSAPP_LOG_LEVEL`) rather than leaving it on.
+it in the daemon's environment for the window and take it off again rather than leaving it on.
 
 Baileys 7 says `error 463: account restricted or missing tctoken for contact` at **`warn`**,
 so the default level shows it.
