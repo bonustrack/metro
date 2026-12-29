@@ -20,7 +20,7 @@ function journal(): JournalEntry[] {
   return raw.entries;
 }
 
-describe('the migrations the release command applies', () => {
+describe('the migrations the migrate container applies', () => {
   test('every journal entry has its .sql file', () => {
     const entries = journal();
     expect(entries.length).toBeGreaterThan(0);
