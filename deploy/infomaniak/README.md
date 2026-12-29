@@ -15,7 +15,9 @@ api.metro.box, mcp.metro.box and gateway.metro.box since the switch (step 6 of t
   one version. Its Caddy is 2.11: 2.10.2 answers a compressed file with 206 instead of 200. The site
   `metro.box` in the `Caddyfile` gets its certificate at the first visit (`on_demand`, allowed for that
   one name by the site on `127.0.0.1:18459`), because the server cannot get one before the DNS record
-  points to it. **Until that record is `A 195.15.202.75`, DNS only, Netlify still serves metro.box.**
+  points to it. That record is `A 195.15.202.75`, DNS only,
+  since 2026-12-29. The way back is a proxied CNAME to `apex-loadbalancer.netlify.com`. Visitors get
+  the compressed files only through `precompressed`: a `hide` for them also turns that off.
 - `Caddyfile`: api.metro.box, mcp.metro.box and gateway.metro.box, all DNS only, with
   certificates Caddy gets from Let's Encrypt. Each address goes to its two ports and skips one
   whose `/health` fails. api.metro.box's answers are compressed (`encode zstd gzip`): Cloudflare
