@@ -19,6 +19,7 @@ import { holdFiles } from './chat-uploads.js';
 import { keepUnread, keptUnread, releaseUnread } from './kept-unread.js';
 import { useLivePoll } from './live-state.js';
 import { logError } from './log.js';
+import { useOnline } from './online.js';
 import { orgKey, sharedChatKeys, useServerStatuses } from './queries.js';
 import { pollDelay } from './shared-poll.js';
 import { mayLinkSkills, skillLinksOf, type SkillLinks } from './skill-links.js';
@@ -299,6 +300,13 @@ export function chatGate(server: Server | undefined, status: ServerStatus | unde
   if (status.state === 'stopped') return closed('The agent is stopped. Start it to chat.');
   if (status.state === 'updating') return closed('The agent is updating. Try again in a minute.');
   return olderThan(status.version, CHAT_SINCE) ? closed('Update this agent to chat with it here.') : { kind: 'open' };
+}
+
+const DEVICE_OFFLINE = closed('You are offline.');
+
+export function useReachableGate(gate: ChatGate): ChatGate {
+  const online = useOnline();
+  return online || gate.kind === 'closed' ? gate : DEVICE_OFFLINE;
 }
 
 export const skillsSourceOf = (agent: string, gate: ChatGate): SkillSource | null => (gate.kind === 'open' ? { agent } : null);

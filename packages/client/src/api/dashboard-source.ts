@@ -3,6 +3,7 @@ import { fetchNoRedirect } from '../platform.js';
 import { baseFromSegment, builtInDaemon } from '../auth/daemon.js';
 import { accessToken, refreshAccount, scopedOrganizationAccessToken, toOrganizations } from './auth.js';
 import { AuthError, callBearer, ForbiddenError, NotFoundError, StoppedError } from './client.js';
+import { whenOnline } from './connection.js';
 import { toMode, type ModeInfo } from './mode.js';
 import { olderThan } from './version.js';
 import { toRuntimeSnapshot } from './claude-box.js';
@@ -71,7 +72,7 @@ export function dashboardSource(scope: number, alive: () => boolean): DashboardS
     check();
     let cached = modes.get(row.key);
     if (cached === undefined || Date.now() - cached.at > 20_000) {
-      cached = { at: Date.now(), value: passiveMode(row, signal) };
+      cached = { at: Date.now(), value: whenOnline(() => passiveMode(row, signal)) };
       modes.set(row.key, cached);
     }
     const mode = await cached.value;
@@ -92,7 +93,7 @@ export function dashboardSource(scope: number, alive: () => boolean): DashboardS
       forgetOrganizationAccount(organization);
     },
     organizations: async (signal) => {
-      const organizations = await inventory(signal, check);
+      const organizations = await whenOnline(() => inventory(signal, check));
       const ids = new Set(organizations.map((org) => org.id));
       const keys = new Set(organizations.flatMap((org) => (org.agents ?? []).map((agent) => dashboardKey(org.id, agent))));
       for (const id of tokens.keys()) {

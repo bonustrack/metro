@@ -24,7 +24,7 @@ import { FEED_GUTTER } from './FeedColumn.js';
 import { useWorkerAt } from './WorkerPath.js';
 import { keepSideOpen, sideKeptOpen } from '../../lib/chat-side-view.js';
 import { useIsNarrow, useIsStacked } from '../../lib/media.js';
-import { NO_SHRINK, SHRINK, webOnly } from '../../lib/style.js';
+import { belowBanner, NO_SHRINK, screenLess, SHRINK, webOnly } from '../../lib/style.js';
 import { workerUp } from '../../lib/swipe-back.js';
 import { useWorkerNav } from '../../lib/worker-nav.js';
 
@@ -36,10 +36,10 @@ export const faceOf = (server: Server | undefined, fallback: string): AgentFace 
 
 export const GUTTER = FEED_GUTTER;
 
-const TOP_BAR = webOnly({ position: 'sticky', top: 0, zIndex: 3 });
+const TOP_BAR = webOnly({ position: 'sticky', top: belowBanner(), zIndex: 3 });
 const TITLE_INPUT = { flex: 1, fontFamily: fontName.sans, fontSize: FONT_SIZE.xl } as const;
-export const FILL = webOnly({ minHeight: '100vh' });
-export const BELOW_BAR = webOnly({ minHeight: `calc(100vh - ${String(CHAT_TOP_BAR)}px)` });
+export const FILL = webOnly({ minHeight: screenLess() });
+export const BELOW_BAR = webOnly({ minHeight: screenLess(CHAT_TOP_BAR) });
 
 export const useFill = (): ViewStyle => (useBar() === null ? FILL : BELOW_BAR);
 const ACTION_GAP = 6;

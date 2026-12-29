@@ -24,6 +24,7 @@ import { useStickToBottom } from '../../lib/chat-scroll.js';
 import { chatView } from '../../lib/chat-scroll-kept.js';
 import { dockState } from '../../lib/chat-turn.js';
 import { useWatching } from '../../lib/chat-watch.js';
+import { useReachableGate } from '../../lib/chat-queries.js';
 import { guestGate, sharedNote } from '../../lib/shared-chat.js';
 import { WEB, webOnly } from '../../lib/style.js';
 import { useStable } from '../../lib/use-stable.js';
@@ -60,7 +61,7 @@ interface DockProps {
 function GuestComposer({ talk, page, agent }: DockProps): ReactNode {
   const me = activeAccount()?.user.id ?? null;
   const { reply, watched, queue, shown, actions } = talk;
-  const gate = guestGate(talk.status);
+  const gate = useReachableGate(guestGate(talk.status));
   const { waiting, stoppable } = dockState(reply.live, watched, queue);
   return (
     <Composer

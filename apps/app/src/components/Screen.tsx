@@ -18,7 +18,9 @@ import { SharedChatPage } from './discussions/SharedChatPage.js';
 import { VideoStage } from './discussions/VideoStage.js';
 import { OrganizationGate } from './gates.js';
 import { clearSignedIn, dropStaleQueries, useAppQueryClient } from '../lib/queries.js';
+import { OfflineFrame } from './shell/OfflineBanner.js';
 import { followAppState } from '../lib/app-focus.js';
+import { followConnection } from '../lib/connection.js';
 import { noteTitle } from '../lib/title.js';
 import { onRelaunch } from '../lib/land.js';
 import { useSelection } from '../lib/route-hash.js';
@@ -134,11 +136,12 @@ export function Screen(): ReactNode {
   const palette = useKitPalette();
   const selection = useSelection();
   const insets = useSafeAreaInsets();
+  useEffect(followConnection, []);
   const legal = selection.kind === 'terms-of-use' || selection.kind === 'privacy-policy';
   const root = [styles.root, { backgroundColor: palette.bg }];
   return (
     <View style={root}>
-      {legal ? <LegalPage kind={selection.kind} /> : <MetroApp selection={selection} />}
+      <OfflineFrame>{legal ? <LegalPage kind={selection.kind} /> : <MetroApp selection={selection} />}</OfflineFrame>
       <BuildDot bottom={insets.bottom} />
     </View>
   );

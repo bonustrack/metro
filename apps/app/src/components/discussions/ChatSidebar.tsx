@@ -32,10 +32,10 @@ import { useWorkerAt, type WorkerAt } from './WorkerPath.js';
 import { tagSectionsShown, useSideView } from '../../lib/chat-side-view.js';
 import { chatModelsUsed, modelUsedKey, shownWorkers, tokenWords, usageWords, workerModelsUsed, workerSpend, type ChatWorker, type ModelUsed } from '../../lib/chat-workers.js';
 import { chatSidebarWidth } from '../../lib/pane-width.js';
-import { SHRINK, webOnly } from '../../lib/style.js';
+import { belowBanner, screenLess, SHRINK, webOnly } from '../../lib/style.js';
 import { useWorkerNav } from '../../lib/worker-nav.js';
 
-const PINNED = webOnly({ position: 'sticky', top: CHAT_TOP_BAR, height: `calc(100vh - ${String(CHAT_TOP_BAR)}px)`, zIndex: 2 });
+const PINNED = webOnly({ position: 'sticky', top: belowBanner(CHAT_TOP_BAR), height: screenLess(CHAT_TOP_BAR), zIndex: 2 });
 const SCROLL = webOnly({ overflowY: 'auto', minHeight: 0 });
 const USAGE_ROW = 28;
 const USAGE_GAP = 10;

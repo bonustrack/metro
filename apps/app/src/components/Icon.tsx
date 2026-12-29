@@ -15,6 +15,7 @@ import { IconCircleMinus } from '@central-icons-react-native/round-outlined-radi
 import { IconFilter1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFilter1';
 import { IconFilter2 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFilter2';
 import { IconCloud } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCloud';
+import { IconCloudOff } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCloudOff';
 import { IconCloudDownload } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCloudDownload';
 import { IconChevronBottom } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChevronBottom';
 import { IconTrashCan } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconTrashCan';
@@ -140,6 +141,7 @@ const ICONS = {
   cog: IconSettingsGear2,
   clock: IconClock,
   cloud: IconCloud,
+  cloudOff: IconCloudOff,
   filter: IconFilter2,
   sliders: IconSettingsSliderVer,
   fullscreen: IconFullscreen1,

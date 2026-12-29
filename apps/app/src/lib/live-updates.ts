@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { AuthError } from '@metro-labs/client/api/client';
 import { followLive, type LiveNotice } from '@metro-labs/client/api/live';
+import { checkConnection, isOnline, subscribeOnline } from '@metro-labs/client/api/connection';
 import { AccountChangedError, accountScopeIdentity, subscribeAccountScope } from '@metro-labs/client/auth/account';
 import { refreshAccessApprovals } from './access-queries.js';
 import { refreshApprovals } from './agent-status.js';
@@ -32,9 +33,13 @@ function waitFor(ms: number, signal: AbortSignal): Promise<void> {
     const done = (): void => {
       clearTimeout(timer);
       signal.removeEventListener('abort', done);
+      leave();
       resolve();
     };
     const timer = setTimeout(done, ms);
+    const leave = subscribeOnline(() => {
+      if (isOnline()) done();
+    });
     signal.addEventListener('abort', done, { once: true });
   });
 }
@@ -107,6 +112,7 @@ export async function followChanges(client: QueryClient, signal: AbortSignal, de
       setLive(false);
     }
     if (signal.aborted) return;
+    checkConnection().catch(logError('connection'));
     const settled = opened > 0 && deps.now() - opened >= SETTLED_MS;
     await deps.wait(settled ? deps.spread() : pause, signal);
     pause = settled ? RETRY_MS : Math.min(pause * 2, RETRY_MAX_MS);

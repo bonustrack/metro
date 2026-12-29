@@ -9,7 +9,7 @@ import { RouteLink } from '../RouteLink.js';
 import { useHover } from '../ui/hover.js';
 import { ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { PaneScroll } from './ListPane.js';
-import { webOnly } from '../../lib/style.js';
+import { belowBanner, webOnly } from '../../lib/style.js';
 
 const BAR_HEIGHT = 52;
 const BAR_GAP = 18;
@@ -17,7 +17,7 @@ const FADE = 8;
 const TOUCH = 8;
 const BACK_END = 8;
 
-const PINNED = webOnly({ position: 'sticky', top: 0, zIndex: 3 });
+const PINNED = webOnly({ position: 'sticky', top: belowBanner(), zIndex: 3 });
 
 const styles = StyleSheet.create({
   fade: { position: 'absolute', right: 0, left: 0, zIndex: 2 },

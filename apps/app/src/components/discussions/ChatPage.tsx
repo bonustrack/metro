@@ -38,7 +38,7 @@ import { fileMaxOf, filesAllowed, type PickedFile } from '../../lib/chat-files.j
 import { useConversation, type Conversation } from '../../lib/chat-conversation.js';
 import { postAnswerer } from '../../lib/chat-askers.js';
 import { useWatching } from '../../lib/chat-watch.js';
-import { chatGate, skillsSourceOf, useChatQuery, useSkillLinks, type ChatGate } from '../../lib/chat-queries.js';
+import { chatGate, skillsSourceOf, useChatQuery, useSkillLinks, type ChatGate, useReachableGate } from '../../lib/chat-queries.js';
 import { useChatEffort } from '../../lib/chat-effort.js';
 import { useStickToBottom } from '../../lib/chat-scroll.js';
 import { chatView } from '../../lib/chat-scroll-kept.js';
@@ -288,7 +288,7 @@ function Conversation({ page, server, worker: asked }: ConversationProps): React
   const main = worker === undefined ? null : <WorkerBody chat={chat.id} live={live} agent={agent} />;
   const answeredBy = useMemo(() => answeredReplies(page.messages, page.replyModels), [page.messages, page.replyModels]);
   const rows = worker === undefined ? feedRows(page, talk, agent, answers, false, answeredBy) : null;
-  const gate = gateOf(chat, server, status);
+  const gate = useReachableGate(gateOf(chat, server, status));
   const question = <QuestionDock talk={talk} people={page.people} guests={page.chat.guests.map((guest) => guest.id)} onReply={answers.reply} onPost={answers.post} />;
   const dock = worker === undefined ? <Dock chat={chat.id} project={chat.tags.project} agentId={chat.agent} agent={agent} talk={talk} gate={gate} people={mentions} above={question} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={stop} />;
   const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, stop, tokens: chatTokens(page.messages, workers), spend: page.spend, models: page.models, names: modelNames(page.messages) };

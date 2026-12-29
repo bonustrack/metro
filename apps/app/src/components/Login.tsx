@@ -22,7 +22,7 @@ import { Skeleton, SkeletonBlock } from './ui/Skeleton.js';
 import { goExternal } from '../lib/open.js';
 import { appLogin } from '../lib/app-login.js';
 import { useSignInOptions } from '../lib/sign-in-options.js';
-import { CENTER_TEXT, FULL_WIDTH, webOnly } from '../lib/style.js';
+import { belowBanner, CENTER_TEXT, FULL_WIDTH, webOnly } from '../lib/style.js';
 
 const CONTENT_WIDTH = 340;
 const CARD_PAD = 24;
@@ -56,7 +56,7 @@ const styles = StyleSheet.create({
   top: { position: 'absolute', top: 24, left: 24, zIndex: 10 },
 });
 
-const TOP = webOnly({ position: 'fixed' });
+const TOP = webOnly({ position: 'fixed', top: belowBanner(24) });
 
 function refusalText(refused: string | null): string | null {
   if (refused === null) return null;

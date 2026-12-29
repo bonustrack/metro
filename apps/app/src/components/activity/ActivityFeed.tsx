@@ -18,7 +18,7 @@ import { emptyCalls } from '../../lib/call-stats.js';
 import { useMembers } from '../../lib/members.js';
 import { scrollPageToTop } from '../../lib/page-scroll.js';
 import { useServersQuery } from '../../lib/queries.js';
-import { webOnly } from '../../lib/style.js';
+import { belowBanner, webOnly } from '../../lib/style.js';
 
 const styles = StyleSheet.create({
   notice: { height: 0, alignSelf: 'stretch', zIndex: 3 },
@@ -27,7 +27,7 @@ const styles = StyleSheet.create({
 
 const ROWS_PENDING = 10;
 
-const STICKY_NOTICE = webOnly({ position: 'sticky', top: 16 });
+const STICKY_NOTICE = webOnly({ position: 'sticky', top: belowBanner(16) });
 const NOTICE = StyleSheet.flatten([styles.notice, STICKY_NOTICE]);
 
 function NewCalls({ count }: { count: number }): ReactNode {
@@ -47,7 +47,7 @@ function NewCalls({ count }: { count: number }): ReactNode {
 
 function Earlier({ earlier }: { earlier: ActivityFeedView['earlier'] }): ReactNode {
   return (
-    <Column gap={8} align="start" margin={{ top: 16 }}>
+    <Column gap={8} align="start" margin={{ top: belowBanner(16) }}>
       <Button size="md" color="secondary" label="Show earlier" loading={earlier.busy} disabled={earlier.busy} onPress={earlier.load} />
       {earlier.error === null ? null : <Text size="xs" color="danger">{earlier.error}</Text>}
     </Column>

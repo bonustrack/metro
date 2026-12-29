@@ -11,6 +11,7 @@ import { Crumbs } from '../ui/PageHeader.js';
 import { PaneResizeHandle } from './PaneResizeHandle.js';
 import { MiniPane } from './MiniPane.js';
 import { OwnBackContext } from './own-back.js';
+import { useBannerSpace } from './OfflineBanner.js';
 import { PaneFooter } from './PaneFooter.js';
 import { PhoneFooter } from './PhoneFooter.js';
 import { PhoneBackBar } from './PhonePane.js';
@@ -27,17 +28,17 @@ import { side } from '../ui/edges.js';
 import { CHAT_TOP_BAR, PAGE_PAD, PAGE_TOP, PHONE_PAD, WIDE_WIDTH } from '../ui/sizes.js';
 import { listPaneWidth } from '../../lib/pane-width.js';
 import { useListPaneOpen } from '../../lib/list-pane-open.js';
-import { WEB, webOnly } from '../../lib/style.js';
+import { belowBanner, screenLess, WEB, webOnly } from '../../lib/style.js';
 import { useDocumentTitle } from '../../lib/title.js';
 
 const DETAIL_MAX = WIDE_WIDTH + 2 * PAGE_PAD;
 const DETAIL_BOTTOM = 96;
 const PHONE_BOTTOM = 48;
 
-const STICKY_LIST = webOnly({ position: 'sticky', top: 0, height: '100vh', zIndex: 2 });
-const FILL_VIEWPORT = webOnly({ minHeight: '100vh' });
-const FULL_PANE = webOnly({ height: '100dvh', maxHeight: '100dvh' });
-const BELOW_TOP_BAR = webOnly({ minHeight: `calc(100vh - ${String(CHAT_TOP_BAR)}px)` });
+const STICKY_LIST = webOnly({ position: 'sticky', top: belowBanner(), height: screenLess(), zIndex: 2 });
+const FILL_VIEWPORT = webOnly({ minHeight: screenLess() });
+const FULL_PANE = webOnly({ height: screenLess(0, 'dvh'), maxHeight: screenLess(0, 'dvh') });
+const BELOW_TOP_BAR = webOnly({ minHeight: screenLess(CHAT_TOP_BAR) });
 
 const styles = StyleSheet.create({ fill: { flex: 1 }, away: { display: 'none' }, under: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 } });
 
@@ -164,8 +165,9 @@ const backToChats = (): void => {
 };
 
 function PhoneChat({ selection, swipes, children }: { selection: Selection; swipes: boolean; children: ReactNode }): ReactNode {
+  const above = useBannerSpace();
   const page = (
-    <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+    <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={above} style={styles.fill}>
       <PhonePage selection={selection} dock fill>{children}</PhonePage>
     </KeyboardAvoidingView>
   );
