@@ -221,13 +221,8 @@ export function encodeDeleteMessage(messageId: string): EncodedContent {
   };
 }
 
-export const CALL_TYPES = new Set(['callInvite', 'callSignal']);
-const CallInviteCodec = makeJsonCodec<{ video?: unknown }>(contentTypeId('stage.box', 'callInvite'), (c) =>
-  c.video === true ? '📞 Video call' : '📞 Voice call',
-);
 export const isCallSignal = (m: { contentType?: ContentTypeId }): boolean =>
   m.contentType?.authorityId === 'stage.box' && m.contentType.typeId === 'callSignal';
-export const CallSignalCodec = makeJsonCodec<Record<string, unknown>>(contentTypeId('stage.box', 'callSignal'), () => undefined, false);
 
 export const CODECS = (): ContentCodec[] => [
   new PollCodec(),
@@ -236,6 +231,4 @@ export const CODECS = (): ContentCodec[] => [
   new FrameCodec(),
   new FrameActionCodec(),
   new DeleteRequestCodec(),
-  new CallInviteCodec(),
-  new CallSignalCodec(),
 ];

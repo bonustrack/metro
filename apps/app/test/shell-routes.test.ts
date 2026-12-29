@@ -14,7 +14,7 @@ const AGENT_PAGES: [string, AgentTabId, string | null][] = [
   ['/channel/a1', 'chats', 'Channel'],
   ['/channel/a1/write', 'chats', 'Channel'],
   ['/channel/a1/exceptions/typing', 'chats', 'Channel'],
-  ['/voice', 'chats', 'Voice calls'],
+  ['/voice', 'chats', 'Channels'],
   ['/sessions', 'chats', 'Conversations'],
   ['/memory', 'memory', 'Notes'],
   ['/skills', 'memory', 'Skills'],
@@ -88,7 +88,6 @@ describe('every page of an agent has a place under one of its six tabs', () => {
   test('deeper pages open with crumbs and a title instead of the agent header', () => {
     const deep: Selection[] = [
       { kind: 'station', project: AGENT, accountId: 'a1', rule: 'write' },
-      { kind: 'voice', project: AGENT },
       { kind: 'sessions', project: AGENT, claudeProject: null, id: null },
       { kind: 'memory', project: AGENT, claudeProject: 'p', file: 'people/less.md' },
       { kind: 'scheduled-job', project: AGENT, id: 'cron-agent:1' },

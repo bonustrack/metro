@@ -30,11 +30,6 @@ export function setAllowlistMap(map: AllowlistMap): void {
   allowlistMap = map;
 }
 
-export const mayCall = (line: string, from: string): boolean => {
-  const allowlist = allowlistForLine(line) ?? [];
-  return allowlist.length > 0 && !allowlist.includes('*') && senderMatchesAllowlist(allowlist, from);
-};
-
 export function setDisabledAccounts(ids: Set<string>): void {
   disabledAccounts = ids;
 }

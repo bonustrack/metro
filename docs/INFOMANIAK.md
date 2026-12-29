@@ -258,9 +258,8 @@ checks in `serve.ts`, `tailscale-guard.ts`), the launcher's Tailscale keys
 CLAUDE.md rule "One public address per box: Tailscale Funnel". Done on 2026-12-18 (step 8):
 `metro serve` and a new `metro service install` now refuse to start without `--public-url`.
 
-**Still open.** Voice calls use WebRTC on UDP ports 40000 to 40100, which a sandbox does not get
-today (with or without Tailscale): each agent would need its own UDP range and a security group
-rule, if an agent that takes calls moves. A Threema channel's callback url names the agent's
+**Voice calls** needed UDP ports 40000 to 40100, which a sandbox never got; they were removed on
+2026-12-29, so nothing is left to open. A Threema channel's callback url names the agent's
 address (Andy's `*ANDY555`): after the move, its channel page shows the new url, which is pasted
 again at gateway.threema.ch.
 

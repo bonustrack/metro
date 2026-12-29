@@ -14,8 +14,6 @@ import { BoundedEventStore } from './event-store.js';
 import { metroSend, registerPermissionRelay } from './permission-relay.js';
 import { registerToolHandlers, toolSchemaSignature } from './tool-dispatch.js';
 import { web, type RawGetSink } from './raw-get-stream.js';
-import { sharedCalls } from '../voice/shared.js';
-import { CALL_STATE } from '@metro-labs/core/call';
 import { clientDiagnostic, diagnosticTag, type SessionDiagnostic } from './diagnostics.js';
 import { computerFor, type ComputerMode, type ComputerSession } from '../computer/session.js';
 
@@ -122,7 +120,6 @@ export class McpSession {
       senderAllowed,
       pointToApproval,
       lastChat: { line: lastChat(), note: noteLastChat },
-      callMeta: (event) => sharedCalls.bindChat(event, this.scope),
     });
     registerPermissionRelay({
       mcp: this.server,
@@ -204,19 +201,8 @@ export class McpSession {
     this.sink = sink;
     if (sink !== undefined) {
       this.lastStreamAttachedAt = new Date().toISOString();
-      this.announceCallState();
       this.toolsChanged();
     }
-  }
-
-  private announceCallState(): void {
-    if (!this.streamAttached || this.server.getClientVersion()?.name !== RUNNER_CLIENT) return;
-    const active = sharedCalls.snapshot();
-    const route = active !== null && this.scope.has(active.agentId) && eventInScope(this.scope, active.line) ? active : null;
-    this.server.notification({ method: CALL_STATE, params: { route, ...(route === null ? {} : { meta: { line: route.line } }) } }).catch((err: unknown) => {
-      channelLog('session: call state notification failed', errMsg(err));
-      if (route !== null) sharedCalls.end(route);
-    });
   }
 
   private get schemaNoticeDue(): boolean {
@@ -256,7 +242,6 @@ export class McpSession {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
-    sharedCalls.revoke();
     this.onClosed(this);
     forgetPromptsOf(this.server);
     this.dropStream();

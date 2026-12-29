@@ -16,7 +16,7 @@ const ENTRIES: JumpEntry<null>[] = [
   entry('section:models', 'pages', ['Models'], { idle: true }),
   entry('page:emma:home', 'pages', ['Emma', 'Home']),
   entry('page:emma:chats', 'pages', ['Emma', 'Channels']),
-  entry('page:emma:chats:voice', 'pages', ['Emma', 'Channels', 'Voice']),
+  entry('page:emma:chats:sessions', 'pages', ['Emma', 'Channels', 'Conversations']),
   entry('page:emma:settings', 'pages', ['Emma', 'Settings']),
   entry('page:emma:settings:model', 'pages', ['Emma', 'Settings', 'Model']),
   entry('page:tony:settings:model', 'pages', ['Tony', 'Settings', 'Model']),
@@ -35,7 +35,7 @@ describe('Jump search', () => {
   test('every word must match, and an exact word ranks above a prefix', () => {
     expect(keys('emma')).toEqual([
       'agent:emma', 'agent:emmanuel',
-      'page:emma:home', 'page:emma:chats', 'page:emma:settings', 'page:emma:chats:voice', 'page:emma:settings:model',
+      'page:emma:home', 'page:emma:chats', 'page:emma:settings', 'page:emma:chats:sessions', 'page:emma:settings:model',
       'restart:emma', 'terminal:emma',
     ]);
     expect(keys('emma model')).toEqual(['page:emma:settings:model']);

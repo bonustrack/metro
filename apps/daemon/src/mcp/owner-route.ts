@@ -4,7 +4,7 @@ import { agentIdForLine, lineReceives } from '../agents/map.js';
 import { metroNotice } from '../channels/notice.js';
 
 export interface OwnerRoute {
-  promptLine: (requestId: string, callLine?: string) => string | undefined;
+  promptLine: (requestId: string) => string | undefined;
   knownLine: () => string | undefined;
   live: () => boolean;
   publish: (event: MetroEvent) => void;
@@ -16,7 +16,7 @@ export function connectOwnerRoute(next: OwnerRoute | undefined): void {
   route = next;
 }
 
-export const ownerPromptLine = (requestId: string, callLine?: string): string | undefined => route?.promptLine(requestId, callLine);
+export const ownerPromptLine = (requestId: string): string | undefined => route?.promptLine(requestId);
 
 const reachable = (line: string | undefined): line is string => line !== undefined && agentIdForLine(line) !== undefined && lineReceives(line);
 

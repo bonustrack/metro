@@ -4,7 +4,6 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { CallRoute } from '@metro-labs/core/call';
 import { COMPACT_IDLE_MS, Runner, type OpenSession } from '../src/runner.ts';
 import { SessionStore } from '../src/session-store.ts';
 
@@ -19,7 +18,6 @@ afterEach(() => {
 const msg = (value: Record<string, unknown>): SDKMessage => value as unknown as SDKMessage;
 const usage = (context: number): SDKMessage => msg({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'message_start', message: { usage: { input_tokens: context } } } });
 const result = (uuids?: string[]): SDKMessage => msg({ type: 'result', subtype: 'success', ...(uuids === undefined ? {} : { user_message_uuids: uuids }) });
-const route: CallRoute = { agentId: 'agent', line: 'metro://xmtp/a/chat', from: 'metro://xmtp/a/user/caller', callId: 'call', generation: 'g' };
 
 function fixture(events: () => AsyncGenerator<SDKMessage>, context = 0): { runner: Runner; store: SessionStore; reads: () => AsyncIterator<SDKUserMessage>; closed: () => number } {
   const dir = mkdtempSync(join(tmpdir(), 'sdk-compact-test-'));
@@ -107,21 +105,14 @@ describe('idle compaction headroom', () => {
     runner.close();
   });
 
-  test('queued chat or an active call defers preventive compaction', async () => {
-    const first = fixture(async function* () { yield usage(100_000); yield result(); });
-    first.runner.start({});
-    const id = first.runner.chat({ content: 'answer first', meta: {} });
-    await first.runner.run();
-    expect((await first.reads().next()).value?.uuid).toBe(id);
-    expect(first.runner.inbox.pending).toBe(0);
-    first.runner.close();
-    const second = fixture(async function* () { yield usage(100_000); yield result(); });
-    second.runner.start({});
-    second.runner.calls.notice({ type: 'started', route, sourceId: 'greet' });
-    await second.runner.run();
-    expect((await second.reads().next()).value?.message.content).toContain('<call');
-    expect(second.runner.inbox.pending).toBe(0);
-    second.runner.close();
+  test('queued chat defers preventive compaction', async () => {
+    const { runner, reads } = fixture(async function* () { yield usage(100_000); yield result(); });
+    runner.start({});
+    const id = runner.chat({ content: 'answer first', meta: {} });
+    await runner.run();
+    expect((await reads().next()).value?.uuid).toBe(id);
+    expect(runner.inbox.pending).toBe(0);
+    runner.close();
   });
 
   test('chat arriving after the high-context turn cancels maintenance and keeps its exact ledger', async () => {
@@ -237,19 +228,6 @@ describe('idle compaction headroom', () => {
     runner.close();
   });
 
-  test('a live call discovered without an input is rechecked when the timer fires', async () => {
-    const { runner } = fixture(async function* () {
-      yield usage(100_000);
-      yield result();
-      runner.calls.reconcile(route);
-      jest.advanceTimersByTime(COMPACT_IDLE_MS);
-      expect(runner.inbox.pending).toBe(0);
-    });
-    runner.start({});
-    await runner.run();
-    runner.close();
-  });
-
   test.each([false, true])('closing or ending a session cancels maintenance (close=%s)', async (close) => {
     const { runner } = fixture(async function* () {
       yield usage(100_000);
@@ -264,15 +242,13 @@ describe('idle compaction headroom', () => {
     expect(runner.inbox.pending).toBe(0);
   });
 
-  test('call hangup never closes the persistent Query or speaks any raw assistant output', async () => {
+  test('a worker report and raw assistant output never close the persistent Query', async () => {
     const { runner, closed } = fixture(async function* () {
       yield msg({ type: 'system', subtype: 'task_notification', task_id: 'worker', status: 'completed' });
       yield msg({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'worker private output' } } });
       yield result();
     });
     runner.start({});
-    runner.calls.notice({ type: 'started', route, sourceId: 'greet' });
-    runner.calls.notice({ type: 'ended', route });
     expect(closed()).toBe(0);
     await runner.run();
     expect(closed()).toBe(0);

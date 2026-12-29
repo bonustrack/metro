@@ -11,7 +11,6 @@ import { StateBlock } from '../ui/StateBlock.js';
 import { ChannelRow, ChannelRowSkeleton } from './ChannelRow.js';
 import { RecentConversations } from './RecentConversations.js';
 import { useReceive } from './use-receive.js';
-import { VoiceRow, VoiceRowSkeleton } from './VoiceRow.js';
 import { go } from '../../lib/nav.js';
 import { queryError, useStationsQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
@@ -108,7 +107,6 @@ export function ChatsPage({ project }: { project: string }): ReactNode {
     return (
       <Groups>
         <ChannelsSkeleton onAdd={add} />
-        <VoiceRowSkeleton project={project} />
         <RecentConversations project={project} />
       </Groups>
     );
@@ -118,7 +116,6 @@ export function ChatsPage({ project }: { project: string }): ReactNode {
   return (
     <Groups>
       <Channels project={project} agentId={agent.id} accounts={accounts} onAdd={add} />
-      <VoiceRow project={project} agentId={agent.id} accounts={accounts} />
       <RecentConversations project={project} />
     </Groups>
   );

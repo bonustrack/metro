@@ -138,7 +138,7 @@ lift it; in Chrome an admin can also set the policy `LocalNetworkAccessAllowedFo
 
 The agent runs as one Agent SDK session: `metro agent` starts Claude Code through the
 Claude Agent SDK, with the metro MCP server loaded and the agent's key. Messages from the
-chat networks, voice calls and background workers share that one conversation; each chat
+chat networks and background workers share that one conversation; each chat
 on metro.box is a session of its own (`metro chat`, [docs/CHATS.md](docs/CHATS.md)).
 Inference goes through the daemon's `/gateway`, which relays every request to
 https://gateway.metro.box, and the organization decides where requests go from there: its

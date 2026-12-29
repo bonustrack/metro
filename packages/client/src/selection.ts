@@ -65,7 +65,6 @@ export type Selection =
   | { kind: 'skills'; project: string }
   | { kind: 'scheduled'; project: string }
   | { kind: 'scheduled-job'; project: string; id: string }
-  | { kind: 'voice'; project: string }
   | { kind: 'add-chat'; project: string; station?: string }
   | { kind: 'backup'; project: string }
   | { kind: 'agent-profile'; project: string }

@@ -1,9 +1,8 @@
 import { type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { shapeColor } from '../lib/theme.js';
 
 interface ChoiceProps<T extends string> {
   label: string;
@@ -24,21 +23,6 @@ const styles = StyleSheet.create({
   off: { opacity: 0.6 },
   ghost: { color: 'transparent' },
 });
-
-export function ChoiceSkeleton({ options, size = 'md' }: { options: readonly { label: string }[]; size?: ChoiceSize }): ReactNode {
-  const fill = StyleSheet.flatten([SELF, { backgroundColor: shapeColor(useKitPalette()) }]);
-  return (
-    <Row {...FRAME} style={fill} accessibilityLabel="Loading">
-      {options.map((option) => (
-        <View key={option.label} style={[styles.opt, size === 'sm' ? styles.small : null]}>
-          <Text size={size === 'sm' ? 'xs' : 'md'} numberOfLines={1} style={styles.ghost}>
-            {option.label}
-          </Text>
-        </View>
-      ))}
-    </Row>
-  );
-}
 
 export function Choice<T extends string>({ label, value, options, disabled = false, size = 'md', onChange }: ChoiceProps<T>): ReactNode {
   const palette = useKitPalette();

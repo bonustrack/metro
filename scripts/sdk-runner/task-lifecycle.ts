@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import * as h from './shared-call-harness.js';
-import { toolEvents } from './shared-call-latency-metrics.js';
-import { texts, type Block, type ModelRequest } from './shared-call-upstream.js';
+import * as h from './task-harness.js';
+import { texts, type Block, type ModelRequest } from './task-upstream.js';
 
 const childScript = join(h.ROOT, 'wait-for-release.cjs');
 writeFileSync(childScript, `const fs = require('node:fs');
@@ -77,7 +76,7 @@ function ordered(name: Case, events: Event[], releasedAt: number): void {
   assert.equal(typeof workerId, 'string');
   const final = events.findLast((event) => notified(event) && event.message.task_id === workerId);
   assert.ok(final && final.message.status === 'completed' && final.at >= releasedAt);
-  const receipt = toolEvents(delivered(name));
+  const receipt = h.toolEvents(delivered(name));
   assert.equal(receipt.length, 1);
   assert.ok(receipt[0].resultAt !== null && receipt[0].at >= final.at);
   assert.ok(!JSON.stringify(receipt[0].result).includes('"is_error":true'));
@@ -147,7 +146,7 @@ async function check(name: Case): Promise<void> {
     writeFileSync(`${base}.release`, 'release');
     await h.until('real child finished after release', () => existsSync(`${base}.done`));
   }
-  await h.until('SDK completion automatically resumes main and sends', () => h.sent(delivered(name)) === 1 && toolEvents(delivered(name)).some((row) => row.resultAt !== null));
+  await h.until('SDK completion automatically resumes main and sends', () => h.sent(delivered(name)) === 1 && h.toolEvents(delivered(name)).some((row) => row.resultAt !== null));
   await h.idle();
   const events = h.timedEvents.slice(before);
   ordered(name, events, releasedAt);
@@ -172,7 +171,7 @@ try {
   for (const name of cases) await check(name);
   for (const name of cases) {
     assert.equal(h.sent(delivered(name)), 1);
-    assert.equal(toolEvents(delivered(name)).length, 1);
+    assert.equal(h.toolEvents(delivered(name)).length, 1);
   }
   assert.equal(h.train.filter((call) => call.action === 'send').length, cases.length);
   h.report('real SDK task lifecycle', { pass: true, cases, heldMs, evidence: evidence(), realProviderRequests: 0, paidCost: 0 });

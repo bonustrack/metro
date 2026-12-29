@@ -14,7 +14,6 @@ import { handleModelRequest, type ModelApiDeps } from '../gateway/model-api.js';
 import { handleTerminalRequest, type TerminalApiDeps } from '../terminal/api.js';
 import { handleSchedulesRequest } from '../agent-user/schedules-api.js';
 import { handleFilesRequest } from '../agent-user/files-api.js';
-import { handleVoiceRequest } from '../voice/api.js';
 import { handleRunEventsRequest } from '../monitor/run-events.js';
 import { handleChatRequest, type ChatApiDeps } from '../chat/api.js';
 import { handleChatFileRequest } from '../chat/files-api.js';
@@ -56,7 +55,6 @@ export function handleSessionApis(
     ...when(apis.controlApi, (d) => handleControlRequest(req, res, d)),
     () => handleSchedulesRequest(req, res),
     () => handleFilesRequest(req, res),
-    () => handleVoiceRequest(req, res),
     ...when(apis.ownerApi, (d) => handleOwnerRequest(req, res, d)),
     ...when(apis.machineApi, (d) => handleMachineRequest(req, res, d)),
     ...when(apis.modelApi, (d) => handleModelRequest(req, res, d)),
