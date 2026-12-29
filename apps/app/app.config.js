@@ -9,7 +9,7 @@ function git(args) {
 }
 
 function gitHash() {
-  const fromEnv = process.env.EAS_BUILD_GIT_COMMIT_HASH || process.env.COMMIT_REF || process.env.GIT_COMMIT;
+  const fromEnv = process.env.EAS_BUILD_GIT_COMMIT_HASH || process.env.GIT_COMMIT;
   if (fromEnv) return fromEnv;
   return git('rev-parse HEAD') || 'dev';
 }
