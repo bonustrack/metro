@@ -7,7 +7,7 @@
  *
  * Deliberately asymmetric: BEFORE `dispatcher ready` a crash is a boot failure
  * and still exits 1 — a daemon with no HTTP server should crash-loop visibly
- * rather than linger as a zombie that Fly's health check has to reap. AFTER
+ * rather than linger as a zombie that a health check has to reap. AFTER
  * ready, nothing is fatal; the process logs and keeps relaying.
  *
  * Driven through real subprocesses because that is the only honest way to

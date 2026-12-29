@@ -28,7 +28,7 @@ Decided by the owner on 2026-11-16. Metro keeps its own users, organizations, me
   - `iat` and `exp`. `exp` is `iat` plus 10 minutes.
 - The page reads only `sub`, `sid`, `org_id`, `role` and `exp` (`packages/client/src/auth/account.ts`).
 - The public keys are at `https://api.metro.box/.well-known/jwks.json`: open, with CORS, `cache-control: max-age=300`.
-- The signing key is the Fly secret `METRO_AUTH_SIGNING_KEY`: an RSA private key of 2048 bits, in PKCS8 PEM. Make one with `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`.
+- The signing key is `METRO_AUTH_SIGNING_KEY` in `/etc/metro/api.env` on the Geneva server: an RSA private key of 2048 bits, in PKCS8 PEM. Make one with `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`.
 - `METRO_AUTH_NEXT_SIGNING_KEY` is optional. It is published and accepted, but it never signs.
 - With no key set, the api publishes an empty key set and says so once in its boot log.
 
@@ -62,7 +62,7 @@ After step 4 merges, the owner:
 
 ## Risks
 
-- **The signing key** signs tokens for every organization. It lives only in Fly secrets, never in the repo, a log or the database. A leak means a rotation, and every box drops the old key within an hour.
+- **The signing key** signs tokens for every organization. It lives only in `/etc/metro/api.env` on the Geneva server, never in the repo, a log or the database. A leak means a rotation, and every box drops the old key within an hour.
 - **api.metro.box down**: boxes keep checking tokens with their cached set. New sign-ins and refreshes fail.
 - **A box clock** more than five minutes behind refuses Metro tokens, because their `iat` looks like the future. A clock more than a minute ahead sees them expire early. Boxes run NTP; agent signatures already refuse a clock five minutes off.
 - **Microsoft email proof**: `upn` and `preferred_username` are not proof. Trusting them would let any tenant admin take an account by its address. Only `xms_edov: true` proves the email, or a personal account (the consumer tenant) on Microsoft's own mail domains, where the address is the account itself.

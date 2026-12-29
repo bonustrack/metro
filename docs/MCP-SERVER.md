@@ -492,12 +492,10 @@ to the agent's box through `POST /v1/inbox`. The whole design is in `docs/CONNEC
 
 ## Deploy
 
-- Two copies on the Geneva server since 2026-12-17 (`mcp-a`, `mcp-b` in `deploy/infomaniak/compose.yml`, deployed with api and gateway, `docs/INFOMANIAK.md`), `mcp.metro.box`. Before, Fly app `metro-mcp`, region `fra` (`iad` until 2026-12-15, moved with the database), two machines; `mcp.yml` deploys there only by hand.
+- Two copies on the Geneva server since 2026-12-17 (`mcp-a`, `mcp-b` in `deploy/infomaniak/compose.yml`, deployed with api and gateway, `docs/INFOMANIAK.md`), `mcp.metro.box`. Before, Fly app `metro-mcp`, region `fra` (`iad` until 2026-12-15, moved with the database), two machines.
 - Secrets: `DATABASE_URL`, `METRO_CONNECTORS_KEY` (the same values as api.metro.box), and
   nothing for phone notifications (`docs/PHONE-NOTIFICATIONS.md`).
-- Deployed by `.github/workflows/mcp.yml` on pushes to `main` that touch `apps/mcp/**`,
-  `packages/connectors/**`, `packages/http/**`, `packages/core/**`, `bun.lock` or the
-  workflow itself.
+- Deployed by every merge to `main`, with api and gateway (`.github/workflows/infomaniak.yml`).
 
 ## Rollout
 

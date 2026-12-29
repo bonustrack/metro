@@ -165,8 +165,8 @@ describe('signing in with Google, called by Metro itself', () => {
 
   test('state flood: the sign-in state is sealed and kept nowhere, so no flood pushes one out, and a forged, tampered or old state is refused', async () => {
     await addByEmail('ana@example.com');
-    const victim = new URL((await h.start('google', { address: '198.51.100.20' })).headers.get('location') ?? '');
-    for (let i = 0; i < 300; i += 1) await h.start('google', { address: `198.51.100.${String(i % 200)}` });
+    const victim = new URL((await h.start('google')).headers.get('location') ?? '');
+    for (let i = 0; i < 300; i += 1) await h.start('google');
     const state = victim.searchParams.get('state') ?? '';
     expect(state).toMatch(/^v1\.[A-Za-z0-9_-]+$/);
     const callback = (s: string, code = 'x'): Promise<Response> => fetch(`${h.base}/api/auth/callback?code=${code}&state=${encodeURIComponent(s)}`, { redirect: 'manual' });

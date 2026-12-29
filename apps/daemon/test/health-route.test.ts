@@ -13,8 +13,8 @@ afterAll(async () => {
   await daemon.close();
 });
 
-describe('/health route (Fly health check contract)', () => {
-  test('/health returns 200 unauthenticated for the Fly health check', async () => {
+describe('/health route (health check contract)', () => {
+  test('/health returns 200 unauthenticated for a health check', async () => {
     const res = await fetch(`${base}/health`);
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('application/json');

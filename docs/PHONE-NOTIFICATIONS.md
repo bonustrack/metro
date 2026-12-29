@@ -65,11 +65,9 @@ The app ids, from `apps/app/app.config.js`:
 5. **Only if the Expo project has "Enhanced security for push notifications" on**
    (https://expo.dev/accounts/bonustrack/projects/metro-app/settings): create an access token
    at https://expo.dev/accounts/bonustrack/settings/access-tokens and give it to
-   api.metro.box, which is the one that sends (https://fly.io/apps/metro/secrets):
-
-   ```
-   fly secrets set EXPO_ACCESS_TOKEN=<token> -a metro
-   ```
+   api.metro.box, which is the one that sends: add `EXPO_ACCESS_TOKEN=<token>` to
+   `/etc/metro/api.env` on the Geneva server, then run
+   `deploy.sh "$(cat /srv/metro/.commit)"` as `deploy` (`deploy/infomaniak/README.md`).
 
    With that setting off, nothing is needed. Nothing is set on mcp.metro.box: it only writes
    the outbox, and api.metro.box reads the members from its own database.
@@ -89,7 +87,7 @@ The app ids, from `apps/app/app.config.js`:
 3. The phone shows "<agent> needs your approval", "<tool> on <connector>". Tap it: the app
    opens that approval's page.
 
-If nothing arrives: api.metro.box's log (https://fly.io/apps/metro/monitoring) says
+If nothing arrives: api.metro.box's log (`docker logs` of the api container on the Geneva server) says
 `push: notification sent` with `devices` and `sent` counts, or why not (`phone
 notifications are off`, `Expo refused a batch` with the status, `notification given up`).
 Expo's own view of a ticket: https://expo.dev/notifications

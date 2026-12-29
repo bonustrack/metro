@@ -358,7 +358,7 @@ again at gateway.threema.ch.
    files and restarts the services), then staged it on Fly's three apps; requests failed for under
    a minute.
    **The way back**: the three records as written down, the Fly apps scaled back (api 1, mcp 2,
-   gateway 2), Fly's GitHub deploys of `metro` on again. Fly stays scaled to zero for a week as the way back, then goes.
+   gateway 2), Fly's GitHub deploys of `metro` on again. Fly stayed scaled to zero as the way back until 2026-12-29, when its files and workflows left the repo: there is no way back to Fly any more.
    **api.metro.box left Cloudflare's proxy the same day.** From Less's network (Cloudflare's
    Singapore edge), page calls stalled for 4 to 16 s at a time, every one of a page's calls
    released at the same moment, and once even Cloudflare's own `/cdn-cgi/trace` took 7.5 s, while
@@ -404,7 +404,9 @@ again at gateway.threema.ch.
    accounts with `fly-oidc.ts` and the STS access, the AWS part of Delete (Delete now only removes
    the agent's row), `sigv4`, Tailscale Funnel and every Tailscale check, `move-out.sh`, and the
    `METRO_SESSIONS_AGENTS` switch (api.metro.box saves every agent's sessions); see
-   `docs/rules/REMOVED.md`. `metro serve` and a new `metro service install` now need
+   `docs/rules/REMOVED.md`. **The Fly part of the repo is done on 2026-12-29**: the three `fly.toml`
+   files, `mcp.yml` and `gateway.yml`; Less deletes the three Fly apps and the GitHub secrets
+   `FLY_API_TOKEN` and `FLY_GATEWAY_API_TOKEN` by hand. `metro serve` and a new `metro service install` now need
    `--public-url`. Left for Less, by hand:
    1. Delete the env vars nothing reads any more from `/etc/metro/*.env`: `METRO_AWS_ROLE_KEY_ID`,
       `METRO_AWS_ROLE_KEY_SECRET`, `METRO_AWS_ROLE_ARN`, `METRO_AWS_ACCESS_KEY_ID`,
