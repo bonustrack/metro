@@ -9,6 +9,13 @@ api.metro.box, mcp.metro.box and gateway.metro.box since the switch (step 6 of t
   host's network. The images are built from the root `Dockerfile`
   (one stage per service, picked with the `SERVICE` build argument), tagged with the commit and
   labelled with it.
+- **The page** (`deploy/web/`): `metro-web` is the Expo web export of `apps/app` in a small Caddy
+  that serves it on :8450, with brotli and gzip files made at build time and a year of cache for the
+  hashed files. It has two slots like api (`web-a`, `web-b`), so a page and its files always come from
+  one version. Its Caddy is 2.11: 2.10.2 answers a compressed file with 206 instead of 200. The site
+  `metro.box` in the `Caddyfile` gets its certificate at the first visit (`on_demand`, allowed for that
+  one name by the site on `127.0.0.1:18459`), because the server cannot get one before the DNS record
+  points to it. **Until that record is `A 195.15.202.75`, DNS only, Netlify still serves metro.box.**
 - `Caddyfile`: api.metro.box, mcp.metro.box and gateway.metro.box, all DNS only, with
   certificates Caddy gets from Let's Encrypt. Each address goes to its two ports and skips one
   whose `/health` fails. api.metro.box's answers are compressed (`encode zstd gzip`): Cloudflare
@@ -20,8 +27,8 @@ api.metro.box, mcp.metro.box and gateway.metro.box since the switch (step 6 of t
 - `deploy.sh <tag>`: pulls the images, runs the migrations once (a failure stops here and
   nothing restarts), then starts api in its free slot, waits until it is healthy and 10 seconds
   more for Caddy to see it, and removes the old one; then replaces each copy of mcp and gateway in
-  turn the same way, so something always serves. Last, it removes the older images of api, mcp and
-  gateway, keeping the one it deployed, the 2 newest others and `latest` (a refusal is logged and
+  turn the same way, so something always serves, and last the page, swapped like api. Then it removes
+  the older images of api, mcp, gateway and web, keeping the one it deployed, the 2 newest others and `latest` (a refusal is logged and
   the deploy still counts as done). Docker 29 keeps images in containerd's store,
   `/var/lib/containerd` on the 48 GB system disk, not in `/srv/docker`: until 2026-12-19 nothing
   removed them, 244 old images filled that disk to 95%, and the first cleanup by hand freed 24 GB.
@@ -32,7 +39,7 @@ api.metro.box, mcp.metro.box and gateway.metro.box since the switch (step 6 of t
 - `.github/workflows/infomaniak.yml`: runs on every push to `main`. Builds the images and pushes
   them to GHCR, which serves them to anyone, so nothing logs in. It never reaches the server.
 - `metro-update.sh` (`/usr/local/sbin/metro-update`, run every minute as `deploy` by
-  `metro-update.timer`): when `metro-api:latest` names a new commit and all three images of that
+  `metro-update.timer`): when `metro-api:latest` names a new commit and all four images of that
   commit are pushed, takes `compose.yml`, `Caddyfile` and `deploy.sh` out of that api image and
   runs `deploy.sh <commit>`. The `Caddyfile` is written in place: Caddy's container mounts that
   one file, and a new file put in its place stays unseen until the container is made again. It

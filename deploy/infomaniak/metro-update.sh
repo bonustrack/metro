@@ -10,7 +10,7 @@ docker pull --quiet "$registry/metro-api:latest" >/dev/null
 commit=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$registry/metro-api:latest")
 [[ $commit =~ ^[0-9a-f]{40}$ ]] || { echo "metro-update: metro-api:latest carries no commit label" >&2; exit 1; }
 [ "$(cat "$dir/.commit" 2>/dev/null || true)" != "$commit" ] || exit 0
-for name in api mcp gateway; do
+for name in api mcp gateway web; do
   docker pull --quiet "$registry/metro-$name:$commit" >/dev/null 2>&1 || { echo "metro-update: metro-$name:$commit is not pushed yet, trying again in a minute"; exit 0; }
 done
 
