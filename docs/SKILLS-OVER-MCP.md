@@ -40,21 +40,66 @@ beta.356 and later; a tool added to the daemon in a later release must not be na
 runs it). The daemon sends its version (`x-metro-version`), so mcp.metro.box could pick a text per
 version one day; it does not yet.
 
-## Why tools and not the MCP Skills extension
+## The MCP Skills extension (added beside the tools, 2026-12-30)
 
 MCP has a standard for serving skills: SEP-2640, extension `io.modelcontextprotocol/skills`
-(`skills/list`, `skills/get`, every file a resource with a SHA-256 digest; Final, 2026-09-13).
-It does not fit yet, checked on 2026-12-05:
+(`skills/list`, `skills/get`, every file a resource with a SHA-256 digest). On 2026-12-05 no app
+loaded it, so Metro used tools only. On 2026-12-30 it works in Claude Code (terminal, VS Code,
+Desktop's Code tab, since 2.1.331), in claude.ai chats through a connector, in OpenCode (on by
+default since 2.6.0) and, as an experiment, in VS Code Copilot. Less decided to serve it **beside**
+the tools, then to move Metro's own agents to it.
 
-- **Claude Code does not load it.** The Claude Code bundled with the pinned Agent SDK (0.3.287,
-  Claude Code 2.1.287) has the code (`McpSkillsFetcher`, `skills/list`, an archive cache by
-  digest), behind the remote switch `tengu_mcp_skills`, default off and "not yet public". Boxes
-  run with `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, so the switch is never fetched. Claude
-  Desktop, Cursor and VS Code do not load it either.
-- **It cannot count uses**: hosts fetch a skill's files once and cache them by digest, so a
-  server sees the first download, not each use.
+**Who still needs the tools**: Codex (openai/codex#48000 is open with no answer from its team),
+ChatGPT, Cursor, and the Agent SDK, `claude -p` and any Claude Code with its own
+`ANTHROPIC_BASE_URL`, which is every Metro agent.
 
-When Claude Code ships the extension, mcp.metro.box can serve it as well, beside the tools.
+**What a person sees**: `/metro:<skill>` in Claude Code, where `metro` is the name they gave the
+server. Claude Code loads no MCP skill when `DISABLE_TELEMETRY` or
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set (feature flags are then never fetched), nor on a
+Team or Enterprise plan before 2027-01-21 unless an admin turned it on.
+
+**The standard only reads.** It cannot create or change a skill: `skill_save` stays the one way to
+write.
+
+### Step A: mcp.metro.box serves it (built 2026-12-30)
+
+- **MCP 2026-07-28 beside the older versions** (`revision.ts`). A request is modern when it names
+  its version in `_meta` or sends `MCP-Protocol-Version: 2026-07-28`; every other request is served
+  exactly as before. A modern request is checked as the standard asks: a header that is missing or
+  differs from the body is 400 (`-32020`), an unknown version 400 (`-32022`), a method Metro does
+  not have 404 (`-32601`). `server/discover` declares the extension.
+- **`skills/list`, `skills/get`, `resources/read`** (`skill-resources.ts`) only exist on 2026-07-28.
+  They give exactly the skills the `skill` tool gives the same caller: an agent's, a member's
+  shared ones, the built-ins by the same rule, and only what the askers of a chat turn may use.
+  Bytes are the stored ones, so every digest matches; a file that is not exact UTF-8 goes as a blob.
+- **`disable-model-invocation` skills are listed**, unlike in the `skill` tool's description: a
+  person needs them after `/`, and the field travels in the front matter. Claude Code obeys it.
+- **Left out of the list**: a name the standard refuses (a double or trailing dash,
+  `anthropic-skills`) and a skill over 16 MiB. The `skill` tool still loads them.
+- **A use is one read of `SKILL.md`**, not one `skills/get`: Claude Code 2.1.358 never calls
+  `skills/get` on a server added directly, and reads `SKILL.md` at every load (measured). An app
+  that caches the file is counted once per download.
+- **An app can show a skill twice**, natively and through the `skill` tool. Both give the same
+  skill and each load counts once. The tools stay in `tools/list`, as Anthropic asks, because a
+  server cannot tell whether an app will load skills.
+
+### Step B: Metro's own agents become a client of it (planned, a box release)
+
+The Agent SDK loads no MCP skill, so the daemon is the client. It reads `skills/list`,
+`skills/get` and `resources/read` from mcp.metro.box with the MCP token, checks each file against
+its digest, and gives its sessions (Claude, Codex and Gemini chats, the memory routine) the same
+`skill` and `skill_file` tools, now its own instead of forwarded. The model still needs a tool to
+load a skill; `/<skill>` on metro.box keeps working.
+
+- The `x-metro-skills`, chat askers, thread and `by` marks travel in the same headers and `_meta`.
+- To add to an entry's `_meta` first: the revision and which files are executable, which the tools
+  answer today and the standard has no field for.
+- A daemon older than this keeps using the forwarded tools, so mcp.metro.box changes nothing for it.
+
+### Step C: cleanup, once every agent runs step B
+
+The daemon's forwarding of `skill` and `skill_file` goes. mcp.metro.box keeps both tools for the
+apps above until they load the standard.
 
 ## The tools
 
@@ -502,3 +547,5 @@ Tests: `apps/mcp/test/skill-save.test.ts`, `skill-save-refusals.test.ts`,
    (shadow warning, sync wording, the box's `org` list); the old `skill`, `stage`, `memory` fields in
    the client's Harness setup; `chat-skill-load.ts` could move to the daemon's own session. Built on
    2026-12-06, see What step 4 built (`chat-skill-load.ts` did not move).
+5. **The MCP Skills extension**: steps A, B and C in The MCP Skills extension. Step A built on
+   2026-12-30.

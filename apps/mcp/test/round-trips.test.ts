@@ -23,6 +23,8 @@ const SEQUENTIAL_TRIPS = {
   'box tool_call allowed, body over 64 KiB': 2,
   'box list_connectors': 1,
   'box skill': 1,
+  'box skills/list': 1,
+  'box resources/read of SKILL.md': 2,
   'box tool_call Ask, new': 3,
   'box tool_call Ask, waiting': 2,
   'box tool_call approved': 2,
@@ -51,6 +53,12 @@ const padding = { jsonrpc: '2.0', method: 'notifications/initialized', params: {
 const message = (name: string, args: unknown, meta?: Record<string, unknown>) => ({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name, arguments: args, ...(meta === undefined ? {} : { _meta: meta }) } });
 const send = async (token: string, body: unknown): Promise<unknown> => (await rpc(app, token, body)).json();
 const call = (token: string, name: string, args: unknown, meta?: Record<string, unknown>): Promise<unknown> => send(token, message(name, args, meta));
+const modern = async (token: string, method: string, params: Record<string, unknown> = {}): Promise<unknown> => {
+  const _meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
+  const res = await rpc(app, token, { jsonrpc: '2.0', id: 4, method, params: { ...params, _meta } }, { 'mcp-protocol-version': '2026-07-28', 'mcp-method': method, ...(typeof params.uri === 'string' ? { 'mcp-name': params.uri } : {}) });
+  expect(res.status).toBe(200);
+  return res.json();
+};
 const warmed = (token: string, name: string, args: unknown, meta?: Record<string, unknown>): Promise<number> => trips.warmed(() => call(token, name, args, meta));
 
 async function answered(id: string): Promise<void> {
@@ -111,6 +119,8 @@ describe('database round trips per request', () => {
     seen['box tool_call allowed, body over 64 KiB'] = await trips.warmed(() => send(box.token, [message('tool_call', allowed), padding]));
     seen['box list_connectors'] = await warmed(box.token, 'list_connectors', {});
     seen['box skill'] = await warmed(box.token, 'skill', { name: 'report' });
+    seen['box skills/list'] = await trips.warmed(() => modern(box.token, 'skills/list'));
+    seen['box resources/read of SKILL.md'] = await trips.warmed(() => modern(box.token, 'resources/read', { uri: 'skill://report/SKILL.md' }));
     seen['box tool_call Ask, new'] = await trips.measure(() => call(box.token, 'tool_call', asked('p2')));
     seen['box tool_call Ask, waiting'] = await trips.measure(() => call(box.token, 'tool_call', asked('p2')));
     const id = await approvalOf('p3');

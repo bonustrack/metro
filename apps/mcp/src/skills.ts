@@ -16,9 +16,9 @@ import { errorResult, textBlock, type ToolResult } from './tool-result.js';
 
 export const SKILL_TOOLS: ReadonlySet<string> = new Set([SKILL_TOOL, SKILL_FILE_TOOL]);
 
-type SkillDeps = Pick<McpDeps, 'skills' | 'now'>;
+export type SkillDeps = Pick<McpDeps, 'skills' | 'now'>;
 
-interface HeldSkills {
+export interface HeldSkills {
   own: readonly AgentSkill[];
   builtins: readonly BuiltinSkill[];
   chat: boolean;
@@ -40,7 +40,7 @@ async function listedSkills(deps: SkillDeps, owner: string, skills: readonly Age
 
 const labelOf = (skill: AgentSkill): SkillLabel => ({ name: skill.name, description: skill.description });
 
-async function heldSkills(deps: SkillDeps, identity: McpIdentity, builtins: readonly BuiltinSkill[], access: AskerAccess | null, read?: readonly AgentSkill[]): Promise<HeldSkills | null> {
+export async function heldSkills(deps: SkillDeps, identity: McpIdentity, builtins: readonly BuiltinSkill[], access: AskerAccess | null, read?: readonly AgentSkill[]): Promise<HeldSkills | null> {
   const own = isMemberIdentity(identity) ? await deps.skills.shared(identity) : (read ?? (await deps.skills.assigned(identity.owner, identity.agent)));
   if (own.length === 0 && builtins.length === 0) return null;
   return { own: access === null ? own : own.filter((skill) => access.skills.has(skill.id)), builtins, chat: access !== null };
@@ -78,7 +78,7 @@ const builtinText = (skill: BuiltinSkill, given: string | undefined): string => 
 
 const userOf = (identity: McpIdentity): { agent: string | null; user: string | null } => (isMemberIdentity(identity) ? { agent: null, user: identity.user } : { agent: identity.agent, user: null });
 
-function recordUse(deps: SkillDeps, identity: McpIdentity, skill: AgentSkill, params: Record<string, unknown>): void {
+export function recordUse(deps: SkillDeps, identity: McpIdentity, skill: AgentSkill, params: Record<string, unknown>): void {
   const use = skillUseOf(params);
   const key = isMemberIdentity(identity) || isTokenIdentity(identity) ? identity.tokenId : null;
   deps.skills.record({ owner: identity.owner, ...userOf(identity), skill, origin: key === null ? 'box' : 'key', token: key, thread: use.thread, by: use.by, at: deps.now() });
@@ -100,7 +100,7 @@ async function loadSkill(deps: SkillDeps, identity: McpIdentity, held: HeldSkill
   return { content: [textBlock(skillText(skill, doc, request.arguments))] };
 }
 
-const fileUri = (skill: string, path: string): string => `skill://${encodeURIComponent(skill)}/${path.split('/').map(encodeURIComponent).join('/')}`;
+export const fileUri = (skill: string, path: string): string => `skill://${encodeURIComponent(skill)}/${path.split('/').map(encodeURIComponent).join('/')}`;
 
 async function readSkillFile(deps: SkillDeps, identity: McpIdentity, held: HeldSkills, args: unknown): Promise<ToolResult> {
   let request;

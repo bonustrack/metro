@@ -1,6 +1,5 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
-import { METRO_VERSION } from '@metro-labs/core/version';
 import { mcpCallsOf, mcpFindRequestOf, MEMORY_METHOD, MEMORY_TOOL, RULES_METHOD, SESSIONS_TOOL, SKILL_SAVE_TOOL } from '@metro-labs/http/mcp-server-protocol';
 import { isTokenIdentity } from '@metro-labs/connectors/db/agent-tokens';
 import { isMemberIdentity } from '@metro-labs/connectors/db/member-tokens';
@@ -16,13 +15,14 @@ import { runMemoryTool } from './memory.js';
 import { memorySection } from './memory-section.js';
 import { runSessionsTool } from './sessions.js';
 import { runSkillSave } from './skill-save.js';
-import { agentSkillTools, runSkillTool, SKILL_TOOLS } from './skills.js';
+import { LEGACY_VERSIONS, MODERN_VERSION, modernResult, privately, SERVER_INFO } from './revision.js';
+import { METHOD_NOT_FOUND, RpcError } from './rpc-error.js';
+import { skillEntries, skillEntry, skillResource, SKILLS_EXTENSION, type SkillReader } from './skill-resources.js';
+import { agentSkillTools, heldSkills, runSkillTool, SKILL_TOOLS } from './skills.js';
 import type { Held, Wanted } from './token.js';
 import { errorResult, type ToolResult } from './tool-result.js';
 import { mcpServerTools, memoryTool, skillSaveTool, type McpServerTool } from '@metro-labs/http/mcp-server-tools';
 import { approvalPlace, instructionsFor, mayUseConnectors, mayUseMemory, TOOL_CALL, TOOL_SEARCH } from './tools.js';
-
-const SUPPORTED_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
 type Reply = Record<string, unknown>;
 type RequestId = string | number | null;
@@ -37,25 +37,17 @@ interface RpcContext {
   identity: McpIdentity;
   held: Held;
   box: BoxSignals;
+  modern: boolean;
 }
 
-class RpcError extends Error {
-  constructor(
-    readonly code: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
-const failure = (id: RequestId, code: number, message: string): Reply => ({ jsonrpc: '2.0', id, error: { code, message } });
+export const failure = (id: RequestId, error: { code: number; message: string; data?: unknown }): Reply => ({ jsonrpc: '2.0', id, error: { code: error.code, message: error.message, ...(error.data === undefined ? {} : { data: error.data }) } });
 
 function initialize(params: Record<string, unknown>, identity: McpIdentity): Reply {
   const asked = typeof params.protocolVersion === 'string' ? params.protocolVersion : '';
   return {
-    protocolVersion: SUPPORTED_VERSIONS.includes(asked) ? asked : SUPPORTED_VERSIONS[0],
+    protocolVersion: LEGACY_VERSIONS.includes(asked) ? asked : LEGACY_VERSIONS[0],
     capabilities: { tools: {} },
-    serverInfo: { name: 'metro', version: METRO_VERSION },
+    serverInfo: SERVER_INFO,
     instructions: instructionsFor(identity),
   };
 }
@@ -160,14 +152,49 @@ async function memory(ctx: RpcContext): Promise<Record<string, unknown>> {
   return { section };
 }
 
-async function result(ctx: RpcContext, method: string, params: Record<string, unknown>): Promise<unknown> {
+const LIST_TTL_MS = 60_000;
+const SKILL_METHODS: ReadonlySet<string> = new Set(['skills/list', 'skills/get', 'resources/read']);
+
+const discover = (identity: McpIdentity): Reply =>
+  privately(LIST_TTL_MS, {
+    supportedVersions: [MODERN_VERSION],
+    capabilities: { tools: {}, resources: {}, extensions: { [SKILLS_EXTENSION]: {} } },
+    instructions: instructionsFor(identity),
+  });
+
+async function skillReader(ctx: RpcContext, params: Record<string, unknown>): Promise<SkillReader> {
+  const { deps, identity } = ctx;
+  if (!mayUseConnectors(identity)) return { deps, identity, held: null };
+  return { deps, identity, held: await heldSkills(deps, identity, builtinSkills(ctx), (await turnOf(ctx, params)).access, ctx.held.skills) };
+}
+
+async function skillResult(ctx: RpcContext, method: string, params: Record<string, unknown>): Promise<Reply> {
+  const reader = await skillReader(ctx, params);
+  if (method === 'skills/list') return privately(LIST_TTL_MS, { skills: await skillEntries(reader) });
+  if (method === 'skills/get') return privately(0, { skill: await skillEntry(reader, params.uri) });
+  return privately(0, { contents: [await skillResource(reader, params.uri, params)] });
+}
+
+async function modern(ctx: RpcContext, method: string, params: Record<string, unknown>): Promise<unknown> {
+  if (method === 'server/discover') return discover(ctx.identity);
+  if (method === 'tools/list') return privately(LIST_TTL_MS, { tools: await toolList(ctx) });
+  if (method === 'tools/call') return toolCall(ctx, params);
+  if (method === 'resources/list') return privately(LIST_TTL_MS, { resources: [] });
+  if (method === 'resources/templates/list') return privately(LIST_TTL_MS, { resourceTemplates: [] });
+  if (SKILL_METHODS.has(method)) return skillResult(ctx, method, params);
+  throw unknownMethod(method);
+}
+
+const unknownMethod = (method: string): RpcError => new RpcError(METHOD_NOT_FOUND, `Method not found: ${method.slice(0, 64)}`);
+
+async function legacy(ctx: RpcContext, method: string, params: Record<string, unknown>): Promise<unknown> {
   if (method === 'initialize') return initialize(params, ctx.identity);
   if (method === RULES_METHOD) return rules(ctx);
   if (method === MEMORY_METHOD) return memory(ctx);
   if (method === 'ping') return {};
   if (method === 'tools/list') return { tools: await toolList(ctx) };
   if (method === 'tools/call') return toolCall(ctx, params);
-  throw new RpcError(-32601, `Method not found: ${method.slice(0, 64)}`);
+  throw unknownMethod(method);
 }
 
 const toolNameOf = (message: unknown): string | null => {
@@ -178,8 +205,9 @@ const toolNameOf = (message: unknown): string | null => {
 export function wantedBy(body: unknown): Wanted {
   const messages: unknown[] = Array.isArray(body) ? body : [body];
   const lists = messages.some((message) => isRecord(message) && message.method === 'tools/list');
+  const files = messages.some((message) => isRecord(message) && SKILL_METHODS.has(String(message.method)));
   const names = messages.map((message) => toolNameOf(message) ?? '');
-  return { connectors: lists || names.some((name) => CONNECTOR_TOOLS.has(name)), skills: lists || names.some((name) => SKILL_TOOLS.has(name)) };
+  return { connectors: lists || names.some((name) => CONNECTOR_TOOLS.has(name)), skills: lists || files || names.some((name) => SKILL_TOOLS.has(name)) };
 }
 
 const idOf = (message: Record<string, unknown>): RequestId | undefined => {
@@ -187,18 +215,20 @@ const idOf = (message: Record<string, unknown>): RequestId | undefined => {
   return typeof id === 'string' || typeof id === 'number' || id === null ? id : undefined;
 };
 
+const answered = async (ctx: RpcContext, method: string, params: Record<string, unknown>): Promise<unknown> => (ctx.modern ? modernResult(await modern(ctx, method, params)) : legacy(ctx, method, params));
+
 export async function answerMessage(ctx: RpcContext, message: unknown): Promise<Reply | null> {
-  if (!isRecord(message) || message.jsonrpc !== '2.0') return failure(null, -32600, 'Invalid request');
+  if (!isRecord(message) || message.jsonrpc !== '2.0') return failure(null, { code: -32600, message: 'Invalid request' });
   if (typeof message.method !== 'string') return null;
   if (!Object.hasOwn(message, 'id')) return null;
   const id = idOf(message);
-  if (id === undefined || id === null) return failure(null, -32600, 'Invalid request id');
+  if (id === undefined || id === null) return failure(null, { code: -32600, message: 'Invalid request id' });
   const params = isRecord(message.params) ? message.params : {};
   try {
-    return { jsonrpc: '2.0', id, result: await result(ctx, message.method, params) };
+    return { jsonrpc: '2.0', id, result: await answered(ctx, message.method, params) };
   } catch (err) {
-    if (err instanceof RpcError) return failure(id, err.code, err.message);
+    if (err instanceof RpcError) return failure(id, err);
     log.warn({ ...callerTag(ctx.identity), method: message.method, err: errMsg(err) }, 'mcp: a request failed');
-    return failure(id, -32603, 'Internal error');
+    return failure(id, { code: -32603, message: 'Internal error' });
   }
 }

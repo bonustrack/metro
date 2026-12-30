@@ -14,6 +14,7 @@ import { quietWrites } from './quiet-writes.js';
 export interface SkillDoc {
   files: FileRow[];
   body: string;
+  meta: Record<string, unknown>;
   listed: boolean;
 }
 
@@ -96,7 +97,7 @@ export class SkillStore {
     const root = files.find((file) => file.path === SKILL_MD);
     const text = root === undefined ? '' : (textOf(await this.open(owner, root.sha256)) ?? '');
     const { meta, body } = skillDocument(text);
-    return { files, body, listed: meta['disable-model-invocation'] !== true };
+    return { files, body, meta, listed: meta['disable-model-invocation'] !== true };
   }
 
   private keep(key: string, doc: SkillDoc): void {
