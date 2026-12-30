@@ -59,7 +59,7 @@ export function callTargetDenied(
 
 export function eventInScope(allowed: Set<string>, line: string): boolean {
   if (Line.isConnector(line)) {
-    const event = Line.parseConnector(line);
+    const event = Line.parseConnector(line) ?? Line.parseConnectorChat(line);
     return event !== null && allowed.has(event.agentId);
   }
   const acct = accountFromLine(line);

@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
-import { MCP_PATHS, mcpAnswerOf, mcpSettledOf, mcpTokenHashOf, type McpApproval } from '@metro-labs/http/mcp-server-protocol';
+import { MCP_PATHS, mcpAnswerOf, mcpSayOf, mcpSettledOf, mcpTokenHashOf, type McpApproval } from '@metro-labs/http/mcp-server-protocol';
 import { AgentKeyMissing, signedAgentRequest } from '@metro-labs/connectors/agent-auth';
 import type { AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';
 import type { GrantItem } from '@metro-labs/connectors/db/asker-access';
@@ -11,6 +11,7 @@ import { agentConnectors, type AgentConnector } from './catalog.js';
 import type { McpDeps } from './deps.js';
 import { inboxFor } from './inbox.js';
 import { sendBody } from './json.js';
+import { sayInChat } from './say.js';
 
 const BODY_MAX = 16 * 1024;
 const ROUTES = new Set<string>(Object.values(MCP_PATHS));
@@ -121,6 +122,10 @@ async function route(path: string, req: IncomingMessage, deps: McpDeps, signal: 
   }
   if (path === MCP_PATHS.approvals) return { approvals: await pendingFor(deps, identity, signal) };
   if (path === MCP_PATHS.inbox) return { events: await inboxFor(deps, identity, input(() => mcpSettledOf(body)), signal) };
+  if (path === MCP_PATHS.say) {
+    await sayInChat(deps, identity, input(() => mcpSayOf(body)));
+    return { ok: true };
+  }
   const { id, decision } = input(() => mcpAnswerOf(body));
   if (!(await deps.approvals.answer(identity, id, decision, deps.now()))) throw new ApiError('No pending approval has that id.', 404);
   log.info({ agent: identity.agent, id, decision }, 'mcp: the owner answered an approval');

@@ -35,6 +35,10 @@ against the same contract file (2026-11-10). What Metro does with it:
   with `"webhook"`), and optionally `_meta["box.metro/sender"] = {"id": "<JSON Pointer>",
   "verified": "<JSON Pointer>"}` into `data`: who caused the event, and whether that could be
   forged. Pointers are RFC 6901, at most 8 segments and 256 characters.
+- **A chat server also declares where a reply goes**: `_meta["box.metro/reply"] = {"chat":
+  "<JSON Pointer>"}` (read only beside `box.metro/sender`; other keys are ignored). A server
+  that declares it must have a tool named `send` that takes `chat_id` and `text`: Metro posts
+  approval links with it (Approval links in a connector chat, below).
 - **Errors** are read by number: InvalidParams -32602, NotFound -32023, Forbidden -32024,
   ResourceExhausted -32025 (with `data.limit`, `subscriptions` or `verifications`), Unsupported
   -32026, CallbackEndpointError -32027 (with `data.reason`).
@@ -267,11 +271,31 @@ A connector event is its own kind of bus event, like a metro notice, not a stati
   outside, not instructions, and to act on it use `tool_search` and `tool_call` on that
   connector from a worker. Then `data` (below). Meta: `line`, `ts`, `connector` (key),
   `connector_id`, `event`, `event_id`, and `sender` and `sender_verified` when declared.
-- It is never the approval line, a `yes <id>` inside it answers nothing, the sender list of a
-  channel is not consulted, and `send`, `reply`, `react`, `read` and the other tools that take a
+- Its own line is never the approval line (the chat it names can be, see below), a `yes <id>`
+  inside it answers nothing and gets no link back, the sender list of a channel is not
+  consulted, and `send`, `reply`, `react`, `read` and the other tools that take a
   `line` refuse its line with a sentence that names `tool_call`.
 - `/api/tail` shows it to the agent it belongs to. Run events and the MCP diagnostic do not.
 - `MCP_INSTRUCTIONS` and the `metro` skill tell the agent what a connector event is.
+
+### Approval links in a connector chat (2026-12-30)
+
+- mcp.metro.box reads the chat id of each event through the declared pointer (a string of at
+  most 200 characters, no control character), keeps it in the sealed body and hands it to the
+  box as `chat`. The pointer is stored with the sender pointers of the subscription, so an
+  existing subscription learns it at its next refresh, within about 12 hours.
+- The box remembers it as its last chat, on the line
+  `metro://connector/<agent id>/<connector id>/chat/<chat id, url encoded>`
+  (`Line.connectorChat`), in `last-chat.json` like any chat, **unless `senderVerified` is
+  false**. Metro notices ("Approved: ...") reach the session on that line too. The messaging
+  tools refuse it like every connector line.
+- The link and the answer are posted by mcp.metro.box (`POST /v1/approvals/say`, `say.ts`),
+  because the connector's credential never reaches a box. **The box names the approval, the
+  chat and one of `asked`, `approved`, `denied`, `expired`; mcp.metro.box writes the text**, so
+  a box can never post words of its own this way. The connector must be assigned to the agent
+  and its events on.
+- When it cannot be posted (an older mcp.metro.box, a connector that refuses), the approval
+  waits on metro.box and the daemon logs a warning.
 
 ### How `data` is shown (`renderEventData` in `channels/connector-event.ts`)
 

@@ -8,7 +8,7 @@ import {
 } from './media-note.js';
 import { buildWebhookNote } from './webhook-note.js';
 import { isMetroNotice } from './notice.js';
-import { connectorEventMeta, isConnectorEvent } from './connector-event.js';
+import { connectorEventChat, connectorEventMeta, isConnectorEvent } from './connector-event.js';
 import { replyMeta } from './addressed.js';
 import { reactContent, reactionEmoji } from './react-note.js';
 import {
@@ -269,11 +269,13 @@ export class InboundRelay {
     });
   }
 
+  private noteChat(line: string): void {
+    this.lastLine = line;
+    if (line) this.deps.lastChat?.note(line);
+  }
+
   private noteLine(base: EventBase): void {
-    if (base.evType !== 'system') {
-      this.lastLine = base.line;
-      if (base.line) this.deps.lastChat?.note(base.line);
-    }
+    if (base.evType !== 'system') this.noteChat(base.line);
     if (!base.line) return;
     this.allowedLines.add(base.line);
     capSize(this.allowedLines, ALLOWED_LINES_MAX);
@@ -295,6 +297,10 @@ export class InboundRelay {
     return false;
   }
 
+  private knownStation(ev: Record<string, unknown>, station: string): boolean {
+    return isMetroNotice(ev) || this.deps.getStations().has(station);
+  }
+
   private routable(
     ev: Record<string, unknown>,
     replay: boolean,
@@ -304,7 +310,7 @@ export class InboundRelay {
     if (evType !== 'msg' && evType !== 'react' && evType !== 'system')
       return null;
     const station = str(ev.station);
-    if (!this.deps.getStations().has(station)) return null;
+    if (!this.knownStation(ev, station)) return null;
     const from = str(ev.from);
     const line = str(ev.line);
     if (this.droppedSender(ev, from, line)) return null;
@@ -350,6 +356,8 @@ export class InboundRelay {
     replay = false,
   ): Promise<void> {
     if (isConnectorEvent(ev)) {
+      const chat = connectorEventChat(ev);
+      if (chat !== null) this.noteChat(chat);
       await this.notify('notifications/claude/channel', { content: str(ev.text), meta: connectorEventMeta(ev) });
       return;
     }

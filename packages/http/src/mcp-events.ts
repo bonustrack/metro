@@ -6,11 +6,13 @@ export const EVENTS_SUBSCRIBE = 'events/subscribe';
 export const EVENTS_UNSUBSCRIBE = 'events/unsubscribe';
 export const EVENT_ERROR = { invalidParams: -32602, notFound: -32023, forbidden: -32024, resourceExhausted: -32025, unsupported: -32026, callbackEndpoint: -32027 } as const;
 export const SENDER_META = 'box.metro/sender';
+export const REPLY_META = 'box.metro/reply';
 export const WEBHOOK_DELIVERY = 'webhook';
 export const WEBHOOK_BODY_MAX = 256 * 1024;
 export const EVENT_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 export const EVENT_ID_RE = /^\P{Cc}{1,512}$/u;
 export const SENDER_ID_RE = /^\P{Cc}{1,320}$/u;
+export const CHAT_ID_RE = /^[^\p{Cc}\p{Cs}]{1,200}$/u;
 export const CURSOR_MAX = 8192;
 const POINTER_RE = /^(?:\/(?:[^~/]|~[01])*){1,8}$/;
 const POINTER_MAX = 256;
@@ -27,6 +29,7 @@ export interface SenderPointers {
   id: string;
   verified?: string;
   profile?: ProfileTool;
+  chat?: string;
 }
 
 export interface EventSender {
@@ -70,6 +73,11 @@ function profileToolOf(raw: unknown): ProfileTool | null {
   return PROFILE_NAME_RE.test(raw.tool) && PROFILE_NAME_RE.test(raw.argument) ? { tool: raw.tool, argument: raw.argument } : null;
 }
 
+function chatPointerOf(meta: unknown): string | null {
+  const declared = isRecord(meta) ? meta[REPLY_META] : undefined;
+  return isRecord(declared) ? pointerOf(declared.chat) : null;
+}
+
 export function senderPointersOf(meta: unknown): SenderPointers | null {
   const declared = isRecord(meta) ? meta[SENDER_META] : undefined;
   if (!isRecord(declared)) return null;
@@ -77,7 +85,8 @@ export function senderPointersOf(meta: unknown): SenderPointers | null {
   if (id === null) return null;
   const verified = pointerOf(declared.verified);
   const profile = profileToolOf(declared.profile);
-  return { id, ...(verified === null ? {} : { verified }), ...(profile === null ? {} : { profile }) };
+  const chat = chatPointerOf(meta);
+  return { id, ...(verified === null ? {} : { verified }), ...(profile === null ? {} : { profile }), ...(chat === null ? {} : { chat }) };
 }
 
 export function pointerValue(data: unknown, pointer: string): unknown {
@@ -99,6 +108,11 @@ export function eventSenderOf(pointers: SenderPointers | null, data: Record<stri
   const id = typeof raw === 'string' && raw.trim() !== '' && SENDER_ID_RE.test(raw) ? raw.trim() : null;
   if (pointers.verified === undefined) return { id };
   return { id, verified: pointerValue(data, pointers.verified) === true };
+}
+
+export function eventChatOf(pointers: SenderPointers | null, data: Record<string, unknown>): string | null {
+  const chat = pointers?.chat === undefined ? undefined : pointerValue(data, pointers.chat);
+  return typeof chat === 'string' && CHAT_ID_RE.test(chat) ? chat : null;
 }
 
 export const subscribeParams = (request: SubscribeRequest): Record<string, unknown> => ({

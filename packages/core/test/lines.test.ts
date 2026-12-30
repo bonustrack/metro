@@ -91,3 +91,19 @@ describe('account-scoped xmtp lines', () => {
     });
   });
 });
+
+describe('a connector chat line names the agent, the connector and the chat', () => {
+  test('any chat id survives the round trip, and it is never an event line', () => {
+    for (const chat of ['-100777', '12025550123@s.whatsapp.net', 'a/b c?d#e%2F', 'é😀']) {
+      const line = Line.connectorChat('agent000001', 'conn0000001', chat);
+      expect(Line.parseConnectorChat(line)).toEqual({ agentId: 'agent000001', connectorId: 'conn0000001', chat });
+      expect(Line.parseConnector(line)).toBeNull();
+      expect(Line.isConnector(line)).toBe(true);
+    }
+  });
+
+  test('anything else is not one', () => {
+    for (const bad of ['metro://connector/a/b', 'metro://connector/a/b/chat', 'metro://connector/a/b/chat/', 'metro://connector/a/b/chat/c/d', 'metro://connector//b/chat/c', 'metro://connector/a/b/chats/c', 'metro://connector/a/b/chat/%E0%A4%A', 'metro://whatsapp/a/b/chat/c'])
+      expect(Line.parseConnectorChat(bad)).toBeNull();
+  });
+});

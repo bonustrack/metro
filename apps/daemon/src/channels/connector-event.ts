@@ -96,7 +96,7 @@ export function connectorEvent(event: McpConnectorEvent, agentId: string, agentN
     text: contentOf(event),
     messageId: event.id,
     ...(event.senderVerified === undefined ? {} : { senderVerified: event.senderVerified }),
-    payload: { meta: metaOf(event, line) },
+    payload: { meta: metaOf(event, line), ...(event.chat === undefined || event.senderVerified === false ? {} : { chat: Line.connectorChat(agentId, event.connector.id, event.chat) }) },
     event: { type: 'system', source: SOURCE },
     ...(agentName === undefined ? {} : { agent: agentName }),
   };
@@ -108,6 +108,11 @@ export const isConnectorEvent = (ev: Record<string, unknown>): boolean =>
 export function connectorEventMeta(ev: Record<string, unknown>): Record<string, string> {
   const meta = isRecord(ev.payload) && isRecord(ev.payload.meta) ? ev.payload.meta : {};
   return Object.fromEntries(Object.entries(meta).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+}
+
+export function connectorEventChat(ev: Record<string, unknown>): string | null {
+  const chat = isRecord(ev.payload) ? ev.payload.chat : undefined;
+  return typeof chat === 'string' && Line.parseConnectorChat(chat) !== null ? chat : null;
 }
 
 export function connectorEventTaker(publish: (event: MetroEvent) => void, live: () => boolean, agent: () => { id: string; name?: string } | null): (event: McpConnectorEvent) => McpEventOutcome | null {

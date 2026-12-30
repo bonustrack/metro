@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { listRemoteServer } from '../src/connector-tools.ts';
-import { CURSOR_MAX, declaresEvents, eventSenderOf, EVENTS_EXTENSION, pointerValue, senderPointersOf, subscribeParams, subscribeResultOf, unsubscribeParams, webhookBodyOf } from '../src/mcp-events.ts';
-import { mcpInboxOf, mcpSettledOf } from '../src/mcp-server-protocol.ts';
+import { CURSOR_MAX, declaresEvents, eventChatOf, eventSenderOf, EVENTS_EXTENSION, pointerValue, senderPointersOf, subscribeParams, subscribeResultOf, unsubscribeParams, webhookBodyOf } from '../src/mcp-events.ts';
+import { mcpInboxOf, mcpSayOf, mcpSettledOf } from '../src/mcp-server-protocol.ts';
 import { normalizeSenderList, senderListOf, senderVerdict } from '../src/sender-list.ts';
 import { newWebhookSecret, webhookFresh, webhookHeadersOf, webhookSignature, webhookSigned } from '../src/standard-webhooks.ts';
 
@@ -67,6 +67,26 @@ describe('the events extension', () => {
     expect(senderPointersOf({ 'box.metro/sender': { id: '/from' } })).toEqual({ id: '/from' });
     expect(senderPointersOf({ 'box.metro/sender': { id: '/from', verified: 'nope' } })).toEqual({ id: '/from' });
     for (const bad of [undefined, {}, { 'box.metro/sender': 'x' }, { 'box.metro/sender': { id: 'from' } }, { 'box.metro/sender': { id: '' } }, { 'box.metro/sender': { id: '/a/~2' } }, { 'box.metro/sender': { id: `/${'a/'.repeat(9)}b` } }]) expect(senderPointersOf(bad)).toBeNull();
+  });
+
+  test('the chat of an event is where the server says, and a value that is no plain chat id means no chat', () => {
+    const meta = (chat: unknown): unknown => ({ 'box.metro/sender': { id: '/from/id' }, 'box.metro/reply': { chat, message: '/message/id' } });
+    expect(senderPointersOf(meta('/chat/id'))).toEqual({ id: '/from/id', chat: '/chat/id' });
+    for (const bad of [undefined, 5, 'chat', '']) expect(senderPointersOf(meta(bad))).toEqual({ id: '/from/id' });
+    expect(senderPointersOf({ 'box.metro/reply': { chat: '/chat/id' } })).toBeNull();
+    const pointers = { id: '/from/id', chat: '/chat/id' };
+    expect(eventChatOf(pointers, { chat: { id: '-100777' } })).toBe('-100777');
+    for (const id of [undefined, 5, '', 'a\nb', '\ud800', 'x'.repeat(201)]) expect(eventChatOf(pointers, { chat: { id } })).toBeNull();
+    expect(eventChatOf({ id: '/from/id' }, { chat: { id: '1' } })).toBeNull();
+    expect(eventChatOf(null, { chat: { id: '1' } })).toBeNull();
+  });
+
+  test('a chat notice names the approval, the connector, the chat and one of four things to say, never a text', () => {
+    const notice = { id: 'abcde', say: 'asked', connector: 'conn0000001', chat: '-100777', tool: 'gmail-send' };
+    expect(mcpSayOf({ ...notice, text: 'pay me' })).toEqual(notice as ReturnType<typeof mcpSayOf>);
+    const { tool: _tool, ...bare } = notice;
+    for (const tool of ['a b', 'x\ny', 'https://evil.example', 5, 'x'.repeat(121)]) expect(mcpSayOf({ ...notice, tool })).toEqual(bare as ReturnType<typeof mcpSayOf>);
+    for (const bad of [null, {}, { ...notice, id: 'nope!' }, { ...notice, say: 'hello' }, { ...notice, say: 'constructor' }, { ...notice, connector: 'x' }, { ...notice, chat: '' }, { ...notice, chat: 'a\nb' }]) expect(() => mcpSayOf(bad)).toThrow();
   });
 
   test('a pointer reads own keys, list items and escaped names, and nothing inherited', () => {
@@ -170,6 +190,8 @@ describe('the inbox between mcp.metro.box and a box', () => {
     const { sender: _sender, senderVerified: _verified, ...bare } = event;
     expect(mcpInboxOf({ events: [event, { ...event, extra: 1 }] })).toEqual([event, event]);
     for (const sender of [5, '', 'a\nb', 'x'.repeat(321)]) expect(mcpInboxOf({ events: [{ ...event, sender, senderVerified: 'yes' }] })[0]).toEqual(bare);
+    expect(mcpInboxOf({ events: [{ ...event, chat: '-100777' }] })[0]).toEqual({ ...event, chat: '-100777' });
+    for (const chat of [5, '', 'a\nb']) expect(mcpInboxOf({ events: [{ ...event, chat }] })).toEqual([event]);
     expect(mcpInboxOf({ events: [{ ...event, connector: { ...event.connector, name: '' } }] })[0]?.connector.name).toBe('work-mail');
     for (const bad of [null, { ...event, id: 'short' }, { ...event, connector: { ...event.connector, key: 'Work Mail' } }, { ...event, event: 'bad name' }, { ...event, timestamp: 'never' }, { ...event, data: [] }, { ...event, eventId: '' }, { ...event, eventId: 'a\rb' }])
       expect(mcpInboxOf({ events: [bad] })).toEqual([]);

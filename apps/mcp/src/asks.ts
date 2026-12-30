@@ -44,7 +44,7 @@ async function personLinks(deps: McpDeps, owner: string): Promise<LinkOf> {
   return (id) => memberApprovalLink(deps.oauth.appUrl, { owner, ownerSlug: slug }, id);
 }
 
-async function approvalLinks(deps: McpDeps, identity: McpIdentity): Promise<LinkOf> {
+export async function approvalLinks(deps: McpDeps, identity: McpIdentity): Promise<LinkOf> {
   if (isMemberIdentity(identity)) return personLinks(deps, identity.owner);
   const names = await deps.names(identity.owner, identity.agent).catch((err: unknown) => {
     log.warn({ agent: identity.agent, err: failureText(err) }, 'mcp: the slugs could not be read, so the approval link names the ids');

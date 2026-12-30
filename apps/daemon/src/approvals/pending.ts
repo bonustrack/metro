@@ -1,6 +1,7 @@
 import type { VideoPicker } from '@metro-labs/core/approval-fields';
 import { ApiError } from '@metro-labs/http/api-error';
 import { errMsg, log } from '@metro-labs/core/log';
+import type { ApprovalSay } from '@metro-labs/http/mcp-server-protocol';
 import { APPROVAL_TTL_MS } from '@metro-labs/http/approval-rules';
 import { previewMatches } from './preview.js';
 
@@ -24,6 +25,10 @@ export interface PendingPrompt {
   video?: VideoPicker;
 }
 
+export type Answered = Exclude<ApprovalSay, 'asked'>;
+
+export type TellChat = (answered: Answered) => Promise<void>;
+
 export type SendAnswer = (behavior: Behavior, via: SettledVia) => Promise<void>;
 
 type ChangeVideo = (model: string) => Promise<{ preview: string; video: VideoPicker; apply: () => void }>;
@@ -33,7 +38,7 @@ interface Held extends PendingPrompt {
   changing?: boolean;
   owner: object;
   send: SendAnswer;
-  tell: ((text: string) => Promise<void>) | undefined;
+  tell: TellChat | undefined;
   joined?: readonly string[];
 }
 
@@ -72,7 +77,7 @@ export function holdPrompt(
   prompt: PendingPrompt,
   owner: object,
   send: SendAnswer,
-  tell?: (text: string) => Promise<void>,
+  tell?: TellChat,
   changeVideo?: ChangeVideo,
 ): boolean {
   const current = held.get(prompt.requestId);
@@ -125,15 +130,14 @@ export function followAudience(requestId: string, owner: object, audience: reado
   entry.audience = (entry.audience ?? audience).filter((user) => audience.includes(user) || joined.includes(user));
 }
 
-const chatNotice = (via: AnsweredVia, behavior: Behavior): string => {
-  if (via === 'expiry') return 'Expired, denied.';
-  return behavior === 'allow' ? 'Approved on the page.' : 'Denied on the page.';
+const answeredAs = (via: AnsweredVia, behavior: Behavior): Answered => {
+  if (via === 'expiry') return 'expired';
+  return behavior === 'allow' ? 'approved' : 'denied';
 };
 
 async function tellChat(entry: Held, via: AnsweredVia, behavior: Behavior): Promise<void> {
-  const text = chatNotice(via, behavior);
   if (entry.tell === undefined) return;
-  await entry.tell(text).catch((err: unknown) => {
+  await entry.tell(answeredAs(via, behavior)).catch((err: unknown) => {
     log.warn({ requestId: entry.requestId, err: errMsg(err) }, 'approvals: the chat could not be told the answer');
   });
 }

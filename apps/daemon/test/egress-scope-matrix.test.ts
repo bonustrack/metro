@@ -24,6 +24,7 @@ import { setAgentMap } from '../src/agents/map.ts';
 import { setKeyMap } from '../src/agents/keys.ts';
 import { newId } from '@metro-labs/core/ids';
 import { asLine, Line } from '@metro-labs/core/lines';
+import { metroNotice } from '../src/channels/notice.ts';
 import { connectorEvent } from '../src/channels/connector-event.ts';
 import { SessionSlot } from '../src/mcp/session-slot.ts';
 import { diagnosticTag, incomingDiagnostic } from '../src/mcp/diagnostics.ts';
@@ -38,6 +39,9 @@ const GHOST_HOOK = 'metro://webhook/nobody-gh';
 
 const TONY_EVENT = 'metro://connector/agent000001/conn0000001';
 const OTHER_EVENT = 'metro://connector/agent000002/conn0000001';
+
+const TONY_CHAT = `${TONY_EVENT}/chat/-100777`;
+const OTHER_CHAT = `${OTHER_EVENT}/chat/-100777`;
 
 const TONY_KEY = 'mk_matrix_tony';
 
@@ -77,6 +81,9 @@ const CASES: Case[] = [
   { name: 'its own connector event', reader: TONY, line: TONY_EVENT, delivered: true },
   { name: 'a connector event of another agent', reader: TONY, line: OTHER_EVENT, delivered: false },
   { name: 'any connector event at all', reader: NOBODY, line: TONY_EVENT, delivered: false },
+  { name: 'a notice for its own connector chat', reader: TONY, line: TONY_CHAT, delivered: true },
+  { name: 'a notice for a connector chat of another agent', reader: TONY, line: OTHER_CHAT, delivered: false },
+  { name: 'a notice for any connector chat at all', reader: NOBODY, line: TONY_CHAT, delivered: false },
 ];
 
 const NEVER_SHOWS_CONNECTOR_EVENTS = new Set(['Run events', 'content-free MCP diagnostic']);
@@ -108,8 +115,10 @@ const connectorInbound = (line: string, text: string): MetroEvent =>
     Line.parseConnector(line)?.agentId ?? '',
   );
 
-const inbound = (line: string, text: string): MetroEvent =>
-  Line.isConnector(line) ? connectorInbound(line, text) : chatInbound(line, text);
+const inbound = (line: string, text: string): MetroEvent => {
+  if (Line.parseConnectorChat(line) !== null) return metroNotice(line, text);
+  return Line.isConnector(line) ? connectorInbound(line, text) : chatInbound(line, text);
+};
 
 const chatInbound = (line: string, text: string): MetroEvent =>
   ({

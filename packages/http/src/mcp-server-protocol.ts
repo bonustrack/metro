@@ -4,9 +4,9 @@ import { SKILL_FILES_MAX, SKILL_NAME } from '@metro-labs/core/skill-source';
 import { FORWARD_META, SKILL_FILE_TOOL, SKILL_SAVE_TOOL, SKILL_TOOL } from '@metro-labs/core/skill-use';
 import { APPROVAL_ID_RE } from './approval-rules.js';
 import { CHAT_USER_RE } from './chat-ticket.js';
-import { EVENT_ID_RE, EVENT_NAME_RE, SENDER_ID_RE } from './mcp-events.js';
+import { CHAT_ID_RE, EVENT_ID_RE, EVENT_NAME_RE, SENDER_ID_RE } from './mcp-events.js';
 
-export const MCP_PATHS = { token: '/v1/token', approvals: '/v1/approvals', answer: '/v1/approvals/answer', inbox: '/v1/inbox' } as const;
+export const MCP_PATHS = { token: '/v1/token', approvals: '/v1/approvals', answer: '/v1/approvals/answer', say: '/v1/approvals/say', inbox: '/v1/inbox' } as const;
 export const MCP_EVENTS_PATH = '/v1/events/';
 export const MCP_RECEIVER_PATH = '/.well-known/mcp-webhook-receiver.json';
 export const MCP_INBOX_WAIT_MS = 25_000;
@@ -165,6 +165,30 @@ export function mcpAnswerOf(raw: unknown): { id: string; decision: McpDecision }
   return { id: raw.id, decision: raw.decision };
 }
 
+export type ApprovalSay = 'asked' | 'approved' | 'denied' | 'expired';
+
+export interface McpSay {
+  id: string;
+  say: ApprovalSay;
+  connector: string;
+  chat: string;
+  tool?: string;
+}
+
+const SAYS: ReadonlySet<unknown> = new Set<ApprovalSay>(['asked', 'approved', 'denied', 'expired']);
+const isSay = (value: unknown): value is ApprovalSay => SAYS.has(value);
+export const SAY_TOOL_RE = /^[A-Za-z0-9_-]{1,120}$/;
+
+export function mcpSayOf(raw: unknown): McpSay {
+  const input = isRecord(raw) ? raw : {};
+  const connector = parseId(input.connector);
+  const id = matching(input.id, APPROVAL_ID_RE);
+  const chat = matching(input.chat, CHAT_ID_RE);
+  if (connector === null || id === null || chat === null || !isSay(input.say)) throw new Error('A chat notice needs the approval id, the connector, the chat and what to say.');
+  const tool = matching(input.tool, SAY_TOOL_RE);
+  return { id, say: input.say, connector, chat, ...(tool === null ? {} : { tool }) };
+}
+
 export type McpEventOutcome = 'delivered' | 'paused';
 
 export interface McpSettled {
@@ -187,6 +211,7 @@ export interface McpConnectorEvent {
   data: Record<string, unknown>;
   sender?: string;
   senderVerified?: boolean;
+  chat?: string;
 }
 
 const CONNECTOR_KEY_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -217,6 +242,16 @@ function timeOf(raw: unknown): string | null {
   return Number.isFinite(time) ? new Date(time).toISOString() : null;
 }
 
+function whoAndWhere(raw: Record<string, unknown>): Pick<McpConnectorEvent, 'sender' | 'senderVerified' | 'chat'> {
+  const sender = matching(raw.sender, SENDER_ID_RE);
+  const chat = matching(raw.chat, CHAT_ID_RE);
+  return {
+    ...(sender === null ? {} : { sender }),
+    ...(typeof raw.senderVerified === 'boolean' ? { senderVerified: raw.senderVerified } : {}),
+    ...(chat === null ? {} : { chat }),
+  };
+}
+
 function connectorEventOf(raw: unknown): McpConnectorEvent | null {
   if (!isRecord(raw) || !isRecord(raw.data)) return null;
   const id = parseId(raw.id);
@@ -225,7 +260,6 @@ function connectorEventOf(raw: unknown): McpConnectorEvent | null {
   const eventId = matching(raw.eventId, EVENT_ID_RE);
   const timestamp = timeOf(raw.timestamp);
   if (id === null || connector === null || event === null || eventId === null || timestamp === null) return null;
-  const sender = matching(raw.sender, SENDER_ID_RE);
   return {
     id,
     connector,
@@ -233,8 +267,7 @@ function connectorEventOf(raw: unknown): McpConnectorEvent | null {
     eventId,
     timestamp,
     data: raw.data,
-    ...(sender === null ? {} : { sender }),
-    ...(typeof raw.senderVerified === 'boolean' ? { senderVerified: raw.senderVerified } : {}),
+    ...whoAndWhere(raw),
   };
 }
 
