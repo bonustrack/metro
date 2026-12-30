@@ -26,10 +26,10 @@ export function ownTexts(messages: readonly ChatMessage[], me: string | null): s
   return texts;
 }
 
-function older(entries: readonly string[], state: Recall, text: string, at: number | null, firstLine: boolean): Moved | null {
+function older(entries: readonly string[], state: Recall, text: string, at: number | null): Moved | null {
   if (at === null) {
     const last = entries.length - 1;
-    return firstLine && last >= 0 ? { state: { at: last, draft: text }, text: entries[last] ?? '' } : null;
+    return last >= 0 ? { state: { at: last, draft: text }, text: entries[last] ?? '' } : null;
   }
   const next = Math.max(0, at - 1);
   return { state: { at: next, draft: state.draft }, text: entries[next] ?? '' };
@@ -41,7 +41,8 @@ function newer(entries: readonly string[], state: Recall, at: number | null): Mo
   return next < entries.length ? { state: { at: next, draft: state.draft }, text: entries[next] ?? '' } : { state: NO_RECALL, text: state.draft };
 }
 
-export function recallStep(entries: readonly string[], state: Recall, text: string, key: RecallKey, firstLine: boolean): Moved | null {
+export function recallStep(entries: readonly string[], state: Recall, text: string, key: RecallKey, atEdge: boolean): Moved | null {
+  if (!atEdge) return null;
   const at = state.at !== null && entries[state.at] === text ? state.at : null;
-  return key === 'up' ? older(entries, state, text, at, firstLine) : newer(entries, state, at);
+  return key === 'up' ? older(entries, state, text, at) : newer(entries, state, at);
 }

@@ -21,6 +21,7 @@ import type { ChatLinkChoice } from '../../lib/chat-link-choices.js';
 import { useWireText, type WireText } from '../../lib/use-wire-text.js';
 import type { MentionChoice } from '../../lib/mention-menu.js';
 import { addPicked, type PickedFile } from '../../lib/chat-files.js';
+import { caretOnLine } from '../../lib/caret-line.js';
 import { composerAction } from '../../lib/chat-order.js';
 import { sendDraft, type Draft } from '../../lib/chat-outbox.js';
 import { NO_RECALL, recallStep, type Recall, type RecallKey } from '../../lib/chat-recall.js';
@@ -87,7 +88,7 @@ interface ArrowEvent {
   ctrlKey?: boolean;
   metaKey?: boolean;
   isComposing?: boolean;
-  target?: { selectionStart?: number | null } | null;
+  target?: unknown;
 }
 
 const ARROWS: Record<string, RecallKey> = { ArrowUp: 'up', ArrowDown: 'down' };
@@ -95,11 +96,6 @@ const ARROWS: Record<string, RecallKey> = { ArrowUp: 'up', ArrowDown: 'down' };
 function arrowOf(native: ArrowEvent): RecallKey | null {
   const held = [native.shiftKey, native.altKey, native.ctrlKey, native.metaKey, native.isComposing].includes(true);
   return WEB && !held ? (ARROWS[native.key ?? ''] ?? null) : null;
-}
-
-function onFirstLine(native: ArrowEvent, text: string): boolean {
-  const caret = native.target?.selectionStart;
-  return typeof caret === 'number' ? !text.slice(0, caret).includes('\n') : text === '';
 }
 
 function StopSquare(): ReactNode {
@@ -157,7 +153,7 @@ function Field({ rows, value: { wire, setWire, text }, setText, placeholder, aut
   const browse = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): boolean => {
     const native: ArrowEvent = event.nativeEvent;
     const key = arrowOf(native);
-    const moved = key === null ? null : recallStep(history, recall, wire, key, onFirstLine(native, text));
+    const moved = key === null ? null : recallStep(history, recall, wire, key, caretOnLine(native.target, key === 'up' ? 'first' : 'last'));
     if (moved === null) return false;
     event.preventDefault();
     setRecall(moved.state);

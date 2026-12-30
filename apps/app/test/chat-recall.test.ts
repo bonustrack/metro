@@ -8,12 +8,12 @@ const said = (id: string, role: ChatMessage['role'], author: string | null, text
 
 const HISTORY = ['first', 'second', 'third'];
 
-function press(keys: ('up' | 'down')[], start = '', firstLine = true): { text: string; state: Recall; handled: boolean[] } {
+function press(keys: ('up' | 'down')[], start = '', atEdge = true): { text: string; state: Recall; handled: boolean[] } {
   let text = start;
   let state = NO_RECALL;
   const handled: boolean[] = [];
   for (const key of keys) {
-    const moved = recallStep(HISTORY, state, text, key, firstLine);
+    const moved = recallStep(HISTORY, state, text, key, atEdge);
     handled.push(moved !== null);
     if (moved !== null) ({ text, state } = moved);
   }
@@ -46,6 +46,14 @@ describe('going through my own messages with the arrows', () => {
     expect(press(['up'], 'line one\nline two', false).handled).toEqual([false]);
     expect(recallStep([], NO_RECALL, '', 'up', true)).toBeNull();
     expect(press(['up', 'up', 'down', 'down', 'down']).handled).toEqual([true, true, true, true, false]);
+  });
+
+  test('inside a recalled message of several lines the arrows move the caret, up leaves it from the first line and down from the last', () => {
+    const recalled = { at: 1, draft: '' };
+    expect(recallStep(HISTORY, recalled, 'second', 'up', false)).toBeNull();
+    expect(recallStep(HISTORY, recalled, 'second', 'down', false)).toBeNull();
+    expect(recallStep(HISTORY, recalled, 'second', 'up', true)?.text).toBe('first');
+    expect(recallStep(HISTORY, recalled, 'second', 'down', true)?.text).toBe('third');
   });
 
   test('a recalled message that was edited is a draft: up starts again from the newest and keeps it', () => {
