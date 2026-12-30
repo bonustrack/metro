@@ -6,7 +6,7 @@ import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { deleteGrant, putGrant, takesPolicy, type Grant, type GrantItem, type GrantKind } from '@metro-labs/client/api/grants';
+import { deleteGrant, putGrant, takesPolicy, type GrantItem, type GrantKind, type ItemAccess } from '@metro-labs/client/api/grants';
 import type { Member } from '@metro-labs/client/api/organization';
 import type { ToolPolicy } from '@metro-labs/client/api/policy';
 import type { OrgRole } from '@metro-labs/client/api/roles';
@@ -189,7 +189,7 @@ interface ListsProps {
   item: GrantItem;
   name: string;
   label: string;
-  grants: Grant[];
+  access: ItemAccess;
   roles: OrgRole[];
   members: Member[];
 }
@@ -218,8 +218,8 @@ function Without({ item, name, subjects }: Pick<ListsProps, 'item' | 'name'> & {
   );
 }
 
-function Lists({ grants, roles, members, ...rest }: ListsProps): ReactNode {
-  const split = splitPeople(grants, roles, members);
+function Lists({ access, roles, members, ...rest }: ListsProps): ReactNode {
+  const split = splitPeople(access.grants, roles, members, access.blocked);
   return (
     <Groups>
       <Granted {...rest} subjects={split.granted} />
@@ -264,5 +264,5 @@ export function People({ item, name, label = PEOPLE_LABEL }: PeopleProps): React
       </Group>
     );
   if (grants.data === undefined || roles.data === undefined || organization.data === undefined) return <PeopleSkeleton kind={item.kind} label={label} />;
-  return <Lists item={item} name={name} label={label} grants={grants.data} roles={roles.data} members={organization.data.members} />;
+  return <Lists item={item} name={name} label={label} access={grants.data} roles={roles.data} members={organization.data.members} />;
 }

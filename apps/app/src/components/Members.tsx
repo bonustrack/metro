@@ -6,6 +6,7 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { inviteMember, removeMember, setMemberRole, type Member, type Organization, type Role } from '@metro-labs/client/api/organization';
 import type { OrgRole } from '@metro-labs/client/api/roles';
+import { routeHash } from '@metro-labs/client/route';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { MemberKeys } from './access/MemberKeys.js';
 import { AgentAvatar } from './AgentAvatar.js';
@@ -19,7 +20,7 @@ import { ErrorState } from './ui/ErrorState.js';
 import { Group } from './ui/Group.js';
 import { Item, ItemSkeleton } from './ui/Item.js';
 import { Skeleton, SkeletonBlock } from './ui/Skeleton.js';
-import { ValueMenu, ValueMenuSkeleton } from './ValueMenu.js';
+import { ValueMenu } from './ValueMenu.js';
 import { useHasOwnAccess } from '../lib/access-queries.js';
 import { organizationKey, queryError, useOrganizationQuery } from '../lib/queries.js';
 import { memberRoles, memberRolesLine } from '../lib/people.js';
@@ -44,14 +45,14 @@ function useRun(onError: (text: string) => void, failure: string): (work: Promis
   };
 }
 
-function RoleMenu({ member, self, onError }: { member: Member; self: boolean; onError: (text: string) => void }): ReactNode {
+export function MemberMenu({ member, self, onError, onRemoved }: { member: Member; self: boolean; onError: (text: string) => void; onRemoved: () => void }): ReactNode {
   const run = useRun(onError, 'Could not change that member.');
   const ownAccess = useHasOwnAccess();
   const [keys, setKeys] = useState(false);
   const items: MenuItem[] = [
     ...(['admin', 'member'] as const).map((role): MenuItem => ({ label: ROLE_WORD[role], selected: member.role === role, onSelect: () => { if (member.role !== role) run(setMemberRole(member.membershipId, role)); } })),
     ...(ownAccess ? [{ label: 'Keys', icon: 'key' as const, separated: true, onSelect: () => { setKeys(true); } }] : []),
-    ...(self ? [] : [{ label: 'Remove from the organization', icon: 'trash' as const, danger: true, onSelect: () => { run(removeMember(member.membershipId)); } }]),
+    ...(self ? [] : [{ label: 'Remove from the organization', icon: 'trash' as const, danger: true, onSelect: () => { run(removeMember(member.membershipId).then(onRemoved)); } }]),
   ];
   return (
     <>
@@ -61,13 +62,13 @@ function RoleMenu({ member, self, onError }: { member: Member; self: boolean; on
   );
 }
 
-function MemberRow({ member, org, roles, onError }: { member: Member; org: Organization; roles: readonly OrgRole[]; onError: (text: string) => void }): ReactNode {
+function MemberRow({ member, org, roles }: { member: Member; org: Organization; roles: readonly OrgRole[] }): ReactNode {
   const self = member.userId === org.self;
   const email = member.email ?? member.userId;
   const subtitle = [member.name === null ? null : email, self ? 'you' : null].filter((part): part is string => part !== null).join(' · ');
   return (
     <Item title={member.name ?? email} subtitle={subtitle === '' ? undefined : subtitle} detail={memberRolesLine(memberRoles(roles, member.membershipId))} leading={<AgentAvatar seed={member.userId} src={member.picture} size={AVATAR_SIZE.row} />}
-      value={org.role === 'admin' ? undefined : ROLE_WORD[member.role]} trailing={org.role === 'admin' ? <RoleMenu member={member} self={self} onError={onError} /> : undefined} />
+      value={ROLE_WORD[member.role]} href={org.role === 'admin' ? routeHash({ kind: 'org-member', id: member.membershipId }) : undefined} />
   );
 }
 
@@ -77,7 +78,7 @@ function MemberRowsSkeleton(): ReactNode {
     <Skeleton>
       {MEMBERS_PENDING.map((row) => (
         <ItemSkeleton key={row.name} title={row.name} subtitle={row.email} leading={<SkeletonBlock width={AVATAR_SIZE.row} height={AVATAR_SIZE.row} radius={AVATAR_SIZE.row / 2} />}
-          value={admin ? undefined : row.role} trailing={admin ? <ValueMenuSkeleton width={row.role} /> : undefined} />
+          value={row.role} chevron={admin} />
       ))}
     </Skeleton>
   );
@@ -86,7 +87,6 @@ function MemberRowsSkeleton(): ReactNode {
 export function MembersGroups(): ReactNode {
   const { data, error, refetch } = useOrganizationQuery();
   const roles = useRolesQuery();
-  const [failed, setFailed] = useState<string | null>(null);
   if (data === undefined || (roles.data === undefined && roles.error === null))
     return error === null ? (
       <Group label="Members" note={ADD_ROLES_NOTE}>
@@ -98,8 +98,8 @@ export function MembersGroups(): ReactNode {
       </Group>
     );
   return (
-    <Group label="Members" note={ADD_ROLES_NOTE} error={failed}>
-      {data.members.map((m) => <MemberRow key={m.membershipId} member={m} org={data} roles={roles.data ?? []} onError={setFailed} />)}
+    <Group label="Members" note={ADD_ROLES_NOTE}>
+      {data.members.map((m) => <MemberRow key={m.membershipId} member={m} org={data} roles={roles.data ?? []} />)}
     </Group>
   );
 }

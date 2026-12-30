@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { addRoleMember, createRole, deleteRole, fetchRoles, isEveryone, removeRoleMember, renameRole, toRole, toRoles } from '../src/api/roles.js';
-import { deleteGrant, fetchGrants, grantPath, putGrant, takesPolicy, toGrant, toGrants } from '../src/api/grants.js';
+import { deleteGrant, fetchGrants, fetchMemberItems, grantPath, putGrant, setMemberItem, takesPolicy, toGrant, toGrants } from '../src/api/grants.js';
 import { calls, serve, signedIn } from './fetch-fixture.js';
 
 const API = 'https://api.metro.box/api';
@@ -92,9 +92,10 @@ describe('grants', () => {
 
   test('reads the grants, and a 404 means the route or the item is not there', async () => {
     serve({ grants: GRANT_ROWS });
-    expect((await fetchGrants({ kind: 'connector', id: CONNECTOR }))?.map((grant) => grant.subject.id)).toEqual([EVERYONE, LESS]);
+    expect((await fetchGrants({ kind: 'connector', id: CONNECTOR }))?.grants.map((grant) => grant.subject.id)).toEqual([EVERYONE, LESS]);
     expect(calls[0]).toMatchObject({ url: `${API}/grants/connector/${CONNECTOR}`, method: 'GET' });
-    await fetchGrants({ kind: 'gateway' });
+    serve({ grants: GRANT_ROWS, blocked: [ANN, 3, ''] });
+    expect((await fetchGrants({ kind: 'gateway' }))?.blocked).toEqual([ANN]);
     expect(calls.at(-1)?.url).toBe(`${API}/grants/gateway`);
     serve({ error: 'not found' }, 404);
     expect(await fetchGrants({ kind: 'skill', id: 'sk1ll000001' })).toBeNull();
@@ -104,7 +105,7 @@ describe('grants', () => {
 
   test('gives and takes back, with a policy only where the kind takes one, and reads the new list', async () => {
     serve({ grants: GRANT_ROWS });
-    expect(await putGrant({ kind: 'memory', id: 'st0re000001' }, SALES)).toHaveLength(2);
+    expect((await putGrant({ kind: 'memory', id: 'st0re000001' }, SALES)).grants).toHaveLength(2);
     expect(calls.at(-1)).toEqual({ url: `${API}/grants/memory/st0re000001/${SALES}`, method: 'PUT', body: { policy: {} } });
     await putGrant({ kind: 'connector', id: CONNECTOR }, LESS, { read: 'ask' });
     expect(calls.at(-1)?.body).toEqual({ policy: { read: 'ask' } });
@@ -114,5 +115,34 @@ describe('grants', () => {
     expect(calls.at(-1)).toMatchObject({ url: `${API}/grants/skill/sk1ll000001/${ANN}`, method: 'DELETE' });
     serve({});
     await expect(deleteGrant({ kind: 'gateway' }, ANN)).rejects.toThrow('unexpected');
+  });
+});
+
+describe('what one member can use', () => {
+  const ITEMS = [
+    { item: { kind: 'agent', id: 'agent000001' }, own: false, roles: [EVERYONE, 3], blocked: true },
+    { item: { kind: 'gateway' }, own: true, roles: [], blocked: false },
+    { item: { kind: 'station', id: 'x' }, own: true, roles: [], blocked: false },
+    { item: { kind: 'skill' }, own: true, roles: [], blocked: false },
+  ];
+  const READ = [
+    { item: { kind: 'agent', id: 'agent000001' }, own: false, roles: [EVERYONE], blocked: true },
+    { item: { kind: 'gateway' }, own: true, roles: [], blocked: false },
+  ];
+
+  test('reads the items, and drops a row it cannot read', async () => {
+    serve({ items: ITEMS });
+    expect(await fetchMemberItems(ANN)).toEqual(READ as never);
+    expect(calls.at(-1)).toMatchObject({ url: `${API}/grants/members/${ANN}`, method: 'GET' });
+    serve({ grants: [] });
+    await expect(fetchMemberItems(ANN)).rejects.toThrow('unexpected');
+  });
+
+  test('turns one item on or off and reads the new list', async () => {
+    serve({ items: ITEMS });
+    expect(await setMemberItem(ANN, { kind: 'agent', id: 'agent000001' }, false)).toEqual(READ as never);
+    expect(calls.at(-1)).toEqual({ url: `${API}/grants/members/${ANN}/agent/agent000001`, method: 'PUT', body: { on: false } });
+    await setMemberItem(ANN, { kind: 'gateway' }, true);
+    expect(calls.at(-1)).toEqual({ url: `${API}/grants/members/${ANN}/gateway`, method: 'PUT', body: { on: true } });
   });
 });

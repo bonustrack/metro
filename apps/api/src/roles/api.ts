@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readJsonBody } from '@metro-labs/http/api-http';
 import { handleTable, type TableRoute } from '../server-route.js';
 import { grantItem, itemGrantsOf, itemOf, ungrantItem } from './grants.js';
+import { memberAccess, setMemberItem } from './member-items.js';
 import { changeRole, createRole, listOrgRoles, removeRole, setRoleMember, type RolesApiDeps } from './roles.js';
 
 export type { RolesApiDeps } from './roles.js';
@@ -38,6 +39,18 @@ const ROUTES: TableRoute<RolesApiDeps>[] = [
       PUT: (deps, caller, [id = '', member = '']) => setRoleMember(deps, caller, id, member, true),
       DELETE: (deps, caller, [id = '', member = '']) => setRoleMember(deps, caller, id, member, false),
     },
+  },
+  {
+    path: new RegExp(`^/api/grants/members/${MEMBER}$`),
+    methods: { GET: (deps, caller, [member = '']) => memberAccess(deps, caller, member) },
+  },
+  {
+    path: new RegExp(`^/api/grants/members/${MEMBER}/gateway$`),
+    methods: { PUT: async (deps, caller, [member = ''], req) => setMemberItem(deps, caller, member, GATEWAY, await body(req)) },
+  },
+  {
+    path: new RegExp(`^/api/grants/members/${MEMBER}/${ITEM}$`),
+    methods: { PUT: async (deps, caller, [member = '', kind = '', id = ''], req) => setMemberItem(deps, caller, member, itemOf(kind, id), await body(req)) },
   },
   {
     path: /^\/api\/grants\/gateway$/,

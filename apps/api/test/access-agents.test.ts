@@ -144,10 +144,10 @@ describe('the Access tab', () => {
     expect((await share(IDS.hidden, PLAIN)).status).toBe(403);
     expect((await call('GET', `/api/grants/agent/${IDS.open}`, PLAIN)).status).toBe(403);
     for (const id of [IDS.hidden, REMOTE]) {
-      expect((await call('GET', `/api/grants/agent/${id}`, BOSS)).body).toEqual({ grants: [] });
+      expect((await call('GET', `/api/grants/agent/${id}`, BOSS)).body).toEqual({ grants: [], blocked: [] });
       expect((await share(id, BOSS)).body.grants).toEqual([{ subject: people.direct, policy: null, createdAt: START }]);
       expect(ids(await call('GET', '/api/servers', DIRECT), 'servers')).toContain(id);
-      expect((await unshare(id)).body).toEqual({ grants: [] });
+      expect((await unshare(id)).body).toEqual({ grants: [], blocked: [] });
       expect(ids(await call('GET', '/api/servers', DIRECT), 'servers')).not.toContain(id);
     }
     for (const id of [THEIRS, 'agent000008']) expect([id, (await share(id, BOSS)).status]).toEqual([id, 404]);

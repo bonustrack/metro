@@ -123,6 +123,7 @@ async function contentRows(db: Database, { org, tag, agent }: Owner): Promise<vo
   const role = `role_${tag === GONE ? '0000000000000000000000000G' : '0000000000000000000000000K'}`;
   await db.insert(s.roles).values({ id: role, owner: org, name: 'Sales', createdBy: SHARED, createdAt: AT, updatedAt: AT });
   await db.insert(s.itemGrants).values({ id: `grant${tag}`.padEnd(11, '0').slice(0, 11), owner: org, store, role, policy: '{}', createdBy: SHARED, createdAt: AT });
+  await db.insert(s.itemBlocks).values({ id: `block${tag}`.padEnd(11, '0').slice(0, 11), owner: org, store, member: tag === GONE ? 'om_01KMEMBER00000000000000002' : 'om_01KMEMBER00000000000000004', createdBy: SHARED, createdAt: AT });
 }
 
 export async function seedOrganizations(db: Database): Promise<void> {

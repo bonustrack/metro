@@ -4,6 +4,7 @@ import { RESERVED_SEGMENTS } from './auth/org-segment.js';
 import { noteRoutedOrganization, organizationSegment, splitOrganization } from './auth/org-route.js';
 import { agentSegment } from './auth/agent-route.js';
 import { machinePath, machineSelection, pathSegmentsOf } from './machine-route.js';
+import { peoplePath, peopleSelection } from './people-route.js';
 import { routinePath, routineSelection } from './routine-route.js';
 
 const HOST = '[A-Za-z0-9][A-Za-z0-9._-]*(?::[0-9]{1,5})?';
@@ -69,7 +70,6 @@ const ACCESS_KEYS_PATH = new RegExp(`^#?/(${HOST})/keys$`);
 const AGENT_ACTIVITY_PATH = new RegExp(`^#?/(${HOST})/activity$`);
 const ORG_MODEL_ADD_PATH = /^#?\/organization\/models\/add(?:\/([a-z]{1,32}))?$/;
 const ORG_MODEL_SIGN_IN_PATH = new RegExp(`^#?/organization/models/(${ID})/sign-in$`);
-const ORG_ROLE_PATH = /^#?\/organization\/roles\/(role_[0-9A-Z]{26})$/;
 const ORG_SKILLS_PATH = /^#?\/skills$/;
 const ORG_SKILL_SOURCES_PATH = /^#?\/skills\/sources$/;
 const ORG_SKILL_SOURCE_NEW_PATH = /^#?\/skills\/sources\/new$/;
@@ -164,9 +164,7 @@ function organizationSelection(path: string): Selection | null {
   if (ORG_MODELS_PATH.test(path)) return { kind: 'org-models' };
   if (ORG_ROUTE_PATH.test(path)) return { kind: 'org-route' };
   if (ORG_USAGE_PATH.test(path)) return { kind: 'org-usage' };
-  const role = ORG_ROLE_PATH.exec(path)?.[1];
-  if (role !== undefined) return { kind: 'org-role', id: role };
-  return orgModelSelection(path) ?? orgConnectorSelection(path);
+  return peopleSelection(path) ?? orgModelSelection(path) ?? orgConnectorSelection(path);
 }
 
 function orgConnectorSelection(path: string): Selection | null {
@@ -374,14 +372,13 @@ function memoryStorePath(selection: Selection): string | null {
   return `memory/collections/${selection.id}${selection.file === null ? '' : `/notes/${selection.file}`}`;
 }
 
-const sectionItemPath = (selection: Selection): string | null => skillPath(selection) ?? memoryStorePath(selection) ?? machinePath(selection) ?? routinePath(selection) ?? (selection.kind === 'access-approval' ? `access/approvals/${selection.id}` : null);
+const sectionItemPath = (selection: Selection): string | null => skillPath(selection) ?? memoryStorePath(selection) ?? machinePath(selection) ?? peoplePath(selection) ?? routinePath(selection) ?? (selection.kind === 'access-approval' ? `access/approvals/${selection.id}` : null);
 
 function orgItemPath(selection: Selection): string | null {
   if (selection.kind === 'activity') return selection.agent === undefined ? 'activity' : `activity/${selection.agent}`;
   if (selection.kind === 'app-connect') return `connect/${selection.grant}`;
   if (selection.kind === 'org-connector') return orgConnectorHash(selection);
   if (selection.kind === 'org-model') return `organization/models/${selection.id}`;
-  if (selection.kind === 'org-role') return `organization/roles/${selection.id}`;
   if (selection.kind === 'org-model-add') return `organization/models/add${selection.provider === undefined ? '' : `/${selection.provider}`}`;
   return selection.kind === 'org-model-sign-in' ? `organization/models/${selection.id}/sign-in` : null;
 }
