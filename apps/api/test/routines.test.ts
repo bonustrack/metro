@@ -190,7 +190,7 @@ describe('a routine', () => {
 
   test('a change tells the live stream of its organization; a read or a refused change does not', async () => {
     const told: string[] = [];
-    deps.live = { chat: () => undefined, person: () => undefined, routines: (owner) => { told.push(owner); } };
+    deps.live = { chat: () => undefined, person: () => undefined, everyone: () => undefined, routines: (owner) => { told.push(owner); } };
     try {
       const id = await add();
       await page(id);

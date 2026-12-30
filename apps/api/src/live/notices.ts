@@ -12,5 +12,6 @@ export interface ChatReach {
 export interface LiveNotices {
   chat: (owner: string, chat: string, before?: ChatReach) => void;
   person: (owner: string, user: string) => void;
+  everyone: (owner: string) => void;
   routines: (owner: string) => void;
 }

@@ -9,6 +9,7 @@ export const organizations = pgTable(
     slug: text('slug').notNull(),
     name: text('name'),
     avatar: text('avatar'),
+    ownStatuses: boolean('own_statuses').notNull().default(false),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },

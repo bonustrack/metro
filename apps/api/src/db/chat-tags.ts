@@ -3,7 +3,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { CHAT_TAGS_PER_KIND_MAX, knownTag, NO_CHAT_TAGS, uniqueTags, withDefaultStatuses, type ChatPriority, type ChatTagKind, type ChatTagOptions, type ChatTags, type ChatTagsChange } from '@metro-labs/core/chat-tags';
 import { newId } from '@metro-labs/core/ids';
 import type { Database } from './client.js';
-import { chatLabels, chatTags, chats } from './schema.js';
+import { chatLabels, chatTags, chats, organizations } from './schema.js';
 
 export class TagLimit extends Error {
   constructor(readonly kind: ChatTagKind) {
@@ -11,13 +11,16 @@ export class TagLimit extends Error {
   }
 }
 
-const LISTS: Record<ChatTagKind, keyof ChatTagOptions> = { project: 'projects', status: 'statuses', label: 'labels' };
+export const chatTagLists: Record<ChatTagKind, keyof ChatTagOptions> = { project: 'projects', status: 'statuses', label: 'labels' };
 
 export async function tagOptions(db: Database, owner: string): Promise<ChatTagOptions> {
-  const rows = await db.select({ kind: chatTags.kind, name: chatTags.name }).from(chatTags).where(eq(chatTags.owner, owner)).orderBy(asc(chatTags.createdAt), asc(chatTags.name));
+  const [rows, held] = await Promise.all([
+    db.select({ kind: chatTags.kind, name: chatTags.name }).from(chatTags).where(eq(chatTags.owner, owner)).orderBy(asc(chatTags.createdAt), asc(chatTags.name)),
+    db.select({ own: organizations.ownStatuses }).from(organizations).where(eq(organizations.id, owner)).limit(1),
+  ]);
   const options: ChatTagOptions = { projects: [], statuses: [], labels: [] };
-  for (const row of rows) options[LISTS[row.kind]].push(row.name);
-  return { ...options, statuses: withDefaultStatuses(options.statuses) };
+  for (const row of rows) options[chatTagLists[row.kind]].push(row.name);
+  return held[0]?.own === true ? options : { ...options, statuses: withDefaultStatuses(options.statuses) };
 }
 
 export async function tagsOfChats(db: Database, ids: readonly string[]): Promise<Map<string, ChatTags>> {
@@ -50,18 +53,18 @@ export async function tagsOfChats(db: Database, ids: readonly string[]): Promise
 
 export const tagsOfChat = async (db: Database, chat: string): Promise<ChatTags> => (await tagsOfChats(db, [chat])).get(chat) ?? NO_CHAT_TAGS;
 
-interface TagScope {
+export interface TagScope {
   owner: string;
   by: string | null;
   now: number;
 }
 
-async function tagNamed(db: Database, owner: string, kind: ChatTagKind, name: string): Promise<string | null> {
+export async function tagNamed(db: Database, owner: string, kind: ChatTagKind, name: string): Promise<string | null> {
   const rows = await db.select({ id: chatTags.id }).from(chatTags).where(and(eq(chatTags.owner, owner), eq(chatTags.kind, kind), sql`lower(${chatTags.name}) = lower(${name})`)).limit(1);
   return rows[0]?.id ?? null;
 }
 
-async function tagFor(db: Database, scope: TagScope, kind: ChatTagKind, name: string): Promise<string> {
+export async function tagFor(db: Database, scope: TagScope, kind: ChatTagKind, name: string): Promise<string> {
   const known = await tagNamed(db, scope.owner, kind, name);
   if (known !== null) return known;
   const [counted] = await db.select({ count: sql<number>`count(*)::int` }).from(chatTags).where(and(eq(chatTags.owner, scope.owner), eq(chatTags.kind, kind)));
@@ -91,7 +94,7 @@ export async function setChatTags(db: Database, chat: { id: string; owner: strin
   return db.transaction(async (tx) => {
     const before = await tagsOfChat(tx, chat.id);
     const names = await tagOptions(tx, chat.owner);
-    const named = (kind: ChatTagKind, name: string | null): string | null => (name === null ? null : (knownTag(names[LISTS[kind]], name) ?? name));
+    const named = (kind: ChatTagKind, name: string | null): string | null => (name === null ? null : (knownTag(names[chatTagLists[kind]], name) ?? name));
     const set: { project?: string | null; status?: string | null; priority?: ChatPriority | null } = {};
     if (change.project !== undefined) set.project = await oneFor(tx, scope, 'project', named('project', change.project));
     if (change.status !== undefined) set.status = await oneFor(tx, scope, 'status', named('status', change.status));

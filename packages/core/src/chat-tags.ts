@@ -26,6 +26,13 @@ export interface ChatTagOptions {
   labels: string[];
 }
 
+export interface ChatTagCount {
+  name: string;
+  chats: number;
+}
+
+export type ChatTagUsage = Record<keyof ChatTagOptions, ChatTagCount[]>;
+
 export interface ChatTagsChange {
   project?: string | null;
   status?: string | null;
@@ -205,6 +212,28 @@ export const chatListViewOf = (raw: unknown): ChatListView =>
     ? { groupBy: raw.groupBy, sort: chatSortOf(raw.sort) ?? DEFAULT_CHAT_SORT, agents: agentOrderOf(raw.agents) ?? [], sections: savedSectionOrders(raw.sections), ...savedChatFilters(raw), ...savedChatFields(raw) }
     : NO_CHAT_LIST_VIEW;
 
+function parsedText(raw: string | null): unknown {
+  try {
+    return raw === null ? null : JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function replaced<T>(list: readonly T[], isOne: (item: T, name: string) => boolean, from: string, to: string | null, put: (item: T) => T): T[] | null {
+  if (!list.some((item) => isOne(item, from))) return null;
+  return list.filter((item) => isOne(item, from) || to === null || !isOne(item, to)).flatMap((item) => (!isOne(item, from) ? [item] : to === null ? [] : [put(item)]));
+}
+
+export function viewWithTag(raw: string | null, kind: ChatTagKind, from: string, to: string | null): string | null {
+  const saved = parsedText(raw);
+  if (!isRecord(saved)) return null;
+  const order = replaced(savedSectionOrders(saved)[kind], (key, name) => key !== null && tagKey(key) === tagKey(name), from, to, () => tagKey(to ?? ''));
+  const filters = replaced(savedChatFilters(saved).filters ?? [], (one, name) => one.field === kind && tagKey(one.value) === tagKey(name), from, to, (one) => ({ ...one, value: to ?? '' }));
+  if (order === null && filters === null) return null;
+  return JSON.stringify({ ...saved, ...(order === null ? {} : { [kind]: order }), ...(filters === null ? {} : { filters }) });
+}
+
 export const NO_CHAT_TAGS: ChatTags = { project: null, status: null, priority: null, labels: [] };
 export const NO_TAG_OPTIONS: ChatTagOptions = { projects: [], statuses: [], labels: [] };
 
@@ -260,6 +289,18 @@ export function chatTagOptionsOf(raw: unknown): ChatTagOptions {
   const list = (value: unknown): string[] => namesOf(value, CHAT_TAGS_PER_KIND_MAX) ?? [];
   return { projects: list(raw.projects), statuses: list(raw.statuses), labels: list(raw.labels) };
 }
+
+export function chatTagUsageOf(raw: unknown): ChatTagUsage | null {
+  if (!isRecord(raw)) return null;
+  const list = (value: unknown): ChatTagCount[] =>
+    (Array.isArray(value) ? value : []).flatMap((row: unknown) => {
+      const name = isRecord(row) ? cleanChatTag(row.name) : '';
+      return isRecord(row) && name !== '' && typeof row.chats === 'number' ? [{ name, chats: row.chats }] : [];
+    });
+  return [raw.projects, raw.statuses, raw.labels].every(Array.isArray) ? { projects: list(raw.projects), statuses: list(raw.statuses), labels: list(raw.labels) } : null;
+}
+
+export const isTagName = (raw: unknown): raw is string => typeof raw === 'string' && Array.from(raw.trim()).length <= CHAT_TAG_MAX && cleanChatTag(raw) !== '';
 
 export function chatTagsChangeOf(raw: unknown): ChatTagsChange | null {
   if (!isRecord(raw)) return null;

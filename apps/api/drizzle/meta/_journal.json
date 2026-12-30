@@ -589,6 +589,13 @@
       "when": 1800000000000,
       "tag": "0083_item_blocks",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1800086400000,
+      "tag": "0084_own_statuses",
+      "breakpoints": true
     }
   ]
 }
