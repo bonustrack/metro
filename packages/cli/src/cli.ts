@@ -58,7 +58,9 @@ const USAGE = `metro: run your agent on this machine
                   the last run, the Claude Code bundled with the Agent SDK follows the memory
                   skill Metro loads with its skill tool and files them into its memory with
                   Metro's memory tools only
-  metro update    update to the newest published version (--check only reports)
+  metro update    update to the newest published version (--check only reports);
+                  --restart also asks the running daemon to restart on it once nothing
+                  runs in its chats, 6 hours at most
   metro version   print this CLI's version
 
   METRO_WEBHOOK_PORT the daemon's port (default 8420)

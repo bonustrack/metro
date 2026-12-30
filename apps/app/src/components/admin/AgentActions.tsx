@@ -15,7 +15,7 @@ import { queryError, refreshServers } from '../../lib/queries.js';
 
 const updateNote = (result: UpdateResult): string => {
   if (result.restarting) return `Restarting on ${shortVersion(result.version)}`;
-  return result.waiting ? `${shortVersion(result.version)} installed, restarts once its chat workers are done` : `${shortVersion(result.version)} installed, restart needed`;
+  return result.waiting ? `${shortVersion(result.version)} installed, restarts once nothing runs in its chats` : `${shortVersion(result.version)} installed, restart needed`;
 };
 
 type Asking = { kind: 'restart'; row: AdminAgent } | { kind: 'delete'; row: AdminAgent } | { kind: 'update-all'; rows: AdminAgent[] } | null;

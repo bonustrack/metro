@@ -423,7 +423,8 @@ measurements below, on one test agent.
   from its volume, checks its shape strictly, and when `runner-<name>` runs another version, pulls
   that image and starts the runner again. So one number, the CLI version, moves the daemon, the
   computer tools and the runtimes. Starting a runner again ends its warm sessions, as a daemon
-  update ends chat processes today.
+  update ends chat processes today. Since 2026-12-30 it follows the version the daemon runs, not the
+  one installed, and waits while the agent works in a chat (`deploy/infomaniak/README.md`).
 - Not chosen: the runner installing the CLI itself, as the box does. It needs no host timer, but
   costs a 1.2 GB copy per runner and shares no memory between runners.
 

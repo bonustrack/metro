@@ -9,6 +9,7 @@ type Facts = ReturnType<typeof versionFacts>;
 function noteOf(u: MetroUpdate, facts: Facts, offered: boolean): { text: string; danger: boolean } {
   if (u.error !== null) return { text: u.error, danger: true };
   if (u.status !== null) return { text: u.status, danger: false };
+  if (facts.waiting && facts.installed !== null) return { text: `${shortVersion(facts.installed)} is installed. Metro restarts on it by itself once nothing runs in its chats.`, danger: false };
   if (facts.restart && facts.installed !== null) return { text: `${shortVersion(facts.installed)} is installed. Restart to run it.`, danger: false };
   if (offered && u.release.data !== undefined) return { text: `${shortVersion(u.release.data.latest)} is ready`, danger: false };
   return { text: facts.modeStale ? 'Version not known right now' : facts.availability.label, danger: false };

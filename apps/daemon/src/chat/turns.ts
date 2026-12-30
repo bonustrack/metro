@@ -53,7 +53,7 @@ export class ChatTurns {
   readonly runningCount = (): number => [...this.procs.values()].filter((proc) => proc.busy).length;
   readonly liveCount = (): number => this.procs.size;
   readonly liveChats = (): string[] => [...this.procs.keys()].filter((chat) => !this.isEphemeral(chat));
-  readonly workingCount = (): number => [...this.procs.values()].filter((proc) => this.live.working(proc.chat)).length;
+  readonly workingCount = (): number => [...this.procs.values()].filter((proc) => !this.quiet(proc)).length + this.queues.chats().length + this.saves.waiting;
   readonly restore = (): void => { this.left.restore(); };
   readonly hold = (input: TurnInput): void => { this.enqueue(input); this.left.took(input); this.pump(); };
 

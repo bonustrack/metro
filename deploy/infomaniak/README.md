@@ -144,13 +144,19 @@ agent that opts in gets one; the first is the test agent.
   accepted. The runner key is read the same way.
 - **`metro-runners.timer`** runs `metro-runners` (`/usr/local/sbin`, as root) every minute: for
   each `/srv/agents/<name>` holding a file `runner-on` and whose `agent-<name>` runs, it reads the
-  agent's version, and when `runner-<name>` is missing or runs another version (its image's
-  `org.opencontainers.image.version`), pulls that image and runs `metro-agent runner <name>
-  <version>`. One agent's failure never stops the others. It logs one line per change, and a
+  version the agent's daemon runs (`/health` on its port of this server), and when `runner-<name>`
+  is missing or runs another version (its image's `org.opencontainers.image.version`), pulls that
+  image and runs `metro-agent runner <name> <version>`. **It waits while the agent works in a chat**
+  (`working` in the same answer, which only a caller on this server gets), 6 hours at most, and
+  keeps the runner as it is while the daemon does not answer: a new runner ends every chat that
+  runs in the old one. The image of a version that is installed but does not run yet is pulled
+  ahead. One agent's failure never stops the others. It logs one line per change, and a
   refusal that repeats every minute only once (`journalctl -u metro-runners`). After a change it
-  removes the runner images no container uses and no agent wants. So a CLI update inside the
-  agent's sandbox moves its runner within a minute or two, once the image of that version is
-  pushed; it ends the runner's warm sessions, as a daemon update ends chat processes.
+  removes the runner images no container uses and no agent wants. So a restart
+  of the agent on a new version moves its runner within a minute or two, once the image of that
+  version is pushed and the chats are quiet; it ends the runner's warm sessions, as a daemon update
+  ends chat processes. To update an agent: `metro update --restart` as the user `metro` in its
+  sandbox, at any time.
 - **Turning it on for an agent**: the agent runs a CLI that writes the runner key and has a runner
   image, and was started with its link. Then `touch /srv/agents/<name>/runner-on`; the timer starts
   the runner within a minute. The timer's files are installed by `host-setup.sh` on a new server,

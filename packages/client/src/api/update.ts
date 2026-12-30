@@ -6,6 +6,7 @@ import { noteUpdate } from './servers.js';
 
 export interface UpdateCheck {
   current: string;
+  waiting: boolean;
 }
 
 export interface UpdateResult {
@@ -20,7 +21,7 @@ const updateUrl = (base = daemonBase()): string => `${base}/api/update`;
 export async function fetchUpdate(): Promise<UpdateCheck> {
   const body = await call({ method: 'GET', base: updateUrl() });
   if (!isRecord(body) || typeof body.current !== 'string' || typeof body.latest !== 'string') throw unexpected();
-  return { current: body.current };
+  return { current: body.current, waiting: body.waiting === true };
 }
 
 function updateResult(base: string, body: unknown): UpdateResult {
