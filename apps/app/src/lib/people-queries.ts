@@ -15,29 +15,35 @@ export const useRolesQuery = (): UseQueryResult<OrgRole[] | null> => useQuery({ 
 
 export const useGrantsQuery = (item: GrantItem): UseQueryResult<ItemAccess | null> => useQuery({ queryKey: grantsKey(item), queryFn: () => fetchGrants(item), staleTime: 30_000, retry: false });
 
+const forgetMembers = (client: QueryClient): void => { client.removeQueries({ queryKey: orgKey(GRANTS, MEMBER) }); };
+
 export function keepRole(client: QueryClient, role: OrgRole): void {
+  forgetMembers(client);
   client.setQueryData<OrgRole[] | null>(rolesKey(), (roles) => (roles === undefined || roles === null ? roles : roles.some((one) => one.id === role.id) ? roles.map((one) => (one.id === role.id ? role : one)) : [...roles, role]));
 }
 
 export function dropRole(client: QueryClient, id: string): void {
+  forgetMembers(client);
   client.setQueryData<OrgRole[] | null>(rolesKey(), (roles) => (roles === undefined || roles === null ? roles : roles.filter((one) => one.id !== id)));
 }
 
 export const keepGrants = (client: QueryClient, item: GrantItem, grants: ItemAccess): void => {
+  forgetMembers(client);
   client.setQueryData<ItemAccess | null>(grantsKey(item), grants);
 };
 
 export async function refreshGrants(client: QueryClient): Promise<void> {
+  client.removeQueries({ queryKey: orgKey(GRANTS), type: 'inactive' });
   await client.invalidateQueries({ queryKey: orgKey(GRANTS) });
 }
 
-export const memberItemsKey = (member: string): string[] => orgKey(GRANTS, MEMBER, member);
+const memberItemsKey = (member: string): string[] => orgKey(GRANTS, MEMBER, member);
 
 export const useMemberItemsQuery = (member: string): UseQueryResult<MemberItem[]> => useQuery({ queryKey: memberItemsKey(member), queryFn: () => fetchMemberItems(member), staleTime: 30_000, retry: false });
 
-export async function keepMemberItem(client: QueryClient, member: string, item: GrantItem, items: readonly MemberItem[]): Promise<void> {
+export function keepMemberItem(client: QueryClient, member: string, item: GrantItem, items: readonly MemberItem[]): void {
   const path = grantPath(item);
   const same = (row: MemberItem): boolean => grantPath(row.item) === path;
   client.setQueryData<MemberItem[]>(memberItemsKey(member), (held) => (held === undefined ? undefined : [...held.filter((row) => !same(row)), ...items.filter(same)]));
-  await client.invalidateQueries({ queryKey: grantsKey(item) });
+  client.removeQueries({ queryKey: grantsKey(item) });
 }

@@ -144,6 +144,15 @@ describe('the live stream of a signed-in page', () => {
     expect(b1.notices).toEqual([{ t: 'chats' }, { t: 'chats' }, { t: 'chats' }, { t: 'chats' }, { t: 'chats' }]);
     expect(a.notices).toEqual([]);
   });
+
+  test('a changed project, status or label name reaches every page of that organization and no other', async () => {
+    const [a, b, d] = await Promise.all([alice, bob, dave].map(listen));
+    await until(() => hub.count === 3);
+    await call('POST', '/api/chat-tags/label', alice, { name: 'bug' });
+    await until(() => a.notices.length === 1 && b.notices.length === 1);
+    await quiet();
+    expect([a.notices, b.notices, d.notices]).toEqual([[{ t: 'chats', tags: true }], [{ t: 'chats', tags: true }], []]);
+  });
 });
 
 describe('the limits of the live stream', () => {

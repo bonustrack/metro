@@ -25,6 +25,8 @@ export interface GrantChange {
   now: number;
 }
 
+export const FULL_ACCESS = '{}';
+
 const ITEM_COLUMN = { connector: itemGrants.connector, skill: itemGrants.skill, memory: itemGrants.store, machine: itemGrants.machine, agent: itemGrants.agent } as const;
 
 const ITEM_TABLE = { connector: connectors, skill: skills, memory: memoryStores, agent: agents } as const;
@@ -74,14 +76,15 @@ export async function putGrant(db: Database, change: GrantChange): Promise<void>
   await db.update(itemGrants).set({ policy: change.policy }).where(and(itemWhere(change.owner, change.item), subjectWhere(change.subject)));
 }
 
-export async function memberReach(db: Database, owner: string, item: GrantItem, member: string): Promise<{ own: boolean; roles: boolean }> {
+export async function memberReach(db: Database, owner: string, item: GrantItem, member: string): Promise<{ own: boolean; ruled: boolean; roles: boolean }> {
   const rows = await db
-    .select({ member: itemGrants.member })
+    .select({ member: itemGrants.member, policy: itemGrants.policy })
     .from(itemGrants)
     .leftJoin(roles, eq(roles.id, itemGrants.role))
     .leftJoin(roleMembers, and(eq(roleMembers.role, itemGrants.role), eq(roleMembers.membership, member)))
     .where(and(itemWhere(owner, item), or(eq(itemGrants.member, member), eq(roles.builtin, 'everyone'), isNotNull(roleMembers.membership))));
-  return { own: rows.some((row) => row.member !== null), roles: rows.some((row) => row.member === null) };
+  const own = rows.find((row) => row.member !== null);
+  return { own: own !== undefined, ruled: (own?.policy ?? FULL_ACCESS) !== FULL_ACCESS, roles: rows.some((row) => row.member === null) };
 }
 
 export async function deleteGrant(db: Database, owner: string, item: GrantItem, subject: GrantSubject): Promise<void> {

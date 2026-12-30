@@ -20,7 +20,7 @@ export async function tagOptions(db: Database, owner: string): Promise<ChatTagOp
   ]);
   const options: ChatTagOptions = { projects: [], statuses: [], labels: [] };
   for (const row of rows) options[chatTagLists[row.kind]].push(row.name);
-  return held[0]?.own === true ? options : { ...options, statuses: withDefaultStatuses(options.statuses) };
+  return { ...options, statuses: held[0]?.own === true ? options.statuses.slice(0, CHAT_TAGS_PER_KIND_MAX) : withDefaultStatuses(options.statuses) };
 }
 
 export async function tagsOfChats(db: Database, ids: readonly string[]): Promise<Map<string, ChatTags>> {
@@ -59,6 +59,11 @@ export interface TagScope {
   now: number;
 }
 
+export async function lockTagNames(tx: Database, owner: string, edits: boolean): Promise<void> {
+  const key = sql`hashtextextended(${`metro-chat-tags:${owner}`}, 0)`;
+  await tx.execute(edits ? sql`SELECT pg_advisory_xact_lock(${key})` : sql`SELECT pg_advisory_xact_lock_shared(${key})`);
+}
+
 export async function tagNamed(db: Database, owner: string, kind: ChatTagKind, name: string): Promise<string | null> {
   const rows = await db.select({ id: chatTags.id }).from(chatTags).where(and(eq(chatTags.owner, owner), eq(chatTags.kind, kind), sql`lower(${chatTags.name}) = lower(${name})`)).limit(1);
   return rows[0]?.id ?? null;
@@ -76,6 +81,7 @@ export async function tagFor(db: Database, scope: TagScope, kind: ChatTagKind, n
 }
 
 export async function projectTag(db: Database, owner: string, name: string, by: string, now: number): Promise<string> {
+  await lockTagNames(db, owner, false);
   const known = knownTag((await tagOptions(db, owner)).projects, name);
   return tagFor(db, { owner, by, now }, 'project', known ?? name);
 }
@@ -92,6 +98,7 @@ async function setLabels(db: Database, scope: TagScope, chat: string, names: rea
 export async function setChatTags(db: Database, chat: { id: string; owner: string }, change: ChatTagsChange, by: string | null, now: number): Promise<{ before: ChatTags; after: ChatTags }> {
   const scope = { owner: chat.owner, by, now };
   return db.transaction(async (tx) => {
+    await lockTagNames(tx, chat.owner, false);
     const before = await tagsOfChat(tx, chat.id);
     const names = await tagOptions(tx, chat.owner);
     const named = (kind: ChatTagKind, name: string | null): string | null => (name === null ? null : (knownTag(names[chatTagLists[kind]], name) ?? name));

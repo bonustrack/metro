@@ -67,7 +67,7 @@ export function applyNotice(client: QueryClient, notice: LiveNotice, deps: Pick<
       Promise.all([refreshChat(client, notice.chat), refreshChats(client)]).catch(failed);
       return;
     case 'chats':
-      refreshChatList(client).catch(failed);
+      refreshChatList(client, notice.tags).catch(failed);
       return;
     case 'access':
       refreshAccessApprovals(client).catch(failed);

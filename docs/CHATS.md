@@ -671,7 +671,7 @@ Project (again similar than stage.box)".
   without the name. Both also change the saved filters and section orders of every person
   (`viewWithTag`), so no filter keeps a name that is gone. A name that matches one the organization
   has (`knownTag`) is refused (409), old lines in chats keep the old name, and every open page is
-  told (`live.everyone`). A new chat no longer starts in a remembered project that is gone
+  told (`live.everyone`, a `chats` notice with `tags: true`, which reads the open chat again too). A new chat no longer starts in a remembered project that is gone
   (`startProject`), or it would make the project again. Anyone still creates a name by typing it in
   a chat.
 - **Every organization starts with four statuses, each with an emoji** (Less, 2026-12-17:

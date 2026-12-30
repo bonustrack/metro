@@ -98,7 +98,7 @@ describe('what one member can use, on one page', () => {
     await grant(held.db, TEST_OWNER, { kind: 'connector', id: CONNECTOR }, people.sales);
     await grant(held.db, TEST_OWNER, { kind: 'connector', id: CONNECTOR }, { kind: 'member', id: SEAT[SALES] ?? '' });
     expect(rowOf(await call('GET', `members/${SEAT[SALES] ?? ''}`), 'connector')).toMatchObject({ own: true, roles: [people.sales.id], blocked: false });
-    expect(rowOf(await turn(SALES, `connector/${CONNECTOR}`, false), 'connector')).toMatchObject({ own: false, blocked: true });
+    expect(rowOf(await turn(SALES, `connector/${CONNECTOR}`, false), 'connector')).toMatchObject({ own: true, blocked: true });
     expect((await reach(SALES)).connectors.size).toBe(0);
 
     expect(rowOf(await turn(PLAIN, `agent/${AGENT}`, true), 'agent')).toMatchObject({ own: true, roles: [], blocked: false });
@@ -112,6 +112,21 @@ describe('what one member can use, on one page', () => {
     expect((await call('PUT', path, { policy: { write: 'ask' } })).status).toBe(200);
     await turn(DIRECT, `connector/${CONNECTOR}`, true);
     expect((await held.db.select({ policy: itemGrants.policy }).from(itemGrants))[0]?.policy).toBe(JSON.stringify({ write: 'ask' }));
+  });
+
+  test('a rule set for one member survives off and on, and off still stops it', async () => {
+    const path = `connector/${CONNECTOR}`;
+    const rule = async (): Promise<(string | null)[]> => (await held.db.select({ policy: itemGrants.policy }).from(itemGrants).where(eq(itemGrants.member, SEAT[DIRECT] ?? ''))).map((row) => row.policy);
+    for (const role of [null, people.everyone]) {
+      if (role !== null) await grant(held.db, TEST_OWNER, { kind: 'connector', id: CONNECTOR }, role);
+      await call('PUT', `${path}/${SEAT[DIRECT] ?? ''}`, { policy: { write: 'ask' } });
+      expect(rowOf(await turn(DIRECT, path, false), 'connector')).toMatchObject({ own: true, blocked: true });
+      expect((await reach(DIRECT)).connectors.size).toBe(0);
+      expect((await askerAccess(held.db, TEST_OWNER, [DIRECT]))?.connectors.size).toBe(0);
+      await turn(DIRECT, path, true);
+      expect(await rule()).toEqual([JSON.stringify({ write: 'ask' })]);
+      expect((await reach(DIRECT)).connectors.has(CONNECTOR)).toBe(true);
+    }
   });
 
   test('the page of the item names who it is off for, and adding them there turns it on again', async () => {

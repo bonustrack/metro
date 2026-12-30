@@ -255,13 +255,13 @@ export async function boxAgent(deps: ChatsDeps, caller: Caller, body: unknown): 
   return row.id;
 }
 
-async function projectAtStart(deps: ChatsDeps, caller: Caller, body: unknown): Promise<string | null> {
+async function projectAtStart(db: Database, caller: Caller, body: unknown, now: number): Promise<string | null> {
   if (!isRecord(body) || body.project === undefined) return null;
   const change = chatTagsChangeOf({ project: body.project });
   if (change === null) throw new ApiError(`project is a name of at most ${String(CHAT_TAG_MAX)} characters or null`, 400);
   if (typeof change.project !== 'string') return null;
   try {
-    return await projectTag(deps.db(), caller.owner, change.project, caller.session.userId, deps.now());
+    return await projectTag(db, caller.owner, change.project, caller.session.userId, now);
   } catch (err) {
     if (err instanceof TagLimit) throw new ApiError(`${err.message}. Use one of them.`, 409);
     throw err;
@@ -281,8 +281,7 @@ export async function createChat(deps: ChatsDeps, caller: Caller, body: unknown)
   const mentions = mentionsIn(wordsOnly(input.text), await mentionable(deps.db(), row, members, caller.session.userId));
   const first = { id: messageId, chat: id, seq: 1, role: 'user' as const, author: caller.session.userId, replyTo: null, answeredBy: null, body: sealBody(keys, caller.owner, id, messageId, bodyOf(input, mentions)), at: now };
   const sender = await callerSender(deps, caller);
-  const project = await projectAtStart(deps, caller, body);
-  await insertChat(deps.db(), row, first, members, project);
+  const project = await insertChat(deps.db(), row, first, members, (tx) => projectAtStart(tx, caller, body, now));
   deps.live?.chat(caller.owner, id);
   const tags = project === null ? NO_CHAT_TAGS : await tagsOfChat(deps.db(), id);
   const ctx = { chat: row, session: caller.session, ...sender, admin: isAdmin(caller), group: members.length > 0 };

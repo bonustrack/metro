@@ -72,6 +72,7 @@ describe('a live notice refreshes exactly what it names', () => {
 
   test('the list refreshes the list and its view, the access approvals and the routines their own lists', () => {
     expect(invalidated(after({ t: 'chats' }).client)).toEqual(['list', 'view']);
+    expect(invalidated(after({ t: 'chats', tags: true }).client)).toEqual(['list', 'chat', 'other', 'view']);
     expect(invalidated(after({ t: 'access' }).client)).toEqual(['access']);
     expect(invalidated(after({ t: 'routines' }).client)).toEqual(['routines', 'routine']);
   });

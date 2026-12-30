@@ -104,7 +104,7 @@ function useSwitching(member: Member): Switching {
     setPending((held) => ({ ...held, [key]: on }));
     setError(null);
     setMemberItem(member.membershipId, row.item, on)
-      .then((items) => keepMemberItem(client, member.membershipId, row.item, items))
+      .then((items) => { keepMemberItem(client, member.membershipId, row.item, items); })
       .catch((err: unknown) => { setError({ label, text: queryError(err, `Could not turn ${row.title} ${on ? 'on' : 'off'} for ${memberLabel(member)}.`) }); })
       .finally(() => { setPending((held) => Object.fromEntries(Object.entries(held).filter(([one]) => one !== key))); });
   };
