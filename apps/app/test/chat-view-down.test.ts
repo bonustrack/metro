@@ -126,7 +126,7 @@ function run(code: string): void {
 
 test('the new chat box stays, with the text typed in it, while a failed view or chat list is read again', () => {
   run(`
-empty({ 'discussions/ComposerControls': ['ChatControls'], 'discussions/ModelPicker': ['useSentModel'], 'discussions/NewChatProject': ['NewChatProject'], 'discussions/NewChatTabs': ['AgentTabs'], 'discussions/PrivateChatView': ['PrivateChatView'] });
+empty({ 'discussions/ComposerControls': ['ChatControls'], 'discussions/ModelPicker': ['useSentModel'], 'discussions/NewChatPreset': ['PresetChip'], 'discussions/NewChatProject': ['NewChatProject'], 'discussions/NewChatTabs': ['AgentTabs'], 'discussions/PrivateChatView': ['PrivateChatView'] });
 mock.module('./src/components/discussions/ChatTop.js', () => ({ CenteredSpinner: show('spinner') }));
 mock.module('./src/components/discussions/Composer.js', () => ({ Composer: show('box') }));
 const { NewChat } = await import('./src/components/discussions/NewChat.tsx');
@@ -144,7 +144,7 @@ empty({
   Dropdown: ['PointMenu'], 'ui/LineRow': ['LineRowSkeleton'], 'ui/NavRow': ['NavRow'], 'ui/InlineRename': ['useRenameEdit'],
   'discussions/ChatMenu': ['useChatActions', 'useRenameChat'], 'discussions/ChatRow': ['ChatRow'], 'discussions/ChatTop': ['titleOf'], 'discussions/ChatSectionHead': ['SectionHead', 'HEAD_TOP', 'HEAD_BOTTOM'],
   'discussions/PinDrag': ['PinItem', 'PinList'], 'discussions/SectionDrag': ['SectionItem', 'SectionList', 'sectionHandle', 'useFailedOrder'],
-  'discussions/UnreadFilter': ['UnreadFilter'], 'discussions/PhoneChatTop': ['ChatBar', 'ChatSearchField', 'OtherMatches'], 'shell/PhonePane': ['PhonePane'],
+  'discussions/UnreadFilter': ['UnreadFilter'], 'discussions/PhoneChatTop': ['ChatBar', 'ChatSearchField', 'OtherMatches'], 'shell/PhonePane': ['PhonePane', 'BAR_GAP'], 'board/Board': ['Board', 'BoardSkeleton'],
 });
 mock.module('./src/components/shell/ListPane.js', () => ({ ListPane: wrap }));
 mock.module('./src/components/ui/Skeleton.js', () => ({ Skeleton: show('skeleton'), SkeletonText: none }));

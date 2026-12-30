@@ -6,6 +6,7 @@ import { routeHash } from '@metro-labs/client/route';
 import { type Selection } from '@metro-labs/client/selection';
 import { Icon, type IconName } from '../Icon.js';
 import { LOGO_ASPECT, MetroLogo } from '../MetroLogo.js';
+import { RouteLink } from '../RouteLink.js';
 import { side } from '../ui/edges.js';
 import { useHover } from '../ui/hover.js';
 import { ghostColor, roundFrame, RoundLink } from '../ui/RoundButton.js';
@@ -42,6 +43,15 @@ function OpenPane({ shown }: { shown: boolean }): ReactNode {
   );
 }
 
+function HomeLogo(): ReactNode {
+  const palette = useKitPalette();
+  return (
+    <RouteLink to={routeHash({ kind: 'chat-home' })} label="Chats" style={roundFrame(palette, true)}>
+      <MetroLogo size={LOGO} color={palette.link} />
+    </RouteLink>
+  );
+}
+
 function NavCell({ children }: { children: ReactNode }): ReactNode {
   return <Column height={LINE_ROW} justify="center">{children}</Column>;
 }
@@ -67,17 +77,17 @@ function MiniSearch(): ReactNode {
   );
 }
 
-export function MiniPane({ selection, onLock }: { selection: Selection; onLock: () => void }): ReactNode {
+export function MiniPane({ selection, board = false, onLock }: { selection: Selection; board?: boolean; onLock: () => void }): ReactNode {
   const palette = useKitPalette();
   const [over, strip] = useHover();
   return (
     <Column width={MINI_WIDTH} border={{ right: side(palette.border) }} background={palette.bg} style={STICKY} onPointerEnter={strip.onHoverIn} onPointerLeave={strip.onHoverOut}>
       <Column height={CHAT_TOP_BAR} justify="center" align="center" border={{ bottom: side(palette.border) }}>
-        <OpenPane shown={over} />
+        {board ? <HomeLogo /> : <OpenPane shown={over} />}
       </Column>
       <Column weight={1} minHeight={0} align="center" padding={{ top: TOP_GAP }}>
         <NavCell>
-          <MiniLink label="New chat" icon="compose" to={routeHash({ kind: 'chat-home' })} selected={selection.kind === 'chat-new' || selection.kind === 'chat-home'} />
+          <MiniLink label="New chat" icon="compose" to={routeHash({ kind: board ? 'chat-new' : 'chat-home' })} selected={selection.kind === 'chat-new' || (selection.kind === 'chat-home' && !board)} />
         </NavCell>
         <NavCell>
           <MiniSearch />

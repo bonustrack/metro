@@ -1,5 +1,6 @@
 import { and, asc, eq, isNotNull, sql, type SQL } from 'drizzle-orm';
-import { DEFAULT_CHAT_STATUSES, knownTag, tagKey, viewWithTag, type ChatTagKind, type ChatTagUsage } from '@metro-labs/core/chat-tags';
+import { DEFAULT_CHAT_STATUSES, knownTag, tagKey, type ChatTagKind, type ChatTagUsage } from '@metro-labs/core/chat-tags';
+import { viewWithTag } from '@metro-labs/core/chat-view-tags';
 import { newId } from '@metro-labs/core/ids';
 import { chatTagLists, tagFor, tagNamed, tagOptions, type TagScope } from './chat-tags.js';
 import type { Database } from './client.js';

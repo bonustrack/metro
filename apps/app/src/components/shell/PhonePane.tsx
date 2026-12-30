@@ -12,7 +12,7 @@ import { PaneScroll } from './ListPane.js';
 import { belowBanner, webOnly } from '../../lib/style.js';
 
 const BAR_HEIGHT = 52;
-const BAR_GAP = 18;
+export const BAR_GAP = 18;
 const FADE = 8;
 const TOUCH = 8;
 const BACK_END = 8;
@@ -49,13 +49,13 @@ function BarFade({ top = 0 }: { top?: number }): ReactNode {
   );
 }
 
-export function PhonePane({ actions, children }: { actions: ReactNode; children: ReactNode }): ReactNode {
+export function PhonePane({ actions, fixed = false, children }: { actions: ReactNode; fixed?: boolean; children: ReactNode }): ReactNode {
   return (
     <Column weight={1} minHeight={0}>
       <Row height={BAR_HEIGHT} align="center" justify="end" gap={BAR_GAP} padding={{ x: PANE_GUTTER }}>{actions}</Row>
       <Column weight={1} minHeight={0}>
         <BarFade />
-        <PaneScroll top={FADE}>{children}</PaneScroll>
+        {fixed ? <Column weight={1} minHeight={0} padding={{ top: FADE }}>{children}</Column> : <PaneScroll top={FADE}>{children}</PaneScroll>}
       </Column>
     </Column>
   );

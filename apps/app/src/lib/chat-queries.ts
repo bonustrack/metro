@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { focusManager, queryOptions, useQuery, useQueryClient, type QueryClient, type QueryState, type UseQueryResult } from '@tanstack/react-query';
+import { focusManager, notifyManager, queryOptions, useQuery, useQueryClient, type QueryClient, type QueryState, type UseQueryResult } from '@tanstack/react-query';
 import { forOrganization } from '@metro-labs/client/auth/org-route';
 import { HttpError } from '@metro-labs/client/api/client';
 import { fetchChatSkills, type SkillChoice, type SkillSource } from '@metro-labs/client/api/chat-skills';
@@ -10,7 +10,10 @@ import type { Server, ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
 import { sameChatModel, type ChatModel, type SentModel } from '@metro-labs/core/chat';
 import { CHATS_LISTED_MAX, type ChatListView, type ChatTagOptions, type ChatTagUsage, type ChatTags, type ChatTagsChange } from '@metro-labs/core/chat-tags';
+import { chatViewWithTag } from '@metro-labs/core/chat-view-tags';
 import { replySettling, SETTLE_POLL_MS } from './chat-answered.js';
+import { chatsAfter, optionsAfter, type TagEdit } from './board-edits.js';
+import { shownView } from './chat-board.js';
 import { fileInputOf, pairFiles, type PickedFile } from './chat-files.js';
 import { pinOrder } from './chat-groups.js';
 import { handSent } from './chat-handover.js';
@@ -65,7 +68,10 @@ export function useChatsQuery(): UseQueryResult<Chat[]> {
   const key = chatsKey();
   const working = useLivePoll(WORKING_POLL_MS);
   const quiet = useLivePoll(LIST_POLL_MS);
-  const preview = (): boolean => previewDemand > 0 || client.getQueryData<ChatListView>(chatViewKey())?.fields?.includes('lastMessage') === true;
+  const preview = (): boolean => {
+    const view = client.getQueryData<ChatListView>(chatViewKey());
+    return previewDemand > 0 || (view !== undefined && shownView(view).fields?.includes('lastMessage') === true);
+  };
   return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), () => fetchChats(preview())), staleTime: 10_000, refetchInterval: (query) => (query.state.data?.some((chat) => chat.activity === 'working') === true ? working : quiet) });
 }
 
@@ -177,6 +183,29 @@ export function useTagUsageQuery(): UseQueryResult<ChatTagUsage> {
 export function keepTagUsage(client: QueryClient, usage: ChatTagUsage): void {
   client.setQueryData<ChatTagUsage>(tagUsageKey(), usage);
   Promise.all([refreshChats(client), client.invalidateQueries({ queryKey: chatViewKey() }), client.invalidateQueries({ queryKey: orgKey('chat') }), client.invalidateQueries({ queryKey: tagOptionsKey(), exact: true })]).catch(logError('chat tags refresh'));
+}
+
+export async function editTag(client: QueryClient, edit: TagEdit, save: () => Promise<ChatTagUsage>): Promise<void> {
+  const { kind, from, to } = edit;
+  const [chatsAt, optionsAt, viewAt] = [chatsKey(), tagOptionsKey(), chatViewKey()];
+  await Promise.all([chatsAt, optionsAt, viewAt].map((queryKey) => client.cancelQueries({ queryKey, exact: true })));
+  const before = { chats: client.getQueryData<Chat[]>(chatsAt), options: client.getQueryData<ChatTagOptions>(optionsAt), view: client.getQueryData<ChatListView>(viewAt) };
+  notifyManager.batch(() => {
+    client.setQueryData<Chat[]>(chatsAt, (now) => (now === undefined ? now : chatsAfter(now, edit)));
+    client.setQueryData<ChatTagOptions>(optionsAt, (now) => (now === undefined ? now : optionsAfter(now, edit)));
+    if (from !== null) client.setQueryData<ChatListView>(viewAt, (now) => (now === undefined ? now : chatViewWithTag(now, kind, from, to)));
+  });
+  try {
+    keepTagUsage(client, await save());
+  } catch (err) {
+    notifyManager.batch(() => {
+      client.setQueryData(chatsAt, before.chats);
+      client.setQueryData(optionsAt, before.options);
+      client.setQueryData(viewAt, before.view);
+    });
+    refreshChatList(client).catch(logError('chat list'));
+    throw err;
+  }
 }
 
 async function putTags(client: QueryClient, id: string, tags: ChatTags): Promise<void> {

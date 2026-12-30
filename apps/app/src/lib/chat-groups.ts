@@ -8,7 +8,7 @@ export const GROUP_BY_CHOICES: readonly ChatFieldKind[] = ['project', 'label', '
 
 export const GROUP_BY_LABELS: Record<ChatFieldKind, string> = { project: 'Project', label: 'Label', status: 'Status', priority: 'Priority' };
 
-const NO_GROUP_TITLES: Record<ChatFieldKind, string> = { project: 'No project', label: 'No label', status: 'No status', priority: 'No priority' };
+export const NO_GROUP_TITLES: Record<ChatFieldKind, string> = { project: 'No project', label: 'No label', status: 'No status', priority: 'No priority' };
 
 export type GroupSectionKey = `group:${string}`;
 
@@ -19,7 +19,7 @@ export interface ChatListSection {
   group?: ChatSectionKey;
 }
 
-const groupKeyOf = (by: ChatFieldKind, name: string | null): GroupSectionKey => `group:${by}:${name === null ? '' : encodeURIComponent(tagKey(name))}`;
+export const groupKeyOf = (by: ChatFieldKind, name: string | null): GroupSectionKey => `group:${by}:${name === null ? '' : encodeURIComponent(tagKey(name))}`;
 
 function namesInOrder(chats: readonly Chat[], by: ChatFieldKind, options: ChatTagOptions): string[] {
   const listed = tagNames(options, by);

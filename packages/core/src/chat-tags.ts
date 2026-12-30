@@ -96,7 +96,16 @@ export interface ChatFilter {
 export const CHAT_LIST_FIELDS = ['members', 'project', 'status', 'labels', 'priority', 'avatar', 'lastMessage'] as const;
 export type ChatListField = (typeof CHAT_LIST_FIELDS)[number];
 
+export interface ChatBoardView {
+  on: boolean;
+  columnBy: ChatFieldKind;
+  sort: ChatSort;
+  filters?: ChatFilter[];
+  fields?: ChatListField[];
+}
+
 export interface ChatListView {
+  board?: ChatBoardView;
   filters?: ChatFilter[];
   fields?: ChatListField[];
   groupBy: ChatGroupBy;
@@ -106,6 +115,8 @@ export interface ChatListView {
 }
 
 export const NO_CHAT_LIST_VIEW: ChatListView = { groupBy: null, sort: DEFAULT_CHAT_SORT, agents: [], sections: NO_SECTION_ORDERS };
+
+export const DEFAULT_CHAT_BOARD: ChatBoardView = { on: false, columnBy: 'status', sort: DEFAULT_CHAT_SORT };
 
 export const AGENT_ORDER_MAX = 200;
 
@@ -207,32 +218,23 @@ export function savedChatFields(raw: unknown): Pick<ChatListView, 'fields'> {
   return fields === null || fields.length === 0 ? {} : { fields };
 }
 
+export function chatBoardOf(raw: unknown): ChatBoardView | null {
+  if (!isRecord(raw) || typeof raw.on !== 'boolean') return null;
+  const columnBy = CHAT_FIELD_KINDS.find((kind) => kind === raw.columnBy);
+  const sort = chatSortOf(raw.sort);
+  if (columnBy === undefined || sort === null || optional(raw.filters, chatFiltersOf) === null || optional(raw.fields, chatFieldsOf) === null) return null;
+  return { on: raw.on, columnBy, sort, ...savedChatFilters(raw), ...savedChatFields(raw) };
+}
+
+export function savedChatBoard(raw: unknown): Pick<ChatListView, 'board'> {
+  const board = isRecord(raw) ? chatBoardOf(raw.board) : null;
+  return board === null ? {} : { board };
+}
+
 export const chatListViewOf = (raw: unknown): ChatListView =>
   isRecord(raw) && isChatGroupBy(raw.groupBy)
-    ? { groupBy: raw.groupBy, sort: chatSortOf(raw.sort) ?? DEFAULT_CHAT_SORT, agents: agentOrderOf(raw.agents) ?? [], sections: savedSectionOrders(raw.sections), ...savedChatFilters(raw), ...savedChatFields(raw) }
+    ? { groupBy: raw.groupBy, sort: chatSortOf(raw.sort) ?? DEFAULT_CHAT_SORT, agents: agentOrderOf(raw.agents) ?? [], sections: savedSectionOrders(raw.sections), ...savedChatFilters(raw), ...savedChatFields(raw), ...savedChatBoard(raw) }
     : NO_CHAT_LIST_VIEW;
-
-function parsedText(raw: string | null): unknown {
-  try {
-    return raw === null ? null : JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
-
-function replaced<T>(list: readonly T[], isOne: (item: T, name: string) => boolean, from: string, to: string | null, put: (item: T) => T): T[] | null {
-  if (!list.some((item) => isOne(item, from))) return null;
-  return list.filter((item) => isOne(item, from) || to === null || !isOne(item, to)).flatMap((item) => (!isOne(item, from) ? [item] : to === null ? [] : [put(item)]));
-}
-
-export function viewWithTag(raw: string | null, kind: ChatTagKind, from: string, to: string | null): string | null {
-  const saved = parsedText(raw);
-  if (!isRecord(saved)) return null;
-  const order = replaced(savedSectionOrders(saved)[kind], (key, name) => key !== null && tagKey(key) === tagKey(name), from, to, () => tagKey(to ?? ''));
-  const filters = replaced(savedChatFilters(saved).filters ?? [], (one, name) => one.field === kind && tagKey(one.value) === tagKey(name), from, to, (one) => ({ ...one, value: to ?? '' }));
-  if (order === null && filters === null) return null;
-  return JSON.stringify({ ...saved, ...(order === null ? {} : { [kind]: order }), ...(filters === null ? {} : { filters }) });
-}
 
 export const NO_CHAT_TAGS: ChatTags = { project: null, status: null, priority: null, labels: [] };
 export const NO_TAG_OPTIONS: ChatTagOptions = { projects: [], statuses: [], labels: [] };

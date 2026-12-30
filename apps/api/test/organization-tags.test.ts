@@ -144,6 +144,17 @@ describe('the projects, statuses and labels of an organization', () => {
     expect((await api('GET', '/api/chats/view', undefined, ANN)).body.view).not.toHaveProperty('filters');
   });
 
+  test('the filters of the board follow too', async () => {
+    await chatWith({ project: 'Website', labels: ['bug'] });
+    const board = { on: true, columnBy: 'project', sort: UPDATED, filters: [{ field: 'project', value: 'Website' }, { field: 'label', value: 'bug' }], fields: ['labels'] };
+    expect((await api('PUT', '/api/chats/view', { groupBy: null, board }, ANN)).status).toBe(200);
+    await api('PATCH', at('project', 'Website'), { name: 'Site' });
+    await api('DELETE', at('label', 'bug'));
+    expect((await api('GET', '/api/chats/view', undefined, ANN)).body.view).toMatchObject({ board: { ...board, filters: [{ field: 'project', value: 'Site' }] } });
+    await api('DELETE', at('project', 'Site'));
+    expect(((await api('GET', '/api/chats/view', undefined, ANN)).body.view as { board: object }).board).toEqual({ on: true, columnBy: 'project', sort: UPDATED, fields: ['labels'] });
+  });
+
   test('stops at the limit of a kind', async () => {
     await held.db.execute(sql`INSERT INTO chat_tags (id, owner, kind, name, created_at) SELECT 'label' || lpad(n::text, 6, '0'), ${TEST_OWNER}, 'label', 'label ' || n, n FROM generate_series(1, ${CHAT_TAGS_PER_KIND_MAX}) n`);
     expect((await api('POST', '/api/chat-tags/label', { name: 'one more' })).status).toBe(409);

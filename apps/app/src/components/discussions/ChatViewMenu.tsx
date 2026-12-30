@@ -14,16 +14,23 @@ import { ChatFilterMenu } from './ChatFilterMenu.js';
 import { CHAT_FIELD_ICONS } from './ChatRowFields.js';
 import { TAG_ICONS } from './ChatTags.js';
 import { Back, MenuHeading, MenuIcon, ValueRow } from './ViewMenuParts.js';
+import { isBoard, shownView, withBoard, withShownView } from '../../lib/chat-board.js';
 import { CHAT_FIELD_LABELS, hasChatField, toggleChatField } from '../../lib/chat-fields.js';
 import { GROUP_BY_CHOICES, GROUP_BY_LABELS } from '../../lib/chat-groups.js';
 import { changeChatView } from '../../lib/chat-queries.js';
 import { DIRECTION_LABELS, SORT_LABELS } from '../../lib/chat-sort.js';
+import { go } from '../../lib/nav.js';
+import { useSelection } from '../../lib/route-hash.js';
 import { useHeldDraft } from '../../lib/use-action.js';
 
 const MENU_WIDTH = 220;
 const NO_GROUPING = 'No grouping';
 
-type Page = 'view' | 'grouping' | 'sorting' | 'filter' | 'fields';
+const LAYOUT_LABELS = { chats: 'Chats', board: 'Board' } as const;
+
+const groupWords = (board: boolean): string => (board ? 'Column by' : 'Group by');
+
+type Page = 'view' | 'layout' | 'grouping' | 'sorting' | 'filter' | 'fields';
 
 const SORT_ICONS: Record<ChatSortBy, IconName> = { status: 'circleDashed', created: 'calendar', updated: 'clock', priority: 'flag' };
 const DIRECTION_ICONS: Record<ChatSortDirection, IconName> = { asc: 'arrowUp', desc: 'arrowDown' };
@@ -35,14 +42,24 @@ const styles = StyleSheet.create({
   menu: { minWidth: MENU_WIDTH },
 });
 
-function GroupingPage({ view, onPick }: { view: ChatListView; onPick: (next: ChatListView) => void }): ReactNode {
+function LayoutPage({ board, onPick }: { board: boolean; onPick: (board: boolean) => void }): ReactNode {
   return (
     <>
-      <MenuHeading text="Group by" />
+      <MenuHeading text="View" />
+      <DropdownMenuItem label={LAYOUT_LABELS.chats} icon={<MenuIcon name="chat" />} selected={!board} onPress={() => { onPick(false); }} />
+      <DropdownMenuItem label={LAYOUT_LABELS.board} icon={<MenuIcon name="board" />} selected={board} onPress={() => { onPick(true); }} />
+    </>
+  );
+}
+
+function GroupingPage({ view, board, onPick }: { view: ChatListView; board: boolean; onPick: (next: ChatListView) => void }): ReactNode {
+  return (
+    <>
+      <MenuHeading text={groupWords(board)} />
       {GROUP_BY_CHOICES.map((kind) => (
         <DropdownMenuItem key={kind} label={GROUP_BY_LABELS[kind]} icon={<MenuIcon name={TAG_ICONS[kind]} />} selected={view.groupBy === kind} onPress={() => { onPick({ ...view, groupBy: kind }); }} />
       ))}
-      <DropdownMenuItem label={NO_GROUPING} selected={view.groupBy === null} onPress={() => { onPick({ ...view, groupBy: null }); }} />
+      {board ? null : <DropdownMenuItem label={NO_GROUPING} selected={view.groupBy === null} onPress={() => { onPick({ ...view, groupBy: null }); }} />}
     </>
   );
 }
@@ -77,6 +94,18 @@ function FieldsPage({ view, onPick }: { view: ChatListView; onPick: (next: ChatL
   );
 }
 
+function RootPage({ view, board, onPage }: { view: ChatListView; board: boolean; onPage: (page: Page) => void }): ReactNode {
+  return (
+    <>
+      <ValueRow icon={board ? 'board' : 'chat'} label="View" value={board ? LAYOUT_LABELS.board : LAYOUT_LABELS.chats} onPress={() => { onPage('layout'); }} />
+      <ValueRow icon="layers" label={groupWords(board)} value={view.groupBy === null ? NO_GROUPING : GROUP_BY_LABELS[view.groupBy]} onPress={() => { onPage('grouping'); }} />
+      <ValueRow icon={DIRECTION_ICONS[view.sort.direction]} label="Sort by" value={SORT_LABELS[view.sort.by]} onPress={() => { onPage('sorting'); }} />
+      <ValueRow icon="funnel" label="Filter" count={view.filters?.length} onPress={() => { onPage('filter'); }} />
+      <ValueRow icon="eye" label="Fields" count={view.fields?.length} onPress={() => { onPage('fields'); }} />
+    </>
+  );
+}
+
 interface MenuProps {
   view: ChatListView;
   onChange: (next: ChatListView) => void;
@@ -85,9 +114,18 @@ interface MenuProps {
   side: MenuSide;
 }
 
-function ViewMenu({ view, onChange, onClose, room, side }: MenuProps): ReactNode {
+function ViewMenu({ view: saved, onChange: onSave, onClose, room, side }: MenuProps): ReactNode {
+  const board = isBoard(saved);
+  const view = shownView(saved);
+  const home = useSelection().kind === 'chat-home';
   const [page, setPage] = useState<Page>('view');
   const back = (): void => { setPage('view'); };
+  const onChange = (next: ChatListView): void => { onSave(withShownView(saved, next)); };
+  const layout = (next: boolean): void => {
+    onSave(withBoard(saved, next));
+    onClose();
+    if (!home) go({ kind: 'chat-home' });
+  };
   const group = (next: ChatListView): void => {
     onChange(next);
     onClose();
@@ -95,18 +133,13 @@ function ViewMenu({ view, onChange, onClose, room, side }: MenuProps): ReactNode
   return (
     <View accessibilityRole="menu" accessibilityLabel="View options" style={styles.menu}>
       {page === 'view' ? (
-        <>
-          <ValueRow icon="layers" label="Group by" value={view.groupBy === null ? NO_GROUPING : GROUP_BY_LABELS[view.groupBy]} onPress={() => { setPage('grouping'); }} />
-          <ValueRow icon={DIRECTION_ICONS[view.sort.direction]} label="Sort by" value={SORT_LABELS[view.sort.by]} onPress={() => { setPage('sorting'); }} />
-          <ValueRow icon="funnel" label="Filter" count={view.filters?.length} onPress={() => { setPage('filter'); }} />
-          <ValueRow icon="eye" label="Fields" count={view.fields?.length} onPress={() => { setPage('fields'); }} />
-        </>
+        <RootPage view={view} board={board} onPage={setPage} />
       ) : page === 'filter' ? (
         <ChatFilterMenu filters={view.filters ?? []} onChange={(filters) => { onChange({ ...view, filters }); }} onBack={back} room={room} side={side} />
       ) : (
         <>
           <Back onPress={back} />
-          {page === 'grouping' ? <GroupingPage view={view} onPick={group} /> : page === 'fields' ? <FieldsPage view={view} onPick={onChange} /> : <SortingPage view={view} onPick={onChange} />}
+          {page === 'layout' ? <LayoutPage board={board} onPick={layout} /> : page === 'grouping' ? <GroupingPage view={view} board={board} onPick={group} /> : page === 'fields' ? <FieldsPage view={view} onPick={onChange} /> : <SortingPage view={view} onPick={onChange} />}
         </>
       )}
     </View>
@@ -132,8 +165,8 @@ export function ViewOptions({ saved, children }: { saved: ChatListView; children
     draft.closed();
   };
   return (
-    <Controls.Provider value={{ opened: menu?.id, open, count: view.filters?.length ?? 0 }}>
-      {children(view, () => { draft.save({ ...view, filters: [] }); }, draft.error === null ? null : <Column padding={{ x: PANE_GUTTER }}><Text size="xs" color="danger">{draft.error}</Text></Column>)}
+    <Controls.Provider value={{ opened: menu?.id, open, count: shownView(view).filters?.length ?? 0 }}>
+      {children(view, () => { draft.save(withShownView(view, { ...shownView(view), filters: [] })); }, draft.error === null ? null : <Column padding={{ x: PANE_GUTTER }}><Text size="xs" color="danger">{draft.error}</Text></Column>)}
       {menu === null ? null : <DropdownPanels position={menu.position} close={close} menu={(_, room, side) => <ViewMenu view={view} onChange={draft.hold} onClose={close} room={room} side={side} />} />}
     </Controls.Provider>
   );
