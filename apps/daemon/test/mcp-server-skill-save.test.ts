@@ -2,13 +2,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mcpServerTools, skillSaveTool, skillTools, type SkillLabel } from '@metro-labs/http/mcp-server-tools';
+import { mcpServerTools, skillSaveTool } from '@metro-labs/http/mcp-server-tools';
 import { connectorTools, onConnectorToolsChanged, refreshConnectorTools } from '../src/mcp-server/connector-tools.ts';
 import { declaredGroup, ungated } from '../src/mcp/tool-catalog.ts';
 import { toolSchemaSignature } from '../src/mcp/tool-dispatch.ts';
 import { keepEnv } from './env.ts';
 import { toolSession as session } from './mcp-server-fixture.ts';
-import { serveRpc } from './serve.ts';
+import { serveRpc, type RpcCall } from './serve.ts';
+import { answerSkills, SKILL_METHODS, skillFile, type FakeSkill } from './skills-server.ts';
 
 const TOKEN = `mcp_${'k'.repeat(43)}`;
 const SAVED = { content: [{ type: 'text', text: 'Saved the new skill weekly, revision 1.' }], structuredContent: { name: 'weekly', revision: 1 } };
@@ -18,7 +19,7 @@ interface Fake {
   url: string;
   lists: number;
   calls: Record<string, unknown>[];
-  skills: SkillLabel[];
+  skills: FakeSkill[];
   answer: Record<string, unknown>;
   close: () => Promise<void>;
 }
@@ -27,21 +28,22 @@ let fake: Fake;
 let agents = '';
 const restoreEnv = keepEnv('METRO_AGENTS_DIR', 'METRO_MCP_SERVER_URL');
 
-const served = (skills: readonly SkillLabel[]): unknown[] => [...mcpServerTools([]), ...skillTools(skills), skillSaveTool()];
+const served = (): unknown[] => [...mcpServerTools([]), skillSaveTool()];
+const skill = (name: string, description: string): FakeSkill => ({ name, files: { 'SKILL.md': skillFile(name, description) } });
 
-function answerOf(made: Fake, body: { method: string; params: Record<string, unknown> }): unknown {
+function answerOf(made: Fake, body: RpcCall): unknown {
   if (body.method === 'tools/list') {
     made.lists += 1;
-    return { tools: served(made.skills) };
+    return { tools: served() };
   }
   made.calls.push(body.params);
-  if (made.answer === SAVED) made.skills = [...made.skills, { name: 'weekly', description: 'Writes the weekly report' }];
+  if (made.answer === SAVED) made.skills = [...made.skills, skill('weekly', 'Writes the weekly report')];
   return made.answer;
 }
 
 async function fakeServer(): Promise<Fake> {
   const made: Fake = { url: '', lists: 0, calls: [], skills: [], answer: SAVED, close: () => Promise.resolve() };
-  const http = await serveRpc((body) => ({ result: answerOf(made, body) }));
+  const http = await serveRpc((body) => (SKILL_METHODS.has(body.method) ? answerSkills(made.skills, body) : { result: answerOf(made, body) }));
   made.url = http.base;
   made.close = http.close;
   return made;
@@ -60,7 +62,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  fake.skills = [{ name: 'report', description: 'Writes the report' }];
+  fake.skills = [skill('report', 'Writes the report')];
   fake.calls.length = 0;
   fake.answer = SAVED;
   await refreshConnectorTools({ url: fake.url, token: TOKEN });

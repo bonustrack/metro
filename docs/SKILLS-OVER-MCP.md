@@ -83,23 +83,33 @@ write.
   skill and each load counts once. The tools stay in `tools/list`, as Anthropic asks, because a
   server cannot tell whether an app will load skills.
 
-### Step B: Metro's own agents become a client of it (planned, a box release)
+### Step B: Metro's own agents are a client of it (built 2026-12-31, reaches a box with its next update)
 
-The Agent SDK loads no MCP skill, so the daemon is the client. It reads `skills/list`,
-`skills/get` and `resources/read` from mcp.metro.box with the MCP token, checks each file against
-its digest, and gives its sessions (Claude, Codex and Gemini chats, the memory routine) the same
+The Agent SDK loads no MCP skill, so the daemon is the client (`mcp-server/skill-client.ts`). It
+gives its sessions (the agent's, Claude, Codex and Gemini chats, the memory routine) the same
 `skill` and `skill_file` tools, now its own instead of forwarded. The model still needs a tool to
 load a skill; `/<skill>` on metro.box keeps working.
 
-- The `x-metro-skills`, chat askers, thread and `by` marks travel in the same headers and `_meta`.
-- To add to an entry's `_meta` first: the revision and which files are executable, which the tools
-  answer today and the standard has no field for.
-- A daemon older than this keeps using the forwarded tools, so mcp.metro.box changes nothing for it.
+- **The tools** are built from `skills/list` with `skillTools`, at each tool refresh. A failed list
+  keeps the last ones. The two tools mcp.metro.box serves in `tools/list` are ignored.
+- **A load** sends `skills/get` and `resources/read` together, checks the file's size and SHA-256,
+  and answers. Two tries, since a skill can change between the two answers; then the tool answers
+  that Metro cannot be reached, never an unchecked file.
+- **The words are one copy** (`@metro-labs/http/skill-answers`), used by the daemon and by the
+  tools of mcp.metro.box. `apps/mcp/test/skill-client.test.ts` runs the daemon's client against the
+  real mcp.metro.box code and compares every answer with the served tool's.
+- **What only a box gets**: an entry's `_meta` carries `box.metro/revision` and
+  `box.metro/executable` (the standard has no field for either), and its list keeps the names the
+  standard refuses and the skills over 16 MiB. An outside app gets neither.
+- The `x-metro-skills`, chat askers, thread and `by` marks travel in the same headers and `_meta`,
+  so a use is counted as before: one `SKILL.md` read, one row.
+- **mcp.metro.box must be deployed before a box takes this version.** An older daemon keeps using
+  the served tools, so nothing changes for it.
 
 ### Step C: cleanup, once every agent runs step B
 
-The daemon's forwarding of `skill` and `skill_file` goes. mcp.metro.box keeps both tools for the
-apps above until they load the standard.
+mcp.metro.box stops offering `skill` and `skill_file` to boxes. It keeps both for the apps above
+until they load the standard.
 
 ## The tools
 

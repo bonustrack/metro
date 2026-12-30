@@ -146,6 +146,15 @@ describe('skills over MCP', () => {
     expect(JSON.stringify((await ask(key, 'tools/call', { name: 'skill', arguments: { name: 'odd--name' } })).result)).toContain('Do the task.');
   });
 
+  test('only a box gets the revision, the executable files and the names the standard refuses', async () => {
+    const files = [{ path: 'SKILL.md', bytes: manifest('odd--name') }, { path: 'run.sh', bytes: Buffer.from('echo hi\n'), executable: true }];
+    await addSkill(held.db, { id: 'skill000005', name: 'odd--name', revision: 4, files, agents: [BOX, 'remote00001'] });
+    const meta = (entries: Entry[]): unknown[][] => entries.map((entry) => [entry.frontmatter.name, (entry as Entry & { _meta?: unknown })._meta]);
+    expect(meta(await list(box.token))).toContainEqual(['odd--name', { 'box.metro/revision': 4, 'box.metro/executable': ['run.sh'] }]);
+    expect(meta(await list(key)).every((row) => row[1] === undefined)).toBe(true);
+    expect(await names(key)).not.toContain('odd--name');
+  });
+
   test('a key without the connectors scope gets no skill', async () => {
     const { token } = await createAgentToken(held.db, { owner: OWNER, agent: 'remote00001', label: 'Memory', createdBy: 'user_01TEST', now: Date.now(), scopes: ['memory'] });
     expect(await list(token)).toEqual([]);

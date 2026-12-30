@@ -1,14 +1,13 @@
 import { createHash } from 'node:crypto';
 import { errMsg, log } from '@metro-labs/core/log';
 import { SKILL_MD } from '@metro-labs/core/skill-check';
+import { SKILL_EXECUTABLE_META, SKILL_REVISION_META, skillAddress, skillUri } from '@metro-labs/http/skill-answers';
 import type { AgentSkill } from '@metro-labs/connectors/db/skills';
 import { fileType, textOf } from '@metro-labs/connectors/skill-files';
 import type { BuiltinSkill } from './builtin-skills.js';
 import type { McpIdentity } from './identity.js';
 import { INVALID_PARAMS, RpcError } from './rpc-error.js';
-import { fileUri, recordUse, type HeldSkills, type SkillDeps } from './skills.js';
-
-export const SKILLS_EXTENSION = 'io.modelcontextprotocol/skills';
+import { recordUse, type HeldSkills, type SkillDeps } from './skills.js';
 
 const STANDARD_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const RESERVED_NAME = 'anthropic-skills';
@@ -25,12 +24,14 @@ export interface SkillEntry {
   uri: string;
   frontmatter: Record<string, unknown>;
   resources: { uri: string; digest: string; size: number }[];
+  _meta?: Record<string, unknown>;
 }
 
 export interface SkillReader {
   deps: SkillDeps;
   identity: McpIdentity;
   held: HeldSkills | null;
+  box: boolean;
 }
 
 const servable = (skill: AgentSkill): boolean => STANDARD_NAME.test(skill.name) && skill.name !== RESERVED_NAME;
@@ -38,22 +39,24 @@ const servable = (skill: AgentSkill): boolean => STANDARD_NAME.test(skill.name) 
 const small = (entry: SkillEntry): boolean => entry.resources.reduce((sum, file) => sum + file.size, 0) <= TOTAL_MAX;
 
 const entryOf = (name: string, meta: Record<string, unknown>, files: readonly ServedFile[]): SkillEntry => ({
-  uri: fileUri(name, SKILL_MD),
+  uri: skillUri(name, SKILL_MD),
   frontmatter: meta,
-  resources: files.map((file) => ({ uri: fileUri(name, file.path), digest: `sha256:${file.sha256}`, size: file.size })),
+  resources: files.map((file) => ({ uri: skillUri(name, file.path), digest: `sha256:${file.sha256}`, size: file.size })),
 });
 
 const builtinEntry = (skill: BuiltinSkill): SkillEntry => entryOf(skill.name, skill.meta, [{ path: SKILL_MD, sha256: createHash('sha256').update(skill.source).digest('hex'), size: skill.source.length }]);
 
 async function ownEntry(reader: SkillReader, skill: AgentSkill): Promise<SkillEntry> {
   const doc = await reader.deps.skills.doc(reader.identity.owner, skill);
-  return entryOf(skill.name, doc.meta, doc.files);
+  const entry = entryOf(skill.name, doc.meta, doc.files);
+  if (!reader.box) return entry;
+  return { ...entry, _meta: { [SKILL_REVISION_META]: skill.revision, [SKILL_EXECUTABLE_META]: doc.files.filter((file) => file.executable).map((file) => file.path) } };
 }
 
 async function listedEntry(reader: SkillReader, skill: AgentSkill): Promise<SkillEntry[]> {
   try {
     const entry = await ownEntry(reader, skill);
-    return small(entry) ? [entry] : [];
+    return reader.box || small(entry) ? [entry] : [];
   } catch (err) {
     log.warn({ skill: skill.id, err: errMsg(err) }, 'mcp: a skill could not be read for skills/list');
     return [];
@@ -62,25 +65,14 @@ async function listedEntry(reader: SkillReader, skill: AgentSkill): Promise<Skil
 
 export async function skillEntries(reader: SkillReader): Promise<SkillEntry[]> {
   const { own, builtins } = reader.held ?? NONE;
-  const entries = await Promise.all(own.filter(servable).map((skill) => listedEntry(reader, skill)));
+  const entries = await Promise.all(own.filter((skill) => reader.box || servable(skill)).map((skill) => listedEntry(reader, skill)));
   return [...builtins.map(builtinEntry), ...entries.flat()];
-}
-
-function addressOf(uri: unknown): { name: string; path: string } | null {
-  const match = typeof uri === 'string' ? /^skill:\/\/([^/]+)\/(.+)$/.exec(uri) : null;
-  if (match === null) return null;
-  try {
-    const address = { name: decodeURIComponent(match[1] ?? ''), path: decodeURIComponent(match[2] ?? '') };
-    return fileUri(address.name, address.path) === uri ? address : null;
-  } catch {
-    return null;
-  }
 }
 
 const unknown = (what: string): RpcError => new RpcError(INVALID_PARAMS, `Unknown ${what}: this server has nothing at that address for you.`);
 
 export async function skillEntry(reader: SkillReader, uri: unknown): Promise<SkillEntry> {
-  const address = addressOf(uri);
+  const address = skillAddress(uri);
   if (address?.path !== SKILL_MD) throw unknown('skill');
   const { own, builtins } = reader.held ?? NONE;
   const builtin = builtins.find((skill) => skill.name === address.name);
@@ -102,11 +94,9 @@ async function fileOf(reader: SkillReader, name: string, path: string): Promise<
 }
 
 export async function skillResource(reader: SkillReader, uri: unknown, params: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const address = addressOf(uri);
+  const address = skillAddress(uri);
   if (address === null) throw unknown('resource');
   const { skill, bytes } = await fileOf(reader, address.name, address.path);
   if (address.path === SKILL_MD) recordUse(reader.deps, reader.identity, skill, params);
-  const text = textOf(bytes);
-  const exact = text !== null && Buffer.from(text, 'utf8').equals(bytes);
-  return { uri, mimeType: fileType(address.path), ...(exact ? { text } : { blob: bytes.toString('base64') }) };
+  return { uri, mimeType: fileType(address.path), ...(textOf(bytes) !== null ? { text: bytes.toString('utf8') } : { blob: bytes.toString('base64') }) };
 }

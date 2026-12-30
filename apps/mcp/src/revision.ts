@@ -1,17 +1,13 @@
 import type { IncomingHttpHeaders } from 'node:http';
 import { isRecord } from '@metro-labs/core/is-record';
 import { METRO_VERSION } from '@metro-labs/core/version';
+import { CAPABILITIES_KEY, MODERN_VERSION, NAMED_BY, SERVER_INFO_KEY, VERSION_KEY } from '@metro-labs/http/mcp-revision';
 import { INVALID_PARAMS, METHOD_NOT_FOUND, RpcError } from './rpc-error.js';
 
-export const MODERN_VERSION = '2026-07-28';
 export const LEGACY_VERSIONS: readonly string[] = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
-const VERSION_KEY = 'io.modelcontextprotocol/protocolVersion';
-const CAPABILITIES_KEY = 'io.modelcontextprotocol/clientCapabilities';
-const SERVER_INFO_KEY = 'io.modelcontextprotocol/serverInfo';
 const HEADER_MISMATCH = -32020;
 const UNSUPPORTED_VERSION = -32022;
-const NAMED_BY: ReadonlyMap<unknown, string> = new Map([['tools/call', 'name'], ['prompts/get', 'name'], ['resources/read', 'uri']]);
 const ENCODED = /^=\?base64\?([A-Za-z0-9+/]*={0,2})\?=$/;
 
 export const SERVER_INFO = { name: 'metro', version: METRO_VERSION };
