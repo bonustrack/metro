@@ -11,6 +11,7 @@ import { newAgentKey, readAgentKey, saveAgentKey } from '../src/connectors/agent
 import { setTrainCallBackend } from '../src/stations/train-call.ts';
 import { expirePrompts, forgetAllPrompts, pendingPrompts } from '../src/approvals/pending.ts';
 import { approvalAgentOf, approvalLinkOf, setApprovalAgent } from '../src/approvals/link.ts';
+import { setPolicies } from '../src/policy/policy.ts';
 import { promptNotice } from '../src/mcp/permission-prompt.ts';
 import { MCP_INSTRUCTIONS } from '../src/mcp/instructions.ts';
 import { approvalsCall, type PageAnswer } from './channel-asks-harness.ts';
@@ -197,6 +198,45 @@ describe('a Claude Code permission prompt relayed by metro', () => {
       expect((await pageCall('POST', '/bcdem', { decision: 'deny' })).status).toBe(200);
     } finally {
       setDisabledAccounts(new Set());
+    }
+  });
+
+  test('never posts from an account the owner made read only, not even the pointer to the page', async () => {
+    setPolicies('channel', [[{ kind: 'channel', station: 'telegram-bot', account: TG }, { write: 'deny' }]]);
+    try {
+      await ask('bcdep', { line: LINE, text: 'read only' });
+      await said(LINE, OWNER_SENDER, 'yes bcdep');
+      expect((await pageCall('GET', '')).body.approvals).toEqual([expect.objectContaining({ id: 'bcdep', line: null })]);
+      expect((await pageCall('POST', '/bcdep', { decision: 'deny' })).status).toBe(200);
+      await settle(50);
+      expect(sends()).toEqual([]);
+    } finally {
+      setPolicies('channel', []);
+    }
+  });
+
+  test('a message on a read only account does not move the link away from a chat Metro may write in', async () => {
+    const readOnly = 'tb000000002';
+    const away = `metro://telegram-bot/${readOnly}/-100999`;
+    setAgentMap({ [`telegram-bot/${TG}`]: AGENT, [`telegram-bot/${readOnly}`]: AGENT }, { [AGENT]: 'Andy' });
+    setPolicies('channel', [[{ kind: 'channel', station: 'telegram-bot', account: readOnly }, { write: 'deny' }]]);
+    try {
+      await said(away, `metro://telegram-bot/${readOnly}/user/5`, 'news in a public group');
+      await ask('bcdeq', { text: 'to the chat before' }, 'Bash');
+      expect(sends().map((args) => args.line)).toEqual([LINE]);
+      setDisabledAccounts(new Set([`telegram-bot/${TG}`]));
+      await said(away, `metro://telegram-bot/${readOnly}/user/5`, 'more news');
+      await ask('bcder', { text: 'nowhere to post' }, 'Bash');
+      expect(sends()).toHaveLength(1);
+      setDisabledAccounts(new Set());
+      await said(LINE, OWNER_SENDER, 'back where Metro may write');
+      await ask('bcdes', { text: 'here again' }, 'Bash');
+      expect(sends().map((args) => args.line)).toEqual([LINE, LINE]);
+      for (const id of ['bcdeq', 'bcder', 'bcdes']) expect((await pageCall('POST', `/${id}`, { decision: 'deny' })).status).toBe(200);
+    } finally {
+      setDisabledAccounts(new Set());
+      setPolicies('channel', []);
+      setAgentMap({ [`telegram-bot/${TG}`]: AGENT }, { [AGENT]: 'Andy' });
     }
   });
 

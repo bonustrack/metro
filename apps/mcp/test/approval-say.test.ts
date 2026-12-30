@@ -90,6 +90,19 @@ describe('POST /v1/approvals/say', () => {
     expect(sent).toEqual([]);
   });
 
+  test('is refused where the owner blocked sending, and posted again once it is allowed', async () => {
+    const setPolicy = (policy: string | null) =>
+      held.db.update(connectorAgents).set({ policy }).where(and(eq(connectorAgents.connector, CONNECTOR), eq(connectorAgents.agent, agent.row.agent)));
+    for (const blocked of [{ write: 'deny' }, { tools: { send: 'deny' } }]) {
+      await setPolicy(JSON.stringify(blocked));
+      expect((await say(NOTICE)).status).toBe(409);
+    }
+    expect(sent).toEqual([]);
+    await setPolicy(null);
+    expect((await say(NOTICE)).status).toBe(200);
+    expect(sent).toHaveLength(1);
+  });
+
   test('a connector that does not take the message is a 503', async () => {
     vendor.state.called = () => ({ content: [{ type: 'text', text: 'chat not found' }], isError: true });
     const res = await say(NOTICE);

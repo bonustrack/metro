@@ -1,11 +1,13 @@
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { z } from 'zod';
 import type { InboundRelay } from '../channels/inbound.js';
+import { log } from '@metro-labs/core/log';
 import { Line } from '@metro-labs/core/lines';
 import { SAY_TOOL_RE, type ApprovalSay } from '@metro-labs/http/mcp-server-protocol';
 import { sayInConnectorChat } from '../mcp-server/link.js';
 import { cancelPrompt, holdPrompt, type Answered, type Behavior, type TellChat } from '../approvals/pending.js';
-import { lineReceives } from '../agents/map.js';
+import { accountFromLine, lineReceives } from '../agents/map.js';
+import { policyFor } from '../policy/policy.js';
 import { metroCall } from './ctx.js';
 import { promptNotice } from './permission-prompt.js';
 
@@ -23,7 +25,16 @@ type PermissionRequest = z.infer<typeof PermissionRequestSchema>;
 
 const trainOf = (line: string): string => line.split('/')[2] ?? '';
 
+export function linePosts(line: string): boolean {
+  const target = accountFromLine(line);
+  return target === undefined || policyFor({ kind: 'channel', station: target.station, account: target.accountId }, { name: 'send', group: 'write' }) !== 'deny';
+}
+
 export async function metroSend(line: string, text: string): Promise<void> {
+  if (!linePosts(line)) {
+    log.info({ station: trainOf(line) }, 'approvals: the owner blocks sending on this channel, so Metro posts nothing there');
+    return;
+  }
   await metroCall(trainOf(line), 'send', { line, text });
 }
 
@@ -69,6 +80,10 @@ export function relayLine(deps: PromptLineDeps, requestId: string): string | und
   }
   if (!lineReceives(line)) {
     deps.log('permission_request: the known chat does not receive messages now, so no link is posted; it waits on metro.box', requestId);
+    return undefined;
+  }
+  if (!linePosts(line)) {
+    deps.log('permission_request: the owner blocks sending on the known chat, so no link is posted; it waits on metro.box', requestId);
     return undefined;
   }
   return line;

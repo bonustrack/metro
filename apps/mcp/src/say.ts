@@ -7,6 +7,7 @@ import { failureText } from '@metro-labs/connectors/db/errors';
 import { approvalLinks } from './asks.js';
 import { withCredential } from './credential.js';
 import type { McpDeps } from './deps.js';
+import { connectorAccess } from './policy.js';
 import { callVendorTool } from './vendor.js';
 
 const SEND_TOOL = 'send';
@@ -32,6 +33,7 @@ async function textOf(deps: McpDeps, identity: AgentKeyRow, notice: McpSay): Pro
 export async function sayInChat(deps: McpDeps, identity: AgentKeyRow, notice: McpSay): Promise<void> {
   const assigned = (await deps.store.assigned(identity)).find((row) => row.connector.id === notice.connector);
   if (assigned === undefined) throw new ApiError('That connector is not assigned to this agent.', 404);
+  if (connectorAccess(assigned).decide(SEND_TOOL, {}) === 'deny') throw new ApiError('Sending is blocked on that connector for this agent.', 409);
   if (!(await deps.events.hears(identity, notice.connector))) throw new ApiError('That connector sends this agent no events.', 409);
   const text = await textOf(deps, identity, notice);
   const answer = await withCredential(deps, identity, notice.connector, (vendor) => callVendorTool(vendor, SEND_TOOL, { chat_id: notice.chat, text }, deps.callFetch), assigned.connector);
