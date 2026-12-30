@@ -46,7 +46,7 @@ keep() {
   fi
   read -r running working <<<"$(health "$name")" || true
   current=$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "runner-$name" 2>/dev/null) || current=none
-  wanted+=("$runners:$installed" "$runners:$current")
+  wanted+=("$runners:$installed")
   version=$installed
   if [[ $running =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}-beta\.[0-9]{1,6}$ ]]; then
     version=$running
@@ -70,6 +70,7 @@ keep() {
     rm -f "$state/$name.since"
     changed=yes
   else
+    wanted+=("$runners:$current")
     say "$name" "runner-$name could not start $version: ${failed##*$'\n'}"
   fi
 }
@@ -82,6 +83,8 @@ for home in /srv/agents/*/; do
 done
 
 [ "$changed" = yes ] || exit 0
+in_use=$(docker ps -a --format '{{.Image}}')
+mapfile -t -O "${#wanted[@]}" wanted <<<"$in_use"
 docker image ls --format '{{.Repository}}:{{.Tag}}' "$runners" | while read -r picture; do
   printf '%s\n' "${wanted[@]}" | grep -qxF -- "$picture" || docker image rm "$picture" >/dev/null 2>&1 || true
 done
