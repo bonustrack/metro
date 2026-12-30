@@ -4,29 +4,21 @@ import { FORWARD_META, SKILL_FILE_TOOL, SKILL_TOOL } from '@metro-labs/core/skil
 import type { ToolGroup } from '@metro-labs/core/stations/types';
 import { TOOL_CALL, TOOL_SEARCH } from '@metro-labs/http/mcp-server-protocol';
 import { mcpServerTools, type McpServerTool } from '@metro-labs/http/mcp-server-tools';
+import { CALL_TIMEOUT_MS, errorResult, LIST_TIMEOUT_MS, NOT_SET_UP, UNAVAILABLE, type ConnectorResult } from './answers.js';
 import { askServer, type ServerAnswer, type ServerDeps } from './rpc.js';
+import { readSkillTools } from './skill-client.js';
 
 export const SKILL_TOOLS: ReadonlySet<string> = new Set([SKILL_TOOL, SKILL_FILE_TOOL]);
 export const SERVER_TOOLS: ReadonlySet<string> = new Set([TOOL_SEARCH, TOOL_CALL, ...SKILL_TOOLS]);
 
-export const CALL_TIMEOUT_MS = 120_000;
-const LIST_TIMEOUT_MS = 15_000;
 const REFRESH_MS = 5 * 60_000;
 export const FORWARD_MAX = 8;
 const FORWARD_NAME = /^[a-z0-9_]{1,32}$/;
 
-export const NOT_SET_UP = 'Connectors are not set up on this agent yet: it links to its organization once an admin of the organization opens its page on metro.box. Try again after that.';
-export const UNAVAILABLE = 'mcp.metro.box is unavailable, try again.';
-
-export interface ConnectorResult {
-  [key: string]: unknown;
-  content: unknown[];
-  isError?: boolean;
-}
-
 const FALLBACK = mcpServerTools(null);
 let current: McpServerTool[] = FALLBACK;
 let forwarded: McpServerTool[] = [];
+let skills: McpServerTool[] = [];
 let version = 0;
 let reserved: ReadonlySet<string> = new Set();
 const clashes = new Set<string>();
@@ -83,13 +75,13 @@ function forwardedOf(tools: readonly unknown[]): McpServerTool[] {
   return kept;
 }
 
-function servedTools(result: unknown): { tools: McpServerTool[]; forwarded: McpServerTool[] } | null {
+function servedTools(result: unknown, skillTools: readonly McpServerTool[]): { tools: McpServerTool[]; forwarded: McpServerTool[] } | null {
   const tools: unknown[] = isRecord(result) && Array.isArray(result.tools) ? result.tools : [];
   const named = (name: string): unknown => tools.find((tool) => isRecord(tool) && tool.name === name);
   const picked = FALLBACK.map((fallback) => toolOf(named(fallback.name), fallback));
   if (!picked.every((tool): tool is McpServerTool => tool !== null)) return null;
   const marks = forwardedOf(tools);
-  return { tools: [...picked, ...[...SKILL_TOOLS].flatMap((name) => servedToolOf(named(name))), ...marks], forwarded: marks };
+  return { tools: [...picked, ...skillTools, ...marks], forwarded: marks };
 }
 
 export const servedTool = (name: string): boolean => current.some((tool) => tool.name === name);
@@ -113,8 +105,9 @@ function changed(): void {
 }
 
 export async function refreshConnectorTools(deps: ServerDeps = {}): Promise<boolean> {
-  const answer = await askServer('tools/list', {}, LIST_TIMEOUT_MS, deps);
-  const served = answer.ok ? servedTools(answer.result) : null;
+  const [answer, read] = await Promise.all([askServer('tools/list', {}, LIST_TIMEOUT_MS, deps), readSkillTools(deps)]);
+  skills = read ?? skills;
+  const served = answer.ok ? servedTools(answer.result, skills) : null;
   if (served === null) {
     if (!answer.ok && answer.reason !== 'unset') log.debug({ reason: answer.reason }, 'mcp-server: the connector tool list could not be read');
     return false;
@@ -146,8 +139,6 @@ export function watchConnectorTools(everyMs = REFRESH_MS): () => void {
     timer = null;
   };
 }
-
-export const errorResult = (text: string): ConnectorResult => ({ content: [{ type: 'text', text }], isError: true });
 
 function resultOf(name: string, answer: ServerAnswer): ConnectorResult {
   if (answer.ok) {

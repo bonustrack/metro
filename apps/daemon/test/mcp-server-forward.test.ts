@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { log } from '@metro-labs/core/log';
-import { mcpServerTools, memoryTool, skillTools } from '@metro-labs/http/mcp-server-tools';
+import { mcpServerTools, memoryTool } from '@metro-labs/http/mcp-server-tools';
 import { startAgentMemory, stopAgentMemory } from '../src/agent-memory/agent-memory.ts';
 import { OLD_MEMORY_LEFT } from '../src/agent-memory/old-memory.ts';
 import { forgetChatCalls, noteChatCall } from '../src/mcp-server/chat-askers.ts';
@@ -15,6 +15,7 @@ import { FakeMemoryApi, memoryBox, memoryDeps } from './agent-memory-helper.ts';
 import { keepEnv } from './env.ts';
 import { toolSession as session } from './mcp-server-fixture.ts';
 import { serveRpc } from './serve.ts';
+import { answerSkills, SKILL_METHODS, skillFile, type FakeSkill } from './skills-server.ts';
 
 const TOKEN = `mcp_${'f'.repeat(43)}`;
 const FORWARD = { 'box.metro/forward': true };
@@ -23,6 +24,7 @@ interface Fake {
   url: string;
   calls: Record<string, unknown>[];
   tools: unknown[];
+  skills: FakeSkill[];
   close: () => Promise<void>;
 }
 
@@ -31,8 +33,12 @@ let agents = '';
 const restoreEnv = keepEnv('METRO_AGENTS_DIR', 'METRO_MCP_SERVER_URL');
 
 async function fakeServer(): Promise<Fake> {
-  const made: Fake = { url: '', calls: [], tools: [], close: () => Promise.resolve() };
+  const made: Fake = { url: '', calls: [], tools: [], skills: [], close: () => Promise.resolve() };
   const http = await serveRpc((body) => {
+    if (SKILL_METHODS.has(body.method)) {
+      if (body.method === 'resources/read') made.calls.push({ name: body.params.uri, _meta: body.params._meta });
+      return answerSkills(made.skills, body);
+    }
     if (body.method === 'tools/call') made.calls.push(body.params);
     return { result: body.method === 'tools/list' ? { tools: made.tools } : { content: [{ type: 'text', text: "Here's the content of /memories/MEMORY.md (revision 3) with line numbers:" }] } };
   });
@@ -153,7 +159,8 @@ describe('a forwarded call', () => {
   });
 
   test('from a metro.box chat names the people its message works for on tool_search, skill, skill_file and memory; the agent session names nobody', async () => {
-    fake.tools = served(memoryTool(), ...skillTools([{ name: 'deploy', description: 'Deploys' }]));
+    fake.tools = served(memoryTool());
+    fake.skills = [{ name: 'deploy', files: { 'SKILL.md': skillFile('deploy', 'Deploys'), 'run.sh': 'echo\n' } }];
     await refreshConnectorTools(deps());
     const calls = [
       { name: 'tool_search', arguments: { query: 'notion' } },
@@ -161,6 +168,7 @@ describe('a forwarded call', () => {
       { name: 'skill_file', arguments: { name: 'deploy', path: 'run.sh' } },
       { name: 'memory', arguments: { command: 'view', path: '/memories' } },
     ];
+    const reached = ['tool_search', 'skill://deploy/SKILL.md', 'skill://deploy/run.sh', 'memory'];
     const chat = await session(true);
     const runner = await session(false);
     try {
@@ -169,15 +177,16 @@ describe('a forwarded call', () => {
         await chat.client.callTool({ ...call, _meta: { 'claudecode/toolUseId': `toolu_chat_${String(i)}` } });
       }
       const fromChat = fake.calls.splice(0);
-      expect(fromChat.map((call) => call.name)).toEqual(calls.map((call) => call.name));
+      expect(fromChat.map((call) => call.name)).toEqual(reached);
       for (const call of fromChat) expect(call._meta).toMatchObject({ 'box.metro/chat': { users: ['user_01ALICE'] } });
       for (const [i, call] of calls.entries()) {
         noteChatCall(`toolu_own_${String(i)}`, ['user_01ALICE']);
         await runner.client.callTool({ ...call, _meta: { 'claudecode/toolUseId': `toolu_own_${String(i)}` } });
       }
-      expect(fake.calls.map((call) => call.name)).toEqual(calls.map((call) => call.name));
+      expect(fake.calls.map((call) => call.name)).toEqual(reached);
       for (const call of fake.calls) expect(JSON.stringify(call._meta ?? {})).not.toContain('box.metro/chat');
     } finally {
+      fake.skills = [];
       forgetChatCalls();
       await chat.close();
       await runner.close();

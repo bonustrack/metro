@@ -10,8 +10,10 @@ import { readBodyBytes } from '@metro-labs/http/api-http';
 import { MEMORY_TOOL, SESSIONS_TOOL } from '@metro-labs/http/mcp-server-protocol';
 import { sessionsTool } from '@metro-labs/http/mcp-server-tools';
 import { agentMemory } from '../agent-memory/agent-memory.js';
-import { callConnectorTool, errorResult, forwardedTool, type ConnectorResult } from '../mcp-server/connector-tools.js';
+import { errorResult, type ConnectorResult } from '../mcp-server/answers.js';
+import { forwardedTool } from '../mcp-server/connector-tools.js';
 import { servedMemory } from '../mcp-server/rules.js';
+import { callSkillTool } from '../mcp-server/skill-client.js';
 import { forwardCall, OLD_MEMORY_TOOL, OLD_MEMORY_TOOLS } from './forward-tools.js';
 import { authenticate, runWithIdentity } from './request-identity.js';
 
@@ -35,7 +37,7 @@ const structuredOf = (result: ConnectorResult): { structuredContent?: Record<str
 const answered = (result: ConnectorResult): CallToolResult => ({ content: [{ type: 'text', text: textOf(result) }], ...structuredOf(result), ...(result.isError === true ? { isError: true } : {}) });
 
 function routineCall(name: string, args: Record<string, unknown>): Promise<ConnectorResult> {
-  if (name === SKILL_TOOL) return callConnectorTool(SKILL_TOOL, args, {}, ROUTINE_USE);
+  if (name === SKILL_TOOL) return callSkillTool(SKILL_TOOL, args, ROUTINE_USE);
   if ((name === MEMORY_TOOL || name === SESSIONS_TOOL) && forwardedTool(MEMORY_TOOL) !== undefined) return forwardCall(name, args, { thread: null, routine: true });
   return Promise.resolve(errorResult(OLD_MEMORY_TOOLS.has(name) ? OLD_MEMORY_TOOL : `unknown tool: ${name}`));
 }

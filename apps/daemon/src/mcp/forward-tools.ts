@@ -3,7 +3,8 @@ import { SKILL_SAVE_TOOL, SKILL_THREAD_META, skillUseOf, type SkillThread } from
 import { chatCallMeta, MEMORY_TOOL, MEMORY_WRITER_META } from '@metro-labs/http/mcp-server-protocol';
 import { agentMemory } from '../agent-memory/agent-memory.js';
 import { OLD_MEMORY_LEFT } from '../agent-memory/old-memory.js';
-import { callConnectorTool, errorResult, refreshConnectorTools, type ConnectorResult } from '../mcp-server/connector-tools.js';
+import { errorResult, type ConnectorResult } from '../mcp-server/answers.js';
+import { callConnectorTool, refreshConnectorTools } from '../mcp-server/connector-tools.js';
 
 export const OLD_MEMORY_TOOLS: ReadonlySet<string> = new Set(['memory_write', 'memory_edit', 'memory_delete', 'memory_move']);
 

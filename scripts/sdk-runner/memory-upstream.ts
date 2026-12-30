@@ -2,12 +2,13 @@ import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { skillDocument } from '../../packages/core/src/skill-check.ts';
-import { mcpServerTools, memoryTool, skillTools } from '../../packages/http/src/mcp-server-tools.ts';
+import { answerSkills, SKILL_METHODS, type FakeSkill } from '../../apps/daemon/test/skills-server.ts';
+import { mcpServerTools, memoryTool } from '../../packages/http/src/mcp-server-tools.ts';
 import { MEMORY_RULES } from '../../apps/mcp/src/memory-section.ts';
 
 const skillFile = (name: string): ReturnType<typeof skillDocument> => skillDocument(readFileSync(fileURLToPath(new URL(`../../packages/cli/skills/${name}`, import.meta.url)), 'utf8'));
 const RULES = skillFile('METRO.md').body.trim();
-const MEMORY_SKILL = skillFile('MEMORY.md');
+const SKILLS: FakeSkill[] = [{ name: 'memory', files: { 'SKILL.md': readFileSync(fileURLToPath(new URL('../../packages/cli/skills/MEMORY.md', import.meta.url)), 'utf8') } }];
 const ROOT = '/memories';
 
 export interface MemoryCall {
@@ -94,7 +95,6 @@ const text = (body: string, isError = false): Record<string, unknown> => ({ cont
 function toolCall(up: MemoryUpstream, now: () => number, params: Record<string, unknown>): Record<string, unknown> {
   const args = (params.arguments ?? {}) as Args;
   const meta = (params._meta ?? {}) as Record<string, unknown>;
-  if (params.name === 'skill') return args.name === 'memory' ? text(`Skill memory, one of Metro's own skills, from metro.box.\n\n${MEMORY_SKILL.body}`) : text('This agent has no skill of that name.', true);
   if (params.name !== 'memory') return text('No connector is set up for this agent.', true);
   const call: MemoryCall = { t: now(), command: String(args.command), path: String(args.path ?? args.old_path ?? ''), thread: meta['box.metro/thread'], writer: meta['box.metro/writer'], chat: meta['box.metro/chat'], text: JSON.stringify(args).slice(0, 300) };
   up.calls.push(call);
@@ -106,7 +106,7 @@ function toolCall(up: MemoryUpstream, now: () => number, params: Record<string, 
 }
 
 function answer(up: MemoryUpstream, now: () => number, method: string, params: Record<string, unknown>): Record<string, unknown> {
-  if (method === 'tools/list') return { tools: [...mcpServerTools([]), ...skillTools([], [{ name: 'memory', description: String(MEMORY_SKILL.meta.description ?? '') }]), memoryTool()] };
+  if (method === 'tools/list') return { tools: [...mcpServerTools([]), memoryTool()] };
   if (method === 'tools/call') return toolCall(up, now, params);
   if (method === 'metro/rules') return { rules: RULES };
   if (method !== 'metro/memory') return {};
@@ -121,7 +121,7 @@ export async function startMemoryUpstream(port: number, seed: Record<string, str
     req.on('data', (chunk: Buffer) => { raw += chunk.toString('utf8'); });
     req.on('end', () => {
       const body = JSON.parse(raw) as { id: number; method: string; params?: Record<string, unknown> };
-      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: body.id, result: answer(up, now, body.method, body.params ?? {}) }));
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: body.id, ...(SKILL_METHODS.has(body.method) ? answerSkills(SKILLS, { ...body, params: body.params ?? {} }) : { result: answer(up, now, body.method, body.params ?? {}) }) }));
     });
   });
   await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', () => resolve()));

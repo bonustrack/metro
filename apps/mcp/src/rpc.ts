@@ -15,12 +15,13 @@ import { runMemoryTool } from './memory.js';
 import { memorySection } from './memory-section.js';
 import { runSessionsTool } from './sessions.js';
 import { runSkillSave } from './skill-save.js';
-import { LEGACY_VERSIONS, MODERN_VERSION, modernResult, privately, SERVER_INFO } from './revision.js';
+import { LEGACY_VERSIONS, modernResult, privately, SERVER_INFO } from './revision.js';
 import { METHOD_NOT_FOUND, RpcError } from './rpc-error.js';
-import { skillEntries, skillEntry, skillResource, SKILLS_EXTENSION, type SkillReader } from './skill-resources.js';
+import { skillEntries, skillEntry, skillResource, type SkillReader } from './skill-resources.js';
 import { agentSkillTools, heldSkills, runSkillTool, SKILL_TOOLS } from './skills.js';
 import type { Held, Wanted } from './token.js';
 import { errorResult, type ToolResult } from './tool-result.js';
+import { MODERN_VERSION, SKILLS_EXTENSION } from '@metro-labs/http/mcp-revision';
 import { mcpServerTools, memoryTool, skillSaveTool, type McpServerTool } from '@metro-labs/http/mcp-server-tools';
 import { approvalPlace, instructionsFor, mayUseConnectors, mayUseMemory, TOOL_CALL, TOOL_SEARCH } from './tools.js';
 
@@ -164,8 +165,9 @@ const discover = (identity: McpIdentity): Reply =>
 
 async function skillReader(ctx: RpcContext, params: Record<string, unknown>): Promise<SkillReader> {
   const { deps, identity } = ctx;
-  if (!mayUseConnectors(identity)) return { deps, identity, held: null };
-  return { deps, identity, held: await heldSkills(deps, identity, builtinSkills(ctx), (await turnOf(ctx, params)).access, ctx.held.skills) };
+  const box = !keyHeld(identity);
+  if (!mayUseConnectors(identity)) return { deps, identity, box, held: null };
+  return { deps, identity, box, held: await heldSkills(deps, identity, builtinSkills(ctx), (await turnOf(ctx, params)).access, ctx.held.skills) };
 }
 
 async function skillResult(ctx: RpcContext, method: string, params: Record<string, unknown>): Promise<Reply> {

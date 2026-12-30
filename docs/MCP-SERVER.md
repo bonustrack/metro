@@ -432,7 +432,7 @@ The server sends a pending approval again every minute, so the daemon keeps the 
 already posted in chat (`<agents dir>/mcp-approvals.json`, a day at most): after a restart
 it holds such an approval again on the chat it was posted to, without posting it twice.
 
-The daemon also forwards the agent's `tool_search`, `tool_call`, `skill` and `skill_file` as JSON-RPC `tools/call`
+The daemon also forwards the agent's `tool_search` and `tool_call` (`skill` and `skill_file` are the daemon's own since 2026-12-31, read with the skills standard, `docs/SKILLS-OVER-MCP.md`, Step B) as JSON-RPC `tools/call`
 to `<url>/` with the MCP token (120 s per call), returns the server's `result` as it came,
 and answers a tool error itself when the agent is not enrolled ("Connectors are not set up
 on this agent") or the server cannot be reached ("mcp.metro.box is unavailable, try

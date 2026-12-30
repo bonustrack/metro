@@ -38,7 +38,9 @@ import {
 } from './request-identity.js';
 import { str } from '@metro-labs/core/str';
 import { channelArgsError, channelScopeDenied, dispatchListChannels } from './channel-tool.js';
-import { callConnectorTool, connectorToolsVersion, errorResult, forwardedTool, SERVER_TOOLS, servedTool, SKILL_TOOLS, type ConnectorResult } from '../mcp-server/connector-tools.js';
+import { callConnectorTool, connectorToolsVersion, forwardedTool, SERVER_TOOLS, servedTool, SKILL_TOOLS } from '../mcp-server/connector-tools.js';
+import { errorResult, type ConnectorResult } from '../mcp-server/answers.js';
+import { callSkillTool } from '../mcp-server/skill-client.js';
 import { skillUseMeta, skillUseOf } from '@metro-labs/core/skill-use';
 import { markChatCalls } from '../mcp-server/chat-marks.js';
 import { callAskers } from '../mcp-server/chat-askers.js';
@@ -282,7 +284,7 @@ async function skillToolCall(req: CallRequest, args: Record<string, unknown>, ho
   if (!servedTool(name)) return errorResult(`unknown tool: ${name}`);
   const { by } = skillUseOf(req.params);
   const use = skillUseMeta({ thread: callThread(req.params, hooks.chat === true), by });
-  return callConnectorTool(name, args, {}, { ...use, ...askersMeta(await forwardAskers(req, hooks)) });
+  return callSkillTool(name, args, { ...use, ...askersMeta(await forwardAskers(req, hooks)) });
 }
 
 async function searchToolCall(req: CallRequest, args: Record<string, unknown>, hooks: ToolHooks): Promise<ConnectorResult> {

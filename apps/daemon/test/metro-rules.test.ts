@@ -14,6 +14,7 @@ import { handleMemoryEndpoint } from '../src/mcp/memory-endpoint.ts';
 import { handleRulesEndpoint, metroRules, type RulesDeps } from '../src/mcp/rules-endpoint.ts';
 import { keepEnv } from './env.ts';
 import { serveApi, serveRpc, type Served } from './serve.ts';
+import { answerSkills, marksOf, skillFile } from './skills-server.ts';
 
 const TOKEN = `mcp_${'r'.repeat(43)}`;
 const KEY = `mk_${'q'.repeat(43)}`;
@@ -111,7 +112,8 @@ describe('the memory routine endpoint', () => {
     process.env.METRO_AGENTS_DIR = dir;
     process.env.METRO_MCP_SERVER_URL = mcpUrl;
     writeFileSync(join(dir, 'mcp-token'), `${TOKEN}\n`);
-    answer = () => ({ result: { content: [{ type: 'text', text: 'Skill memory, one of Metro\'s own skills.' }] } });
+    const skills = [{ name: 'memory', files: { 'SKILL.md': skillFile('memory', 'Memory', 'Keep notes.') } }];
+    answer = (method, params) => answerSkills(skills, { id: 1, method, params });
     try {
       const res = await fetch(`${base}/mcp/memory`, {
         method: 'POST',
@@ -119,9 +121,9 @@ describe('the memory routine endpoint', () => {
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'skill', arguments: { name: 'memory' } } }),
       });
       const body = (await res.json()) as { result: { content: { text: string }[]; isError?: boolean } };
-      expect(body.result.content[0]?.text).toBe("Skill memory, one of Metro's own skills.");
-      expect(seen.at(-1)?.params).toEqual({ name: 'skill', arguments: { name: 'memory' }, _meta: { 'box.metro/by': 'model' } });
-      answer = () => ({ result: { content: [{ type: 'text', text: 'This agent has no skill named memory.' }], isError: true } });
+      expect(body.result.content[0]?.text).toBe("Skill memory, one of Metro's own skills, from metro.box.\n\nKeep notes.");
+      expect(seen.filter((call) => call.method === 'resources/read').map((call) => marksOf({ id: 1, ...call }))).toEqual([{ 'box.metro/by': 'model' }]);
+      skills.length = 0;
       const refused = await fetch(`${base}/mcp/memory`, {
         method: 'POST',
         headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
