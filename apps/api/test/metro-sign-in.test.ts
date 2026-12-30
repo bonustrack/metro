@@ -112,7 +112,7 @@ describe('signing in with Google, called by Metro itself', () => {
     const state = to.searchParams.get('state') ?? '';
     const code = h.fake.issue({ provider: 'google', claims: claimsOf('google')(to.searchParams.get('nonce') ?? '', h.clock.now), challenge: to.searchParams.get('code_challenge') ?? '', key: 'right' });
     const exchanged = h.fake.exchanges.length;
-    const tampered = `${state.slice(0, -2)}${state.endsWith('A') ? 'B' : 'A'}A`;
+    const tampered = `${state.startsWith('A') ? 'B' : 'A'}${state.slice(1)}`;
     expect(await landedAt(`code=${code}&state=${encodeURIComponent(tampered)}`)).toEqual({ status: 302, location: EXPIRED });
     expect(await landedAt(`code=${code}`)).toEqual({ status: 302, location: EXPIRED });
     expect(await landedAt(`error=access_denied&state=${encodeURIComponent(tampered)}`)).toEqual({ status: 302, location: EXPIRED });
@@ -164,7 +164,7 @@ describe('signing in with Google, called by Metro itself', () => {
     const state = victim.searchParams.get('state') ?? '';
     expect(state).toMatch(/^v1\.[A-Za-z0-9_-]+$/);
     const callback = (s: string, code = 'x'): Promise<Response> => fetch(`${h.base}/api/auth/callback?code=${code}&state=${encodeURIComponent(s)}`, { redirect: 'manual' });
-    const tampered = `${state.slice(0, -2)}${state.endsWith('A') ? 'B' : 'A'}A`;
+    const tampered = `${state.startsWith('A') ? 'B' : 'A'}${state.slice(1)}`;
     expect((await callback(tampered)).headers.get('location')).toBe(EXPIRED);
     expect((await landedAt('error=access_denied&state=v1.forged')).location).toBe(EXPIRED);
     const code = h.fake.issue({ provider: 'google', claims: claimsOf('google')(victim.searchParams.get('nonce') ?? '', h.clock.now), challenge: victim.searchParams.get('code_challenge') ?? '', key: 'right' });

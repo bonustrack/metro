@@ -1,12 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readJsonBody } from '@metro-labs/http/api-http';
+import type { ChatTagKind } from '@metro-labs/core/chat-tags';
 import type { KeySource } from '@metro-labs/http/user-token';
 import { handleTable, ID, type TableRoute } from '../server-route.js';
 import { ephemeralTicket } from './ephemeral.js';
 import { createChat, listChats, listChatTitles, readChatWindow, type ChatsDeps } from './read.js';
 import { reportReply } from './report.js';
 import { answerRead, readAskOf } from './since.js';
-import { changeChatTags, listChatTags } from './tags.js';
+import { addOrgTag, changeChatTags, listChatTags, listTagUsage, removeOrgTag, renameOrgTag } from './tags.js';
 import { readChatView, readFavoriteModels, saveChatView, saveFavoriteModel } from './view.js';
 import { changeChat, markChat, orderPinnedChats, pinChat, placeChat, postMessage, removeChat, retryTicket, watchTicket } from './write.js';
 
@@ -17,6 +18,8 @@ export interface ChatsApiDeps extends ChatsDeps {
 }
 
 const body = (req: IncomingMessage): Promise<unknown> => readJsonBody(req, BODY_MAX);
+
+const kindOf = (raw: string | undefined): ChatTagKind => (raw === 'project' || raw === 'status' ? raw : 'label');
 
 const ROUTES: TableRoute<ChatsApiDeps>[] = [
   {
@@ -83,6 +86,21 @@ const ROUTES: TableRoute<ChatsApiDeps>[] = [
   {
     path: /^\/api\/chat-tags\/?$/,
     methods: { GET: (deps, caller) => listChatTags(deps, caller) },
+  },
+  {
+    path: /^\/api\/chat-tags\/usage$/,
+    methods: { GET: (deps, caller) => listTagUsage(deps, caller) },
+  },
+  {
+    path: /^\/api\/chat-tags\/(project|status|label)$/,
+    methods: { POST: async (deps, caller, [kind], req) => addOrgTag(deps, caller, kindOf(kind), await body(req)) },
+  },
+  {
+    path: /^\/api\/chat-tags\/(project|status|label)\/([^/]{1,400})$/,
+    methods: {
+      PATCH: async (deps, caller, [kind, name = ''], req) => renameOrgTag(deps, caller, kindOf(kind), name, await body(req)),
+      DELETE: (deps, caller, [kind, name = '']) => removeOrgTag(deps, caller, kindOf(kind), name),
+    },
   },
   {
     path: new RegExp(`^/api/chats/${ID}/tags$`),

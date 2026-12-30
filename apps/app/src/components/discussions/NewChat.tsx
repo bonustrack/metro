@@ -30,12 +30,12 @@ import { effortFor, keepEffort, type EffortChoice } from '../../lib/chat-effort.
 import { fileInputOf, fileMaxOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { handSent } from '../../lib/chat-handover.js';
 import { useSiblingChats } from '../../lib/chat-link-choices.js';
-import { changeChatTags, changeChatView, chatGate, holdSent, putChat, skillsSourceOf, useBoxStatus, useChatsQuery, useChatViewQuery, useReachableGate } from '../../lib/chat-queries.js';
+import { changeChatTags, changeChatView, chatGate, holdSent, putChat, skillsSourceOf, useBoxStatus, useChatsQuery, useChatViewQuery, useReachableGate, useTagOptionsQuery } from '../../lib/chat-queries.js';
 import { logError } from '../../lib/log.js';
 import { useIsNarrow, useIsTouch } from '../../lib/media.js';
 import { go, goInstead } from '../../lib/nav.js';
 import { agentUsage, arrangeAgents, inOrder, keepAgent, lastAgent } from '../../lib/new-chat-agents.js';
-import { keepProject, lastProject } from '../../lib/new-chat-project.js';
+import { keepProject, lastProject, startProject } from '../../lib/new-chat-project.js';
 import { privateAllowed, type PrivateChatSession } from '../../lib/private-chat.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
 import { hideRailTip } from '../../lib/rail-tip-store.js';
@@ -190,7 +190,10 @@ function Start({ boxes, saved, initial, onPrivate }: StartProps): ReactNode {
   const [picked, setPicked] = useState<string | null>(() => firstAgent(boxes, initial));
   const [effort, setEffort] = useState<EffortChoice>(null);
   const [model, setModel] = useState<ModelChoice>(null);
-  const [project, setProject] = useState<string | null>(lastProject);
+  const [chosen, setChosen] = useState<string | null | undefined>(undefined);
+  const [kept] = useState(lastProject);
+  const known = useTagOptionsQuery().data?.projects;
+  const project = chosen === undefined ? startProject(kept, known) : chosen;
   const [wantsPrivate, setWantsPrivate] = useState(false);
   const [order, setOrder] = useAgentOrder(boxes, saved);
   const view = useChatViewQuery().data ?? NO_CHAT_LIST_VIEW;
@@ -229,7 +232,7 @@ function Start({ boxes, saved, initial, onPrivate }: StartProps): ReactNode {
     setOrder(next);
     changeChatView(client, { ...view, agents: next }).catch(logError('agent order'));
   };
-  const options = <StartOptions narrow={narrow} ephemeral={ephemeral} canHide={canHide} project={project} onProject={(next) => { setProject(next); keepProject(next); }} onPrivate={() => { setWantsPrivate((now) => !now); }} />;
+  const options = <StartOptions narrow={narrow} ephemeral={ephemeral} canHide={canHide} project={project} onProject={(next) => { setChosen(next); keepProject(next); }} onPrivate={() => { setWantsPrivate((now) => !now); }} />;
   return (
     <Column gap={12}>
       {narrow ? options : null}

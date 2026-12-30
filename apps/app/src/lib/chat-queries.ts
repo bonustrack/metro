@@ -4,12 +4,12 @@ import { forOrganization } from '@metro-labs/client/auth/org-route';
 import { HttpError } from '@metro-labs/client/api/client';
 import { fetchChatSkills, type SkillChoice, type SkillSource } from '@metro-labs/client/api/chat-skills';
 import { fetchChatTitles, type ChatTitle } from '@metro-labs/client/api/chat-titles';
-import { fetchChatTagOptions, fetchChatView, fetchFavoriteModels, orderFavoriteModels, saveChatTags, saveChatView, saveFavoriteModel } from '@metro-labs/client/api/chat-tags';
+import { fetchChatTagOptions, fetchChatTagUsage, fetchChatView, fetchFavoriteModels, orderFavoriteModels, saveChatTags, saveChatView, saveFavoriteModel } from '@metro-labs/client/api/chat-tags';
 import { changeChat, fetchChat, fetchChats, markChatUnread, postChatMessage, type Chat, type ChatActivity, type ChatChange, type ChatMessage, type ChatPage, type ChatPlace } from '@metro-labs/client/api/chats';
 import type { Server, ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
 import { sameChatModel, type ChatModel, type SentModel } from '@metro-labs/core/chat';
-import { CHATS_LISTED_MAX, type ChatListView, type ChatTagOptions, type ChatTags, type ChatTagsChange } from '@metro-labs/core/chat-tags';
+import { CHATS_LISTED_MAX, type ChatListView, type ChatTagOptions, type ChatTagUsage, type ChatTags, type ChatTagsChange } from '@metro-labs/core/chat-tags';
 import { replySettling, SETTLE_POLL_MS } from './chat-answered.js';
 import { fileInputOf, pairFiles, type PickedFile } from './chat-files.js';
 import { pinOrder } from './chat-groups.js';
@@ -37,6 +37,7 @@ const chatsKey = (): string[] => orgKey('chats');
 const chatTitlesKey = (): string[] => orgKey('chats', 'titles');
 const chatKey = (id: string): string[] => orgKey('chat', id);
 const tagOptionsKey = (): string[] => orgKey('chat-tags');
+const tagUsageKey = (): string[] => orgKey('chat-tags', 'usage');
 const chatViewKey = (): string[] => orgKey('chat-view');
 const favoritesKey = (): string[] => orgKey('chat-view', 'favorites');
 
@@ -160,12 +161,22 @@ export async function saveChat(client: QueryClient, id: string, change: ChatChan
 }
 
 export async function refreshChatList(client: QueryClient): Promise<void> {
-  await Promise.all([refreshChats(client), client.invalidateQueries({ queryKey: chatViewKey() })]);
+  await Promise.all([refreshChats(client), client.invalidateQueries({ queryKey: chatViewKey() }), client.invalidateQueries({ queryKey: tagOptionsKey() })]);
 }
 
 export function useTagOptionsQuery(): UseQueryResult<ChatTagOptions> {
   const key = tagOptionsKey();
   return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), fetchChatTagOptions), staleTime: 30_000 });
+}
+
+export function useTagUsageQuery(): UseQueryResult<ChatTagUsage> {
+  const key = tagUsageKey();
+  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), fetchChatTagUsage), refetchOnMount: 'always' });
+}
+
+export function keepTagUsage(client: QueryClient, usage: ChatTagUsage): void {
+  client.setQueryData<ChatTagUsage>(tagUsageKey(), usage);
+  Promise.all([refreshChats(client), client.invalidateQueries({ queryKey: chatViewKey() }), client.invalidateQueries({ queryKey: orgKey('chat') }), client.invalidateQueries({ queryKey: tagOptionsKey(), exact: true })]).catch(logError('chat tags refresh'));
 }
 
 async function putTags(client: QueryClient, id: string, tags: ChatTags): Promise<void> {

@@ -662,12 +662,25 @@ Project (again similar than stage.box)".
   (`chats.project`, `chats.status`, `chat_labels`). A name is one line of 24 characters at most
   (`cleanChatTag`), 200 names per kind per organization (409 beyond). Names are plain text, not
   sealed: they are shared by the whole organization, like its agents' names. A name nobody uses
-  stays in the list; nothing renames or deletes one yet.
+  stays in the list until an admin deletes it.
+- **An admin creates, renames and deletes the names on Organization** (Less, 2026-12-31;
+  `components/OrganizationTags.tsx`, `db/chat-tag-edits.ts`): Projects, Statuses and Labels, each
+  name with its number of chats. The number counts every chat of the organization, private chats
+  too, and is the same for everyone; members read the lists and change nothing there. A list of
+  more than 9 names shows 8, then Show all. A rename follows every chat; a delete leaves the chats
+  without the name. Both also change the saved filters and section orders of every person
+  (`viewWithTag`), so no filter keeps a name that is gone. A name that matches one the organization
+  has (`knownTag`) is refused (409), old lines in chats keep the old name, and every open page is
+  told (`live.everyone`). A new chat no longer starts in a remembered project that is gone
+  (`startProject`), or it would make the project again. Anyone still creates a name by typing it in
+  a chat.
 - **Every organization starts with four statuses, each with an emoji** (Less, 2026-12-17:
   "It should be To-do", "an emoji on the default names"; `DEFAULT_CHAT_STATUSES`: "🎯 To-do",
   "🚧 In progress", "🔍 In review", "✅ Done"). They are not rows: `tagOptions` lists them first
   (`withDefaultStatuses`, the stored spelling when the organization has one), and the row is made
-  when a chat first uses one. Projects and labels start empty. **A name typed without its emoji
+  when a chat first uses one. The first time an admin changes the statuses on Organization, the four
+  become rows and `organizations.own_statuses` is set: from then on the list is exactly the rows, so
+  a default that was renamed or deleted never comes back. Projects and labels start empty. **A name typed without its emoji
   finds the name that has one** (`knownTag`: the same name whatever the case, else a name equal
   once its leading emoji is left out), in the picker and on the api, so "done" from a person or
   the agent sets "✅ Done" and never makes a second name.

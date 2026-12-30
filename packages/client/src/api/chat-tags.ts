@@ -1,5 +1,5 @@
 import { favoriteModelsOf, type ChatModel } from '@metro-labs/core/chat';
-import { chatListViewOf, chatTagOptionsOf, chatTagsOf, type ChatListView, type ChatTagOptions, type ChatTags, type ChatTagsChange } from '@metro-labs/core/chat-tags';
+import { chatListViewOf, chatTagOptionsOf, chatTagsOf, chatTagUsageOf, type ChatListView, type ChatTagKind, type ChatTagOptions, type ChatTagUsage, type ChatTags, type ChatTagsChange } from '@metro-labs/core/chat-tags';
 import { builtInDaemon } from '../auth/daemon.js';
 import { isRecord } from '../read.js';
 import { call, JSON_HEADERS } from './client.js';
@@ -12,6 +12,24 @@ export interface SavedChatTags {
 export async function fetchChatTagOptions(): Promise<ChatTagOptions> {
   return chatTagOptionsOf(await call({ method: 'GET', base: `${builtInDaemon()}/api/chat-tags` }));
 }
+
+function usageOf(body: unknown): ChatTagUsage {
+  const usage = chatTagUsageOf(body);
+  if (usage === null) throw new Error('metro.box returned an unexpected answer.');
+  return usage;
+}
+
+const tagsUrl = (path: string): string => `${builtInDaemon()}/api/chat-tags/${path}`;
+
+const tagUrl = (kind: ChatTagKind, name: string): string => tagsUrl(`${kind}/${encodeURIComponent(name)}`);
+
+export const fetchChatTagUsage = async (): Promise<ChatTagUsage> => usageOf(await call({ method: 'GET', base: tagsUrl('usage') }));
+
+export const createOrgTag = async (kind: ChatTagKind, name: string): Promise<ChatTagUsage> => usageOf(await call({ method: 'POST', base: tagsUrl(kind), headers: JSON_HEADERS, body: JSON.stringify({ name }) }));
+
+export const renameOrgTag = async (kind: ChatTagKind, name: string, to: string): Promise<ChatTagUsage> => usageOf(await call({ method: 'PATCH', base: tagUrl(kind, name), headers: JSON_HEADERS, body: JSON.stringify({ name: to }) }));
+
+export const deleteOrgTag = async (kind: ChatTagKind, name: string): Promise<ChatTagUsage> => usageOf(await call({ method: 'DELETE', base: tagUrl(kind, name) }));
 
 export async function saveChatTags(chat: string, change: ChatTagsChange): Promise<SavedChatTags> {
   const body = await call({ method: 'PUT', base: `${builtInDaemon()}/api/chats/${chat}/tags`, headers: JSON_HEADERS, body: JSON.stringify(change) });
