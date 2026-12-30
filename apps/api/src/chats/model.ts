@@ -91,10 +91,11 @@ export const senderOf = (person: Person | undefined): { name: string; email: str
 
 export const highest = (all: readonly (ChatAccess | null | undefined)[]): ChatAccess | null => (all.includes('write') ? 'write' : all.includes('read') ? 'read' : null);
 
-export const memberAccess = (chat: ChatRow, user: string, { seats, roles, held }: Reach): ChatAccess | null =>
-  chat.createdBy === user
-    ? 'write'
-    : highest([chat.shared === 'organization' ? chat.orgAccess : null, seats.find((seat) => seat.user === user)?.access, ...roles.filter((seat) => held.has(seat.role)).map((seat) => seat.access)]);
+export const memberAccess = (chat: ChatRow, user: string, { agent, seats, roles, held }: Reach): ChatAccess | null => {
+  if (!agent) return null;
+  if (chat.createdBy === user) return 'write';
+  return highest([chat.shared === 'organization' ? chat.orgAccess : null, seats.find((seat) => seat.user === user)?.access, ...roles.filter((seat) => held.has(seat.role)).map((seat) => seat.access)]);
+};
 
 export const guestAccess = (user: string, seats: readonly ChatSeat[]): ChatAccess | null => seats.find((seat) => seat.guest && seat.user === user)?.access ?? null;
 

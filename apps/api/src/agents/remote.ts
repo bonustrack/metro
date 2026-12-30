@@ -12,7 +12,7 @@ import { approvalStore, type ApprovalRow } from '@metro-labs/connectors/db/mcp-a
 import { STORE_CONNECTOR_KEY, storeNames, storeOfConnector, storePreview } from '@metro-labs/connectors/db/memory-stores';
 import { sealKey } from '@metro-labs/connectors/memory-model';
 import { agents, connectorAgents, connectors } from '../db/schema.js';
-import { accessOf, mayConnector, mayStore, type Access } from '../roles/access.js';
+import { accessOf, mayAgent, mayConnector, mayStore, type Access } from '../roles/access.js';
 
 export interface RemoteDeps {
   db: () => Database;
@@ -72,8 +72,9 @@ function scopesOf(body: unknown, fallback: TokenScope[] | null): TokenScope[] {
   return TOKEN_SCOPES.filter((scope) => raw.includes(scope));
 }
 
-export async function agentTokens(deps: RemoteDeps, owner: string, agent: string): Promise<{ tokens: TokenView[] }> {
+export async function agentTokens(deps: RemoteDeps, session: Session, owner: string, agent: string): Promise<{ tokens: TokenView[] }> {
   const db = deps.db();
+  if (!mayAgent(await accessOf(db, session), agent)) throw noAgent();
   await agentKind(db, owner, agent);
   return { tokens: (await listAgentTokens(db, owner, agent)).map(tokenView) };
 }
@@ -155,6 +156,7 @@ export function mayAnswer(access: Access, row: Pick<ApprovalRow, 'connector'>): 
 
 async function shownApprovals(deps: RemoteDeps, db: Database, session: Session, identity: { owner: string; agent: string }): Promise<ApprovalRow[]> {
   const access = await accessOf(db, session);
+  if (!mayAgent(access, identity.agent)) throw noAgent();
   return (await approvalStore(() => db).pending(identity, deps.now())).filter((row) => mayAnswer(access, row));
 }
 

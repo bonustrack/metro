@@ -13,6 +13,7 @@ import { keysOf, type Caller } from '../chats/read.js';
 import type { ChatKeys } from '../chats/model.js';
 import { chatAgentOf, peopleOf } from '../db/chats.js';
 import { deleteRoutine, insertRoutine, lastRunsOf, routineCount, routineOf, routinesOf, runsOf, updateRoutine, type RoutineChange, type RoutinePause, type RoutineRow, type RunRow } from '../db/routines.js';
+import { accessOf, mayAgent } from '../roles/access.js';
 import { handleTable, ID, type TableRoute } from '../server-route.js';
 import { addMemoryRoutines } from './memory.js';
 import { openField, ruleOf, runDue, sealField, startLoop, startRun, type RoutinesDeps } from './runs.js';
@@ -105,7 +106,8 @@ async function namesOf(deps: RoutinesDeps, rows: readonly RoutineRow[]): Promise
 
 async function listRoutines(deps: RoutinesDeps, caller: Caller): Promise<{ routines: RoutineView[] }> {
   const keys = keysOf(deps);
-  const rows = await routinesOf(deps.db(), caller.owner);
+  const mine = await accessOf(deps.db(), caller.session);
+  const rows = (await routinesOf(deps.db(), caller.owner)).filter((row) => mayAgent(mine, row.agent));
   const [names, lasts] = await Promise.all([namesOf(deps, rows), lastRunsOf(deps.db(), rows.map((row) => row.id))]);
   const now = deps.now();
   return { routines: rows.map((row) => routineView(row, { keys, caller, names, last: lasts.get(row.id), now })) };
@@ -114,7 +116,7 @@ async function listRoutines(deps: RoutinesDeps, caller: Caller): Promise<{ routi
 async function found(deps: RoutinesDeps, caller: Caller, rawId: string): Promise<RoutineRow> {
   const id = parseId(rawId);
   const row = id === null ? null : await routineOf(deps.db(), caller.owner, id);
-  if (row === null) throw new ApiError('no such routine', 404);
+  if (row === null || !mayAgent(await accessOf(deps.db(), caller.session), row.agent)) throw new ApiError('no such routine', 404);
   return row;
 }
 
@@ -151,10 +153,10 @@ function ruleFrom(value: unknown): RoutineRule {
   return rule;
 }
 
-async function agentOf(deps: RoutinesDeps, owner: string, value: unknown): Promise<string> {
+async function agentOf(deps: RoutinesDeps, caller: Caller, value: unknown): Promise<string> {
   const id = parseId(value);
-  const agent = id === null ? null : await chatAgentOf(deps.db(), owner, id);
-  if (agent === null) throw new ApiError('no such agent', 404);
+  const agent = id === null ? null : await chatAgentOf(deps.db(), caller.owner, id);
+  if (agent === null || !mayAgent(await accessOf(deps.db(), caller.session), agent.id)) throw new ApiError('no such agent', 404);
   if (agent.kind !== 'box' || agent.host === null) throw new ApiError('Only an agent with a server can run a routine for now.', 409);
   return agent.id;
 }
@@ -163,7 +165,7 @@ async function createRoutine(deps: RoutinesDeps, caller: Caller, body: unknown):
   const input = isRecord(body) ? body : {};
   const keys = keysOf(deps);
   const [title, prompt, rule] = [titleOf(input.title), promptOf(input.prompt), ruleFrom(input.rule)];
-  const agent = await agentOf(deps, caller.owner, input.agent);
+  const agent = await agentOf(deps, caller, input.agent);
   if ((await routineCount(deps.db(), caller.owner)) >= ROUTINES_PER_ORGANIZATION_MAX) throw new ApiError(`This organization has ${String(ROUTINES_PER_ORGANIZATION_MAX)} routines. Delete one to add another.`, 409);
   const now = deps.now();
   const id = newId();
@@ -233,6 +235,7 @@ async function runRoutine(deps: RoutinesDeps, caller: Caller, rawId: string): Pr
   const run = await startRun(deps, row, now);
   const after = await found(deps, caller, rawId);
   if (run === null && after.paused === 'maker_left') throw new ApiError('The person who made this routine left the organization, so it cannot run.', 409);
+  if (run === null && after.paused === 'no_access') throw new ApiError('The person who made this routine no longer has access to its agent, so it cannot run.', 409);
   if (run === null) throw new ApiError('This routine cannot run: its agent has no server, or the routine could not be read.', 409);
   return pageOf(deps, caller, after);
 }

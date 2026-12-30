@@ -35,6 +35,7 @@ export interface AccessClaims {
   sid: string;
   org_id?: string;
   role?: 'admin' | 'member';
+  agents?: string[];
   use?: 'run';
 }
 
@@ -98,7 +99,7 @@ export function mintAccessToken(keys: AuthKeys, claims: AccessClaims, now = Date
   if (signer === null) throw new Error('METRO_AUTH_SIGNING_KEY is unset, so no sign-in token can be made');
   checkClaims(claims);
   const iat = Math.floor(now / 1000);
-  const organization = claims.org_id === undefined ? {} : { org_id: claims.org_id, role: claims.role };
+  const organization = claims.org_id === undefined ? {} : { org_id: claims.org_id, role: claims.role, ...(claims.agents === undefined ? {} : { agents: claims.agents }) };
   const head = b64({ alg: 'RS256', typ: 'JWT', kid: signer.kid });
   const use = claims.use === undefined ? {} : { use: claims.use };
   const body = b64({ iss: METRO_ISSUER, sub: claims.sub, sid: claims.sid, ...organization, ...use, iat, exp: iat + ACCESS_TTL_S });

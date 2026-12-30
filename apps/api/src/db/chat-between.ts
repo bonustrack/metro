@@ -10,7 +10,7 @@ export async function siblingChats(db: Database, chat: ChatRow, user: string, on
     .select(chatColumns)
     .from(chats)
     .innerJoin(agents, and(eq(agents.id, chats.agent), eq(agents.owner, chats.owner)))
-    .where(and(eq(chats.owner, chat.owner), eq(chats.agent, chat.agent), ne(chats.id, chat.id), project, openTo(user), ...(only === null ? [] : [eq(chats.id, only)])))
+    .where(and(eq(chats.owner, chat.owner), eq(chats.agent, chat.agent), ne(chats.id, chat.id), project, openTo(db, chat.owner, user), ...(only === null ? [] : [eq(chats.id, only)])))
     .orderBy(desc(chats.updatedAt), chats.id)
     .limit(SESSIONS_LISTED_MAX);
 }

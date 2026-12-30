@@ -50,6 +50,7 @@ export function agentOf(query: URLSearchParams): string | undefined {
 export interface CallSight {
   connectors: readonly string[];
   viewer: string;
+  agents: readonly string[];
 }
 
 interface CallerFilter {

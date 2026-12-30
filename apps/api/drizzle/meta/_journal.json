@@ -575,6 +575,13 @@
       "when": 1799800000000,
       "tag": "0081_chat_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1799900000000,
+      "tag": "0082_agent_grants",
+      "breakpoints": true
     }
   ]
 }

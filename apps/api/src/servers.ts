@@ -8,7 +8,7 @@ import { ADD_AGENT_ADMIN, type ListedServer, type ServerEntry } from './server-t
 import { parseId } from '@metro-labs/core/ids';
 import { AVATAR_BODY_MAX } from './avatar.js';
 import { callerOf } from './server-route.js';
-import { mayMachine, type AccessReader } from './roles/access.js';
+import { mayAgent, mayMachine, type AccessReader } from './roles/access.js';
 
 const PREFIX = '/api/servers';
 
@@ -54,11 +54,12 @@ async function added(deps: ServersApiDeps, session: Session, body: unknown): Pro
 
 async function listed(deps: ServersApiDeps, session: Session): Promise<{ servers: ListedServer[] }> {
   const [rows, mine] = await Promise.all([deps.list(session.organization ?? ''), deps.access(session)]);
-  return { servers: rows.map((row) => (row.kind === 'box' ? { ...row, machine: mayMachine(mine, row.id) } : row)) };
+  return { servers: rows.filter((row) => mayAgent(mine, row.id)).map((row) => (row.kind === 'box' ? { ...row, machine: mayMachine(mine, row.id) } : row)) };
 }
 
 async function answer(req: IncomingMessage, deps: ServersApiDeps, session: Session, tgt: Known): Promise<unknown> {
   const owner = session.organization ?? '';
+  if (tgt.kind !== 'index' && !mayAgent(await deps.access(session), tgt.id)) throw new ApiError('no such server', 404);
   if (tgt.kind === 'move') return deps.move(session, tgt.id, await readJsonBody(req));
   if (tgt.kind === 'index')
     return req.method === 'GET' ? listed(deps, session) : added(deps, session, await readJsonBody(req));

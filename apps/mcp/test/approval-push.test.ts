@@ -113,6 +113,7 @@ describe('a new approval request is queued for the phones once', () => {
 describe('an approval asked from a metro.box chat notifies only the person who asked', () => {
   beforeEach(async () => {
     await seedPeople(held.db);
+    await grant(held.db, { agent: agent.row.agent }, toEveryone);
     await grant(held.db, { connector: 'conn0000001' }, toEveryone, '{}');
   });
 

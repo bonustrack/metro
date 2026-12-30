@@ -8,6 +8,7 @@ import { sealBody } from '../src/chats/model.ts';
 import { handleSharedChatsRequest } from '../src/chats/shared.ts';
 import { accountId } from '../src/db/account-ids.ts';
 import * as s from '../src/db/schema.ts';
+import { openAgents } from './everyone-fixture.ts';
 import { bearer, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { enrolled } from './org-models-fixture.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
@@ -81,6 +82,7 @@ beforeEach(async () => {
   await message(ASKED, 1, 'user', { text: 'The private question' });
   await message(REPLY, 2, 'assistant', { parts: [{ type: 'text', text: WORDS }], state: 'done' });
   await message(SILENT, 3, 'assistant', { parts: [], state: 'done' });
+  await openAgents(held.db);
 }, PGLITE_STEP_MS);
 
 afterAll(async () => {

@@ -14,10 +14,10 @@ function readersOf(value: unknown): Set<string> {
   return new Set(value);
 }
 
-export async function memberSeats(deps: ChatsDeps, caller: Caller, open: OpenChat, input: Record<string, unknown>): Promise<NewSeat[] | undefined> {
+export async function memberSeats(deps: ChatsDeps, open: OpenChat, input: Record<string, unknown>): Promise<NewSeat[] | undefined> {
   if (input.members === undefined && input.readers === undefined) return undefined;
   const inside = open.seats.filter((seat) => !seat.guest);
-  const members = input.members === undefined ? inside.map((seat) => seat.user) : await validMembers(deps, caller.owner, open.row.createdBy, input.members, open.members);
+  const members = input.members === undefined ? inside.map((seat) => seat.user) : await validMembers(deps, open.row, input.members, open.members);
   const readers = input.readers === undefined ? new Set(inside.filter((seat) => seat.access === 'read').map((seat) => seat.user)) : readersOf(input.readers);
   return members.map((user) => ({ user, access: readers.has(user) ? 'read' : 'write' }));
 }

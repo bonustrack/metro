@@ -243,7 +243,7 @@ export const routines = pgTable(
     prompt: text('prompt').notNull(),
     rule: text('rule').notNull(),
     enabled: boolean('enabled').notNull().default(true),
-    paused: text('paused').$type<'maker_left' | 'no_server'>(),
+    paused: text('paused').$type<'maker_left' | 'no_server' | 'no_access'>(),
     nextAt: bigint('next_at', { mode: 'number' }),
     lastAt: bigint('last_at', { mode: 'number' }),
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),

@@ -7,6 +7,7 @@ import { moveAgentRows } from '../src/db/servers.ts';
 import { moveAgentMemory } from '../src/memory/move.ts';
 import { TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS } from './pglite-db.ts';
+import { openAgents } from './everyone-fixture.ts';
 import { ADMIN, AGENT, field, MEMBER, memoryBase, OTHER_AGENT, startMemory, type MemoryTest, type NoteRow } from './agent-memory-fixture.ts';
 
 interface Detail {
@@ -64,6 +65,8 @@ describe('an agent moved to another organization', () => {
     const before = await notes0();
     await move();
     expect((await t.call('GET', memoryBase(), undefined, ADMIN, TEST_OWNER)).status).toBe(404);
+    expect((await t.call('GET', memoryBase(), undefined, MEMBER, TEST_STRANGER)).status).toBe(404);
+    await openAgents(t.held.db);
     const list = await t.call('GET', memoryBase(), undefined, MEMBER, TEST_STRANGER);
     expect(field<boolean>(list.body, 'moved')).toBe(true);
     expect(field<NoteRow[]>(list.body, 'notes')).toEqual(before);

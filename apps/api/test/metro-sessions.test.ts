@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { accountId } from '../src/db/account-ids.ts';
+import { putGrant } from '../src/db/grants.ts';
 import { addMember } from '../src/db/memberships.ts';
 import { authSessions, memberships, organizations, users } from '../src/db/schema.ts';
 import { ADMIN, claimsOf, claimsOfToken, harness, NOW, ORG, OTHER_ORG, type Harness, type TokenBody } from './metro-accounts-fixture.ts';
-import { PGLITE_START_MS, PGLITE_STEP_MS } from './pglite-db.ts';
+import { addAgent, PGLITE_START_MS, PGLITE_STEP_MS } from './pglite-db.ts';
 
 let h: Harness;
 let carla = '';
@@ -76,6 +77,19 @@ describe('Metro refresh tokens', () => {
     expect((await refresh(bare.refreshToken, ORG)).status).toBe(401);
     expect((await refresh('mrt_nope', ORG)).status).toBe(401);
     expect((await refresh('', ORG)).status).toBe(400);
+  });
+
+  test('a member token names the agents its person may use, read again at each refresh; an admin token names none', async () => {
+    const first = await signedInAna();
+    expect(claimsOfToken(first.accessToken).agents).toEqual([]);
+    await addAgent(h.held.db, 'agent000001', ORG);
+    await addAgent(h.held.db, 'agent000002', ORG);
+    const [seat] = await h.held.db.select().from(memberships).where(eq(memberships.userId, first.user.id));
+    await putGrant(h.held.db, { owner: ORG, item: { kind: 'agent', id: 'agent000001' }, subject: { kind: 'member', id: seat?.id ?? '' }, policy: null, by: ADMIN, now: NOW });
+    const second = await body(await refresh(first.refreshToken, ORG));
+    expect(claimsOfToken(second.accessToken).agents).toEqual(['agent000001']);
+    await h.held.db.update(memberships).set({ role: 'admin' }).where(eq(memberships.userId, first.user.id));
+    expect(claimsOfToken((await body(await refresh(second.refreshToken, ORG))).accessToken)).not.toHaveProperty('agents');
   });
 
   test('sign-out revokes the session, so its refresh token stops working', async () => {

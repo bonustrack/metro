@@ -10,6 +10,7 @@ import { watchApprovals } from '../src/live/approvals.ts';
 import { handleLiveRequest } from '../src/live/api.ts';
 import { LiveHub } from '../src/live/hub.ts';
 import { chatReaders } from '../src/live/readers.ts';
+import { openAgents } from './everyone-fixture.ts';
 import { bearer, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { enrolled } from './org-models-fixture.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
@@ -77,6 +78,7 @@ beforeEach(async () => {
     await held.db.execute(sql`INSERT INTO memberships (id, organization, user_id, role, created_at, updated_at) VALUES (${seats.get(String(user))}, ${org}, ${user}, ${role}, 0, 0)`);
   }
   await enrolled(held.db, AGENT, TEST_OWNER);
+  await openAgents(held.db);
 }, PGLITE_STEP_MS);
 
 afterAll(async () => {

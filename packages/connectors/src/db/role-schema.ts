@@ -39,6 +39,7 @@ export const itemGrants = pgTable(
     skill: text('skill').references(() => skills.id, { onDelete: 'cascade' }),
     store: text('store').references(() => memoryStores.id, { onDelete: 'cascade' }),
     machine: text('machine').references(() => agents.id, { onDelete: 'cascade' }),
+    agent: text('agent').references(() => agents.id, { onDelete: 'cascade' }),
     gateway: boolean('gateway').notNull().default(false),
     role: text('role').references(() => roles.id, { onDelete: 'cascade' }),
     member: text('member'),

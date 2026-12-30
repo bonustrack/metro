@@ -1,7 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import type { Database } from '../src/db/client.ts';
 import { ensureEveryone } from '../src/db/roles.ts';
-import { roles } from '../src/db/schema.ts';
+import { agents, roles } from '../src/db/schema.ts';
 import { auth } from './identity-helper.ts';
 import { agentsWithoutCollection } from '../src/db/memory-stores.ts';
 import { ensureOwnCollection } from '@metro-labs/connectors/db/memory-stores';
@@ -35,4 +35,13 @@ export async function shareWithEveryone(db: Database, owner: string): Promise<vo
 export async function sharedMember(db: Database, owner: string): Promise<string> {
   await shareWithEveryone(db, owner);
   return auth(owner, 'member');
+}
+
+export async function openAgents(db: Database): Promise<void> {
+  const owners = await db.selectDistinct({ owner: agents.owner }).from(agents);
+  for (const { owner } of owners) {
+    const role = await everyoneRole(db, owner);
+    await db.execute(sql`INSERT INTO item_grants (id, owner, agent, role, created_by, created_at)
+      SELECT substr(md5('grant:agent:' || id), 1, 11), owner, id, ${role}, 'metro', ${NOW} FROM agents WHERE owner = ${owner} ON CONFLICT DO NOTHING`);
+  }
 }

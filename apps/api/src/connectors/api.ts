@@ -107,7 +107,7 @@ interface Context {
   agent: string;
 }
 
-const sightOf = (c: Context): CallSight | undefined => (c.access.admin ? undefined : { connectors: [...c.access.connectors], viewer: c.caller.session.userId });
+const sightOf = (c: Context): CallSight | undefined => (c.access.admin ? undefined : { connectors: [...c.access.connectors], viewer: c.caller.session.userId, agents: [...c.access.agents] });
 
 function shown(c: Context): string {
   if (!mayConnector(c.access, c.id)) throw new ApiError('no such connector', 404);

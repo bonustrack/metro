@@ -64,6 +64,7 @@
     "./session-reading": "./src/session-reading.ts",
     "./session-seal": "./src/session-seal.ts",
     "./db/member-tokens": "./src/db/member-tokens.ts",
+    "./db/agent-access": "./src/db/agent-access.ts",
     "./db/member-access": "./src/db/member-access.ts",
     "./db/asker-access": "./src/db/asker-access.ts",
     "./memory-model": "./src/memory-model.ts",

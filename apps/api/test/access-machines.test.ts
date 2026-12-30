@@ -10,7 +10,7 @@ import { machineGate } from '../src/roles/machine.ts';
 import { handleServersApiRequest, type ServersApiDeps } from '../src/servers.ts';
 import { agentKindOf, type ServerEntry } from '../src/server-types.ts';
 import { asUser, BOSS, DIRECT, expectedFor, PLAIN, SALES, seedPeople, shareFour, type People, type Shared } from './access-fixture.ts';
-import { everyoneRole } from './everyone-fixture.ts';
+import { everyoneRole, openAgents } from './everyone-fixture.ts';
 import { serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 
@@ -54,6 +54,7 @@ beforeEach(async () => {
   await addAgent(held.db, THEIRS, TEST_STRANGER);
   await held.db.execute(sql`INSERT INTO agents (id, owner, kind, name, added_at) VALUES (${REMOTE}, ${TEST_OWNER}, 'remote', 'Desk', '2026-12-16T00:00:00.000Z')`);
   await shareFour(held.db, TEST_OWNER, people, 'machine', IDS);
+  await openAgents(held.db);
 }, PGLITE_STEP_MS);
 
 afterAll(async () => {

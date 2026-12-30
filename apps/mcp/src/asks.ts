@@ -62,9 +62,9 @@ export async function askApproval(deps: McpDeps, identity: McpIdentity, request:
 export const redeemApproval = (deps: McpDeps, identity: McpIdentity, id: string, request: ApprovalRequest, now: number): ReturnType<McpDeps['approvals']['redeem']> =>
   deps.approvals.redeem(approvalOwner(identity), id, request, now);
 
-async function audienceOf(deps: McpDeps, owner: string, grant: GrantItem, askers: string[] | null): Promise<{ audience?: string[] }> {
+async function audienceOf(deps: McpDeps, { owner, agent }: { owner: string; agent: string }, grant: GrantItem, askers: string[] | null): Promise<{ audience?: string[] }> {
   if (askers !== null) return { audience: askers };
-  const audience = await deps.people.audience(owner, grant);
+  const audience = await deps.people.audience(owner, agent, grant);
   return audience === null ? {} : { audience };
 }
 
@@ -81,7 +81,7 @@ export function announceAsk(deps: McpDeps, identity: McpIdentity, id: string, it
     try {
       const asked = { id, ...(await item()) };
       if (isMemberIdentity(identity)) await deps.push.personAsked({ ...asked, owner: identity.owner, user: identity.user });
-      else await deps.push.asked({ ...asked, owner: identity.owner, agent: identity.agent, ...(await audienceOf(deps, identity.owner, grant, askers)) });
+      else await deps.push.asked({ ...asked, owner: identity.owner, agent: identity.agent, ...(await audienceOf(deps, identity, grant, askers)) });
     } finally {
       wake();
     }

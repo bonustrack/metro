@@ -13,6 +13,7 @@ import { RoutinePage } from './tools/RoutinePage.js';
 import { ScheduledPage } from './tools/ScheduledPage.js';
 import { ToolsPage } from './tools/ToolsPage.js';
 import { AgentConnectorPage } from './connectors/AgentConnectorPage.js';
+import { BoxAgentAccess } from './agent/AgentAccess.js';
 import { AgentDeepPage } from './agent/AgentDeepPage.js';
 import { BoxApprovalPage } from './approval/BoxApprovalPage.js';
 import { AddChatPage } from './AddChatPage.js';
@@ -74,6 +75,7 @@ function ScopedPanel({ project, selection }: { project: string; selection: Selec
   if (replaced !== null) return replaced;
   const home = homePage(project, selection);
   if (home !== null) return home;
+  if (selection.kind === 'agent-access') return <BoxAgentAccess project={project} />;
   if (selection.kind === 'agent-settings') return <AgentSettings project={project} />;
   if (selection.kind === 'chats') return <ChatsPage project={project} />;
   if (selection.kind === 'station') return <ChannelPage project={project} accountId={selection.accountId} rule={selection.rule} />;

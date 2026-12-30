@@ -5,7 +5,7 @@ import { moveMemoryReads, recordMemoryReads, type MemoryReadCount } from '@metro
 import type { Actor } from '@metro-labs/connectors/memory-model';
 import { putNote, writing } from '@metro-labs/connectors/memory-save';
 import { grant } from './access-fixture.ts';
-import { everyoneRole } from './everyone-fixture.ts';
+import { everyoneRole, openAgents } from './everyone-fixture.ts';
 import { TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addRemoteAgent, PGLITE_START_MS, PGLITE_STEP_MS } from './pglite-db.ts';
 import { ADMIN, field, MEMBER, memoryBase, startMemory, type MemoryTest } from './agent-memory-fixture.ts';
@@ -58,6 +58,7 @@ beforeEach(async () => {
   await t.held.db.execute(sql`INSERT INTO users (id, updated_at) VALUES (${READER}, 'now'), (${OUTSIDER}, 'now')`);
   await t.held.db.execute(sql`INSERT INTO memberships (id, organization, user_id, role, created_at, updated_at) VALUES ('om_01MEMREADER000000000000000', ${TEST_OWNER}, ${READER}, 'member', 1, 1)`);
   t.clock.now = TODAY + 3_600_000;
+  await openAgents(t.held.db);
 }, PGLITE_STEP_MS);
 
 afterAll(async () => {

@@ -3,7 +3,7 @@ import { errMsg, log } from '@metro-labs/core/log';
 import { mayAnswer } from '../agents/remote.js';
 import type { Database } from '../db/client.js';
 import { mcpApprovals } from '../db/schema.js';
-import { accessOf, type Access } from '../roles/access.js';
+import { accessOf, mayAgent, type Access } from '../roles/access.js';
 import type { Listener, LiveHub } from './hub.js';
 
 const EVERY_MS = 1_000;
@@ -50,7 +50,7 @@ async function tellOwner(db: Database, hub: LiveHub, owner: string, rows: readon
   };
   const seen = await Promise.all(listeners.map(async (listener) => ({ listener, access: await accessFor(listener) })));
   for (const agent of new Set(held.map((row) => row.agent ?? ''))) {
-    const shown = new Set(seen.filter(({ access }) => held.some((row) => row.agent === agent && mayAnswer(access, row))).map(({ listener }) => listener));
+    const shown = new Set(seen.filter(({ access }) => mayAgent(access, agent) && held.some((row) => row.agent === agent && mayAnswer(access, row))).map(({ listener }) => listener));
     hub.deliver(owner, { t: 'approvals', agent }, (listener) => shown.has(listener));
   }
 }

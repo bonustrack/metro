@@ -11,6 +11,7 @@ import { handleAgentChatsRequest, type AgentChatsDeps } from '../src/chats/agent
 import { handleChatsApiRequest, type ChatsApiDeps } from '../src/chats/api.ts';
 import { accountId } from '../src/db/account-ids.ts';
 import { dropAgentChats } from '../src/db/chats.ts';
+import { openAgents } from './everyone-fixture.ts';
 import { bearer, request, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { agentCall, enrolled, type SignedAgent } from './org-models-fixture.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
@@ -90,6 +91,7 @@ beforeEach(async () => {
   ours = await enrolled(held.db, AGENT, TEST_OWNER);
   theirs = await enrolled(held.db, OTHER_AGENT, TEST_OWNER);
   await held.db.execute(sql`INSERT INTO agents (id, owner, kind, host, added_at, slug) VALUES (${REMOTE}, ${TEST_OWNER}, 'remote', NULL, 'now', 'remote')`);
+  await openAgents(held.db);
 }, PGLITE_STEP_MS);
 
 afterAll(async () => {

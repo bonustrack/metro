@@ -22,7 +22,7 @@ function chatIdOf(body: unknown): string {
 export async function ephemeralTicket(deps: ChatsDeps, caller: Caller, body: unknown): Promise<EphemeralTicketView> {
   if (caller.guest === true) throw new ApiError('Guests cannot start a private chat.', 403);
   const keys = keysOf(deps);
-  const agent = await boxAgent(deps, caller.owner, body);
+  const agent = await boxAgent(deps, caller, body);
   const chat = chatIdOf(body);
   const renewal = createHmac('sha256', keys.seal)
     .update(JSON.stringify(['private-chat', caller.owner, caller.session.userId, agent, chat]))

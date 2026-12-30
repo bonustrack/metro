@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { and, asc, eq, inArray, like, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, like, ne, notExists, or, sql } from 'drizzle-orm';
 import { connectorPolicyOf, type ConnectorPolicy } from '@metro-labs/http/connector-policy';
 import { openApprovalPreview } from '../memory-seal.js';
+import { agentGranted } from './agent-access.js';
 import type { Database } from './database.js';
 import type { MemoryLoad } from './memory.js';
 import { memoryNotes, memoryStoreAgents, memoryStores } from './memory-schema.js';
@@ -89,11 +90,12 @@ export async function memberStores(db: Database, identity: MemberIdentity): Prom
   const columns = { id: memoryStores.id, name: memoryStores.name, slug: memoryStores.slug, description: memoryStores.description };
   const held = and(eq(memoryStores.owner, identity.owner), memberHeld(db, identity));
   if (identity.admin) return (await db.select(columns).from(memoryStores).where(held).orderBy(asc(memoryStores.slug))).map((row) => ({ ...row, grants: null }));
+  const ownerless = notExists(db.select({ id: agents.id }).from(agents).where(eq(agents.id, memoryStores.id)));
   return db
     .select({ ...columns, grants: sql<(string | null)[]>`array_agg(${itemGrants.policy})` })
     .from(memoryStores)
     .innerJoin(itemGrants, and(eq(itemGrants.store, memoryStores.id), grantReaches(db, identity.owner, identity.membership)))
-    .where(held)
+    .where(and(held, or(ownerless, agentGranted(db, identity.owner, identity.membership, memoryStores.id))))
     .groupBy(memoryStores.id)
     .orderBy(asc(memoryStores.slug));
 }

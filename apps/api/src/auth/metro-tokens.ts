@@ -1,4 +1,5 @@
 import { errMsg, log } from '@metro-labs/core/log';
+import { agentsReached } from '@metro-labs/connectors/db/agent-access';
 import { ApiError } from '@metro-labs/http/api-error';
 import { createSession, revokeSession, rotateSession, usableSession, type NewSessionMethod } from '../db/auth-sessions.js';
 import { isGuestSomewhere } from '../db/chat-seats.js';
@@ -6,7 +7,7 @@ import type { Database } from '../db/client.js';
 import type { UserLogin, UserStore } from '../users.js';
 import type { Directory } from './directory.js';
 import type { OAuthProviders } from './providers.js';
-import { mintAccessToken, type AuthKeys } from './signing-keys.js';
+import { mintAccessToken, type AccessClaims, type AuthKeys } from './signing-keys.js';
 
 export interface AccountDeps {
   directory: Directory;
@@ -52,8 +53,14 @@ function signingOf(deps: AccountDeps): AuthKeys {
 
 const roleOf = (role: string | null): 'admin' | 'member' => (role === 'admin' ? 'admin' : 'member');
 
-function mint(deps: AccountDeps, held: Held, place: Placement | null): Tokens {
-  const organization = place === null ? {} : { org_id: place.id, role: roleOf(place.role) };
+async function claimsIn(deps: AccountDeps, user: string, place: Placement | null): Promise<Pick<AccessClaims, 'org_id' | 'role' | 'agents'>> {
+  if (place === null) return {};
+  const role = roleOf(place.role);
+  return { org_id: place.id, role, ...(role === 'admin' ? {} : { agents: await agentsReached(dbOf(deps), place.id, user) }) };
+}
+
+async function mint(deps: AccountDeps, held: Held, place: Placement | null): Promise<Tokens> {
+  const organization = await claimsIn(deps, held.user.id, place);
   const accessToken = mintAccessToken(signingOf(deps), { sub: held.user.id, sid: held.sessionId, ...organization }, nowOf(deps));
   return { accessToken, refreshToken: held.refreshToken, organization: place?.id ?? null, user: held.user };
 }

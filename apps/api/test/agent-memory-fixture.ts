@@ -8,7 +8,7 @@ import { handleAgentMemoryRequest, type AgentMemoryDeps } from '../src/memory/ag
 import { handleMemoryApiRequest } from '../src/memory/api.ts';
 import type { MemoryLimits } from '@metro-labs/connectors/memory-model';
 import { bearer, request, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
-import { ownCollections, shareWithEveryone } from './everyone-fixture.ts';
+import { openAgents, ownCollections, shareWithEveryone } from './everyone-fixture.ts';
 import { addAgent, testDb, type TestDb } from './pglite-db.ts';
 
 export const ADMIN = 'user_01MEMADMIN';
@@ -98,6 +98,7 @@ export async function startMemory(): Promise<MemoryTest> {
     await addAgent(held.db, AGENT, TEST_OWNER);
     await addAgent(held.db, OTHER_AGENT, TEST_OWNER);
     await addAgent(held.db, STRANGER_AGENT, TEST_STRANGER);
+    await openAgents(held.db);
     deps.limits = {};
     deps.seal = () => seal;
     clock.now = Date.parse('2026-12-02T09:00:00.000Z');

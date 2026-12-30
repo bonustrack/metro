@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { eq } from 'drizzle-orm';
 import { recordCall, type NewMcpCall } from '@metro-labs/connectors/db/mcp-calls';
 import { connectors, users } from '../src/db/schema.ts';
+import { openAgents } from './everyone-fixture.ts';
 import { asUser, BOSS, PLAIN, SALES, seedPeople, grant } from './access-fixture.ts';
 import { TEST_OWNER } from './identity-helper.ts';
 import { addAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
@@ -60,6 +61,7 @@ beforeEach(async () => {
     call({ id: 'callplain01', agent: null, userId: PLAIN }),
   ])
     await recordCall(held.db, row);
+  await openAgents(held.db);
 }, PGLITE_STEP_MS);
 
 afterAll(async () => {

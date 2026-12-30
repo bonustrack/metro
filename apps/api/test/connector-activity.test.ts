@@ -5,7 +5,7 @@ import { agents, connectors, connectorTools, mcpCalls } from '../src/db/schema.t
 import { auth, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 import { startApi, type Api } from './org-connectors-fixture.ts';
-import { shareWithEveryone } from './everyone-fixture.ts';
+import { shareWithEveryone, openAgents } from './everyone-fixture.ts';
 
 const OURS = 'agent000001';
 const SECOND = 'agent000002';
@@ -72,6 +72,7 @@ beforeEach(async () => {
   await addConnector(LINEAR, TEST_OWNER, 'Linear', 'https://mcp.linear.app');
   await addConnector(FOREIGN, TEST_STRANGER, 'Their Notion', 'https://mcp.notion.com');
   for (const owner of [TEST_OWNER, TEST_STRANGER]) await shareWithEveryone(held.db, owner);
+  await openAgents(held.db);
 }, PGLITE_STEP_MS);
 
 afterAll(async () => {
@@ -168,7 +169,8 @@ describe('what the activity answers', () => {
     await held.db.update(agents).set({ name: 'Lisa' }).where(eq(agents.id, OURS));
     expect((await calls()).map((call) => [call.id, call.agentName])).toEqual([['callemma001', 'Lisa'], ['callnoname1', 'agent000002.tail0000.ts.net']]);
     await held.db.delete(agents).where(eq(agents.id, OURS));
-    expect((await calls()).map((call) => [call.id, call.agent, call.agentName])).toEqual([['callemma001', OURS, 'Emma'], ['callnoname1', SECOND, 'agent000002.tail0000.ts.net']]);
+    expect((await calls('', await auth(TEST_OWNER))).map((call) => [call.id, call.agent, call.agentName])).toEqual([['callemma001', OURS, 'Emma'], ['callnoname1', SECOND, 'agent000002.tail0000.ts.net']]);
+    expect((await calls()).map((call) => call.id)).toEqual(['callnoname1']);
   });
 
   test('an agent moved to another organization keeps its old calls here, with the name it had, and they never show there', async () => {

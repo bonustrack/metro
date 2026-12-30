@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ApiError } from '@metro-labs/http/api-error';
 import { setBearerSessions, type ApiSession } from '@metro-labs/http/api-http';
-import { bearerSession, metroKeys, type KeySource, type KeyStore } from '@metro-labs/http/user-token';
+import { bearerSession, mayReachAgent, metroKeys, type KeySource, type KeyStore } from '@metro-labs/http/user-token';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ensureSecureDir, writeSecure } from '@metro-labs/core/secure-fs';
 import { removeLeftoverFile } from '../boot/leftover-files.js';
@@ -32,13 +32,14 @@ const RUN_ROUTE = '/api/chat/turns';
 
 const startsTurn = (req: Parameters<typeof bearerSession>[0]): boolean => req.method === 'POST' && (req.url ?? '').split('?')[0] === RUN_ROUTE;
 
-export function bearerSessionsFor(owner: () => string | null, keys: KeySource): (req: Parameters<typeof bearerSession>[0]) => Promise<ApiSession | null> {
+export function bearerSessionsFor(owner: () => string | null, keys: KeySource, server: () => string | null = () => null): (req: Parameters<typeof bearerSession>[0]) => Promise<ApiSession | null> {
   return async (req) => {
     const session = await bearerSession(req, keys, startsTurn(req));
     if (session === null) return null;
     const held = owner();
     if (held === null || session.organization === null || session.organization !== held)
       throw new ApiError('this machine belongs to another organization', 403);
+    if (!mayReachAgent(session, server())) throw new ApiError('You do not have access to this agent. An admin of the organization can give it to you.', 403);
     return { subject: held, userId: session.userId, sessionId: session.sessionId, role: session.role === 'admin' ? 'admin' : 'member' };
   };
 }
@@ -51,9 +52,9 @@ export function boxSigningKeys(dir: string, env: NodeJS.ProcessEnv = process.env
   return metro;
 }
 
-export function installBearerSessions(dir: string, owner: () => string | null, env: NodeJS.ProcessEnv = process.env): KeySource {
+export function installBearerSessions(dir: string, owner: () => string | null, env: NodeJS.ProcessEnv = process.env, server: () => string | null = () => null): KeySource {
   removeOldKeyCache(dir);
   const keys = boxSigningKeys(dir, env);
-  setBearerSessions(bearerSessionsFor(owner, keys));
+  setBearerSessions(bearerSessionsFor(owner, keys, server));
   return keys;
 }

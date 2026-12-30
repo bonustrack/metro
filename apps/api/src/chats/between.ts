@@ -52,7 +52,7 @@ async function askingOf(deps: AgentChatsDeps, identity: AgentKeyRow, body: unkno
 async function targetOf({ db, chat, by, input }: Asking): Promise<{ row: ChatRow; access: ChatAccess }> {
   const id = parseId(input.target);
   const [row] = id === null ? [] : await siblingChats(db, chat, by, id);
-  const access = row === undefined ? null : memberAccess(row, by, await reachIn(db, row.owner, row.id, by));
+  const access = row === undefined ? null : memberAccess(row, by, await reachIn(db, row, by));
   if (row === undefined || access === null) throw new ApiError(NOT_REACHED, 404);
   return { row, access };
 }
@@ -69,7 +69,7 @@ async function list(deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown):
     status: tags.get(row.id)?.status ?? null,
     updatedAt: row.updatedAt,
     working: activity.get(row.id) === 'working',
-    write: memberAccess(row, by, { seats: seats.get(row.id) ?? [], roles: roles.get(row.id) ?? [], held }) === 'write',
+    write: memberAccess(row, by, { agent: true, seats: seats.get(row.id) ?? [], roles: roles.get(row.id) ?? [], held }) === 'write',
   }));
   return { project: own.project, chats };
 }

@@ -78,7 +78,7 @@ type AudienceOf = (row: DeliveredApproval) => string[] | null;
 async function audiencesOf(deps: McpDeps, identity: AgentKeyRow, rows: DeliveredApproval[]): Promise<AudienceOf> {
   const items = [...new Set(rows.map((row) => row.connector))];
   const [allowed, asked] = await Promise.all([
-    Promise.all(items.map(async (item) => ({ item, audience: await deps.people.audience(identity.owner, grantOf(item)) }))),
+    Promise.all(items.map(async (item) => ({ item, audience: await deps.people.audience(identity.owner, identity.agent, grantOf(item)) }))),
     deps.people.asked(identity.owner, identity.agent, rows.map((row) => row.id)),
   ]);
   return (row) => {

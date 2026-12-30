@@ -10,7 +10,7 @@ const ULID = '[0-9A-HJKMNP-TV-Z]{26}';
 const ROLE = `(role_${ULID})`;
 const MEMBER = `(om_${ULID})`;
 const SUBJECT = `((?:role|om)_${ULID})`;
-const ITEM = '(connector|skill|memory|machine)/([A-Za-z0-9_-]{11})';
+const ITEM = '(connector|skill|memory|machine|agent)/([A-Za-z0-9_-]{11})';
 const BODY_MAX = 64 * 1024;
 
 const body = (req: IncomingMessage): Promise<unknown> => readJsonBody(req, BODY_MAX);

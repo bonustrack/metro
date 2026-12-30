@@ -79,8 +79,8 @@ Admins should have access to all by default."
   shows to admins only.
 - **A role deleted** takes its grants with it; **a member removed** from the organization loses
   their roles, their own grants and their own keys at once.
-- **Agents are unchanged**: every member still sees every agent and may chat with any agent that
-  has a server. Who sees which agent is a later question.
+- **Agents are items too since 2026-12-30** (see Agents at the end; until then every member saw every
+  agent).
 - **An agent moved to another organization**: its own collection moves (as today) and loses its
   grants, so the new organization's admins only have it until they share it.
 - **An item a member is not allowed is a 404** on every route, the same answer as an item that does
@@ -477,6 +477,30 @@ Less asked for a Machines section in Settings with an Access tab: which roles an
 
 ## Later
 
-- Who sees which agent, and who may chat with it, by role.
 - A route of models per role (decision 4 keeps one switch).
 - The askers of a worker's prompt in a chat, sent by the box, so its buttons show only to them.
+
+## Agents (2026-12-30)
+
+Less: "Can you make it so agents have access tab, similar than Connectors, so I can as an admin set
+who has access to which agent?"
+
+- **An agent, with a server or not, is a sixth kind of item** (`agent` in `item_grants`,
+  `0082_agent_grants`), on or off, with no policy. Its Access tab (admins only change it) lists
+  Everyone, roles and members like a connector's.
+- **Every agent that existed is allowed for Everyone**, so nothing changed on deploy. A new agent,
+  and one moved to another organization, starts for admins only.
+- **A member without the agent does not see it at all**: it is absent from the agents list, and any
+  change to it answers 404. They start no chat (private ones included) and no routine with it, their
+  existing chats and routines with it are hidden (kept, and back when the access returns), nobody
+  can add them to a chat with it (403 with their names), and they neither see nor answer its
+  approvals, nor get its phone notifications.
+- **Its machine and its own memory collection need the agent too**: a grant on either opens nothing
+  without it. Shared collections, connectors and skills keep their own grants.
+- **A routine whose maker lost the agent pauses** (`no_access`) instead of running.
+- **Guests and public links are unchanged**: an admin shared that chat on purpose.
+- **The box checks it as well**: a member's access token carries `agents`, the ids they may use
+  (absent for an admin and in an older token, which are let in), and the box refuses a member whose
+  list does not name the server it enrolled as (403). A token lives 10 minutes, so a change reaches
+  a box within that time. A box on an older version does not check.
+- One predicate for all of it: `packages/connectors/src/db/agent-access.ts`.

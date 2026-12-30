@@ -141,7 +141,7 @@ async function askedOf(deps: ChatsDeps, caller: Caller, open: OpenChat, input: R
     shared: sharedOf(input.shared),
     orgAccess: orgAccessOf(input.orgAccess),
     open: publicOf(input.public),
-    members: await memberSeats(deps, caller, open, input),
+    members: await memberSeats(deps, open, input),
     guests: await guestSeats(deps, caller, open, input.guests, now),
     roles: await roleSeats(deps, caller, input.roles),
   };

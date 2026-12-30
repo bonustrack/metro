@@ -79,6 +79,17 @@ describe('a box owned by an organization', () => {
     expect(await as({ org_id: ORG, role: 'admin', sub: 'user_01SOMEADMIN0000000000000' })).toEqual({ subject: ORG, userId: 'user_01SOMEADMIN0000000000000', sessionId: 'session_01XYZ', role: 'admin' });
   });
 
+  test('a member whose token names agents gets in only on those; an admin and an older token are let in, and a box that is not enrolled lets no such member in', async () => {
+    setLocalOwner(ORG, dir);
+    let server: string | null = 'agent000001';
+    const sessions = bearerSessionsFor(() => localOwner(dir), boxSigningKeys(dir, envOf()), () => server);
+    const ask = (claims: Record<string, unknown>): Promise<unknown> => sessions({ method: 'GET', url: '/api/session', headers: bearer({ org_id: ORG, role: 'member', ...claims }) } as unknown as IncomingMessage).then(() => 'in', (err: unknown) => (err as { status?: number }).status);
+    const all = async (): Promise<unknown[]> => [await ask({ agents: ['agent000002', 'agent000001'] }), await ask({ agents: ['agent000002'] }), await ask({ agents: [] }), await ask({ agents: 'agent000001' }), await ask({}), await ask({ role: 'admin' })];
+    expect(await all()).toEqual(['in', 403, 403, 403, 'in', 'in']);
+    server = null;
+    expect(await all()).toEqual([403, 403, 403, 403, 'in', 'in']);
+  });
+
   test('a token made for a routine run only starts a chat turn: every other route and method refuses it', async () => {
     setLocalOwner(ORG, dir);
     const sessions = bearerSessionsFor(() => localOwner(dir), boxSigningKeys(dir, envOf()));

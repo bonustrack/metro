@@ -5,7 +5,7 @@ import type { ChatRow, MessageRow } from './chats.js';
 import type { Database } from './client.js';
 import { chatMessages, chats, routineRuns, routines } from './schema.js';
 
-export type RoutinePause = 'maker_left' | 'no_server';
+export type RoutinePause = 'maker_left' | 'no_server' | 'no_access';
 
 export interface RoutineRow {
   id: string;

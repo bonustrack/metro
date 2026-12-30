@@ -2,6 +2,7 @@ import { newId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
 import { nextRun, ROUTINE_RUNS_KEPT, routineRuleOf, type RoutineRule } from '@metro-labs/core/routine';
 import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import { mayUseAgent } from '@metro-labs/connectors/db/agent-access';
 import { membershipOf } from '@metro-labs/connectors/db/member-tokens';
 import { openSecret, sealSecret } from '@metro-labs/connectors/secrets';
 import { RUN_TOKEN_USE, type KeySource } from '@metro-labs/http/user-token';
@@ -103,6 +104,7 @@ async function readyOf(deps: RoutinesDeps, keys: ChatKeys, routine: RoutineRow, 
   if (member === null) return pauseFor(deps, routine, 'maker_left', now);
   const agent = await chatAgentOf(db, routine.owner, routine.agent);
   if (agent?.kind !== 'box' || agent.host === null) return pauseFor(deps, routine, 'no_server', now);
+  if (!(await mayUseAgent(db, routine.owner, agent.id, routine.createdBy))) return pauseFor(deps, routine, 'no_access', now);
   const title = openField(keys, routine, 'title');
   const prompt = openField(keys, routine, 'prompt');
   if (title === null || prompt === null) return null;
@@ -129,7 +131,7 @@ async function send(deps: RoutinesDeps, keys: ChatKeys, routine: RoutineRow, rea
   const role = ready.maker.admin ? 'admin' : 'member';
   const session = { userId: routine.createdBy, sessionId: `routine_${routine.id}`, organization: routine.owner, role, expiresAt: now };
   const ticket = sendTicket(keys, { chat: run.chat, session, name: ready.maker.name, email: ready.maker.email, admin: ready.maker.admin, group: true }, run.first.id, { text: ready.prompt, files: [] }, now);
-  const token = deps.mint({ sub: routine.createdBy, sid: session.sessionId, org_id: routine.owner, role: 'member', use: RUN_TOKEN_USE }, now);
+  const token = deps.mint({ sub: routine.createdBy, sid: session.sessionId, org_id: routine.owner, role: 'member', agents: [routine.agent], use: RUN_TOKEN_USE }, now);
   return callBox(deps, ready.host, token, { ticket, text: ready.prompt });
 }
 

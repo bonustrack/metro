@@ -87,6 +87,8 @@ describe('the first segment is the daemon', () => {
     expect(routeSelection('#/aB3-_xYz9Qw')).toEqual({ kind: 'home', project: 'aB3-_xYz9Qw' });
     expect(routeSelection('#/aB3-_xYz9Qw/channels')).toEqual({ kind: 'chats', project: 'aB3-_xYz9Qw' });
     expect(routeSelection('#/aB3-_xYz9Qw/model')).toEqual({ kind: 'model', project: 'aB3-_xYz9Qw' });
+    expect(routeSelection('#/aB3-_xYz9Qw/access')).toEqual({ kind: 'agent-access', project: 'aB3-_xYz9Qw' });
+    expect(routeHash({ kind: 'agent-access', project: 'aB3-_xYz9Qw' })).toBe('#/aB3-_xYz9Qw/access');
     expect(routeSelection('#/aB3-_xYz9Qw/settings')).toEqual({ kind: 'agent-settings', project: 'aB3-_xYz9Qw' });
     expect(routeHash({ kind: 'agent-settings', project: 'aB3-_xYz9Qw' })).toBe('#/aB3-_xYz9Qw/settings');
     expect(routeHash({ kind: 'model', project: 'aB3-_xYz9Qw' })).toBe('#/aB3-_xYz9Qw/model');

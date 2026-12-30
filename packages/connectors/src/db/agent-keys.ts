@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, ne } from 'drizzle-orm';
+import { and, eq, isNotNull, ne, or } from 'drizzle-orm';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { Database } from './database.js';
 import { isUniqueViolation } from './errors.js';
@@ -50,7 +50,7 @@ export async function leaveOrganization(tx: Database, agent: string): Promise<vo
   await tx.delete(agentKeys).where(eq(agentKeys.agent, agent));
   await tx.delete(agentTokens).where(eq(agentTokens.agent, agent));
   await tx.delete(memoryStoreAgents).where(eq(memoryStoreAgents.agent, agent));
-  await tx.delete(itemGrants).where(eq(itemGrants.machine, agent));
+  await tx.delete(itemGrants).where(or(eq(itemGrants.machine, agent), eq(itemGrants.agent, agent)));
 }
 
 export function agentKeyStore(db: () => Database): AgentKeyStore {

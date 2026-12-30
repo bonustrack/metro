@@ -55,6 +55,7 @@ export type Selection =
   | { kind: 'approval'; project: string; id: string }
   | { kind: 'run'; project: string; view?: RunView; id?: string }
   | { kind: 'agent-settings'; project: string }
+  | { kind: 'agent-access'; project: string }
   | { kind: 'terminal'; project: string }
   | { kind: 'model'; project: string }
   | { kind: 'chats'; project: string }

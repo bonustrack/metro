@@ -5,6 +5,7 @@ import { serverLabel, type RemoteServer } from '@metro-labs/client/api/servers';
 import { storeServerId } from '@metro-labs/client/auth/daemon';
 import type { Selection } from '@metro-labs/client/selection';
 import { ActivityFeed } from '../activity/ActivityFeed.js';
+import { AgentAccess } from '../agent/AgentAccess.js';
 import { AgentConnectorPage } from '../connectors/AgentConnectorPage.js';
 import { RemoteMemory, RemoteMemoryNote } from '../Memory.js';
 import { ModelAlertGroup } from '../home/ModelAlert.js';
@@ -33,6 +34,7 @@ function TabBody({ server, selection }: { server: RemoteServer; selection: Selec
   if (tab === 'keys') return <AccessKeys agent={server.id} />;
   if (tab === 'memory') return <RemoteMemory agent={server.id} file={selection.kind === 'memory' ? selection.file : null} />;
   if (tab === 'gateway') return <RemoteGateway agent={server.id} name={name} />;
+  if (tab === 'access') return <AgentAccess agent={server.id} name={name} />;
   if (tab === 'activity')
     return (
       <Wide>
