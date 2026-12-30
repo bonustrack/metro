@@ -15,10 +15,12 @@ import { LegalPage } from './legal/LegalPage.js';
 import { OrganizationSetup } from './OrganizationSetup.js';
 import { UnlockedPage } from './UnlockedPage.js';
 import { SharedChatPage } from './discussions/SharedChatPage.js';
+import { AudioStage } from './discussions/AudioStage.js';
 import { VideoStage } from './discussions/VideoStage.js';
 import { OrganizationGate } from './gates.js';
 import { clearSignedIn, dropStaleQueries, useAppQueryClient } from '../lib/queries.js';
-import { OfflineFrame } from './shell/OfflineBanner.js';
+import { BannerFrame } from './shell/OfflineBanner.js';
+import { closeAudio } from '../lib/audio-stage.js';
 import { followAppState } from '../lib/app-focus.js';
 import { followConnection } from '../lib/connection.js';
 import { noteTitle } from '../lib/title.js';
@@ -96,6 +98,9 @@ function MetroApp({ selection }: { selection: Selection }): ReactNode {
   useEffect(() => dropStaleQueries(client), [client]);
   useEffect(followAppState, []);
   useEffect(() => {
+    if (phase === 'login' || phase === 'loading') closeAudio();
+  }, [phase]);
+  useEffect(() => {
     if (phase === 'login') {
       clearSignedIn(client);
       forgetLastScreen();
@@ -115,6 +120,7 @@ function MetroApp({ selection }: { selection: Selection }): ReactNode {
     return (
       <QueryClientProvider client={client}>
         <SharedChatPage id={shared} signedIn={phase !== 'login'} onSignOut={lock} />
+        <AudioStage />
       </QueryClientProvider>
     );
   return (
@@ -128,6 +134,7 @@ function MetroApp({ selection }: { selection: Selection }): ReactNode {
           <VideoStage />
         </OrganizationGate>
       ) : null}
+      <AudioStage />
     </QueryClientProvider>
   );
 }
@@ -141,7 +148,7 @@ export function Screen(): ReactNode {
   const root = [styles.root, { backgroundColor: palette.bg }];
   return (
     <View style={root}>
-      <OfflineFrame>{legal ? <LegalPage kind={selection.kind} /> : <MetroApp selection={selection} />}</OfflineFrame>
+      <BannerFrame>{legal ? <LegalPage kind={selection.kind} /> : <MetroApp selection={selection} />}</BannerFrame>
       <BuildDot bottom={insets.bottom} />
     </View>
   );

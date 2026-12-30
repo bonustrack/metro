@@ -1798,8 +1798,16 @@ networks.
   MB", Download, then Play or Pause, a seek bar, `SeekBar.tsx`, and the time), played with the kit's
   `useAudioPlayback`, and starts at once when loaded. **Only one audio file is open at a time,
   and only from a tap** (2026-12-13, Less: opening a chat played every audio file already read, since
-  the read stays in the query cache; `useActive` in `ChatMedia.tsx`): pressing Play makes that file the
-  active one, the one before goes back to its idle card and stops, and leaving the chat clears it. A
+  the read stays in the query cache): pressing Play makes that file the open one, and the one before
+  goes back to its idle card and stops. **It keeps playing across the app** (Less, 2026-12-30, "similar
+  than on Whatsapp or Telegram"): the one player is `AudioStage.tsx`, mounted in `Screen.tsx`, never the
+  message, and the card only reads and drives it (`lib/audio-stage.ts`). While no card of that file is on
+  the page, a bar above every screen (`AudioBar.tsx`, in `BannerFrame` with the offline banner, so it
+  counts in `belowBanner`) has Play or Pause, the file and chat names (a link back to the chat), Close
+  and the progress. A paused audio closes with its card; one that plays or loads goes on, and one paused
+  from the bar stays there. It closes at its end when only the bar shows, from Close, at sign-out, on an
+  organization switch, and when a private chat (`leaves` on `FileSource`) is left. A video that starts
+  pauses it. A
   video never starts by itself: it plays only from its own controls. **A video that plays keeps
   playing when its message leaves the page, in a small floating frame** (Less, 2026-12-16: "like in
   Youtube", framed, dragged and resized "like on X"; web only, a phone keeps the kit player inline,

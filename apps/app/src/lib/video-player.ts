@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useVideoPlayer, type VideoPlayer } from 'expo-video';
 import type { VideoSize } from '@stage-labs/kit/react-native/video';
+import { pauseAudio } from './audio-stage.js';
 import { logError } from './log.js';
 
 const TICK_SECONDS = 0.25;
@@ -12,6 +13,7 @@ let current: VideoPlayer | null = null;
 function startOnly(player: VideoPlayer): void {
   if (current !== null && current !== player) current.pause();
   current = player;
+  pauseAudio();
   player.play();
 }
 

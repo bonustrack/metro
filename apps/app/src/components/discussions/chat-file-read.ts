@@ -11,6 +11,8 @@ import { orgKey, queryError } from '../../lib/queries.js';
 export interface FileSource {
   host: string | null;
   chat: string;
+  title?: string;
+  leaves?: boolean;
   ticket: () => string;
   renew?: (chat: string) => Promise<string>;
   refused?: () => void;
@@ -21,14 +23,14 @@ export const ChatFileContext = createContext<FileSource>({ host: null, chat: '',
 
 export const readsFiles = (source: FileSource): boolean => source.host !== null || source.waiting === true;
 
-export function useFileSource(host: string | null, chat: string, ticket: () => string, reads: boolean, waiting = false): FileSource {
+export function useFileSource(host: string | null, chat: string, ticket: () => string, reads: boolean, waiting = false, title = ''): FileSource {
   return useMemo(() => {
-    if (!reads) return { host, chat, ticket };
+    if (!reads) return { host, chat, title, ticket };
     const refused = (): void => {
       if (host !== null) refuseWatch(host);
     };
-    return { host, chat, ticket, renew: watchTicket, refused, waiting };
-  }, [host, chat, ticket, reads, waiting]);
+    return { host, chat, title, ticket, renew: watchTicket, refused, waiting };
+  }, [host, chat, title, ticket, reads, waiting]);
 }
 
 export const NOT_SENT = 'Not sent.';

@@ -237,7 +237,7 @@ function ChatContexts({ page, talk, mentions, closed, waiting, children }: Conte
   const ticket = useStable(() => (reads ? page.watch : page.ticket));
   const live = talk.status === undefined ? undefined : talk.status.state === 'live';
   const box = useMemo(() => ({ host: reads ? null : host, agent, live, decide }), [reads, host, agent, live, decide]);
-  const files = useFileSource(host, id, ticket, reads, waiting);
+  const files = useFileSource(host, id, ticket, reads, waiting, page.chat.title);
   const states = useWorkerStates(page, talk);
   const skills = useSkillLinks(agent, talk.shown.messages, holdsSkillStep(talk.reply.live.parts) || holdsSkillStep(talk.post?.parts ?? []));
   return (

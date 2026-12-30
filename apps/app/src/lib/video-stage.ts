@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { VideoSize } from '@stage-labs/kit/react-native/video';
 import type { ChatFile } from '@metro-labs/core/chat';
+import { pauseAudio } from './audio-stage.js';
 import type { Held } from './chat-file-view.js';
 
 export interface ChatVideoProps {
@@ -113,6 +114,7 @@ export function closeFloating(): void {
 }
 
 export function videoStarted(id: string): void {
+  pauseAudio();
   if (dropFloating(id)) changed();
 }
 

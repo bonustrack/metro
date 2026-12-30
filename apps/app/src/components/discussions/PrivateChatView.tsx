@@ -145,7 +145,7 @@ function PrivateContexts({ session, state, closed, onWorker, children }: Private
     [talk.host, session.server.id, talk.status?.state, talk.actions.decide],
   );
   const fileSource = useMemo<FileSource>(
-    () => ({ host: talk.host, chat: session.chat, ticket, renew: () => renewTicket() }),
+    () => ({ host: talk.host, chat: session.chat, leaves: true, ticket, renew: () => renewTicket() }),
     [talk.host, session.chat, ticket, renewTicket],
   );
   const workerStates = useWorkerStates({ messages }, talk);

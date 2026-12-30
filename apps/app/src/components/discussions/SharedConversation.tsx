@@ -91,7 +91,7 @@ export function SharedConversation({ page, host, agent, top, place, reads = fals
   const talk = useConversation(page, reads ? watching.host : host, reads);
   const { reply, watched, shown } = talk;
   const ticket = useStable(() => (reads ? page.watch : page.ticket));
-  const files = useFileSource(talk.host, chat.id, ticket, reads, watching.waiting);
+  const files = useFileSource(talk.host, chat.id, ticket, reads, watching.waiting, chat.title);
   const states = useWorkerStates(page, talk);
   useStickToBottom(chatView(chat.id, undefined), `${String(shown.messages.length)}:${String(watched)}:${String(shownLength(reply.live.parts))}:${String(shownLength(talk.post?.parts ?? []))}`, place);
   return (

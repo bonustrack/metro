@@ -1,6 +1,5 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { useAudioPlayback } from '@stage-labs/kit/react-native/audio-player';
 import { Card } from '@stage-labs/kit/react-native/card';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -8,13 +7,15 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import type { VideoSize } from '@stage-labs/kit/react-native/video';
 import type { ChatFile } from '@metro-labs/core/chat';
+import { location } from '@metro-labs/client/platform';
 import { Icon, type IconName } from '../Icon.js';
 import { Spinner } from '../Spinner.js';
 import { ICON_SIZE } from '../ui/sizes.js';
-import { fileProblem, useFileHeld, useFileSave, type FileSave } from './chat-file-read.js';
+import { ChatFileContext, fileProblem, useFileHeld, useFileSave, type FileSave } from './chat-file-read.js';
 import { ChatVideo } from './ChatVideo.js';
 import { IconPress } from './IconPress.js';
 import { SeekBar } from './SeekBar.js';
+import { openAudio, seekAudio, showAudioCard, toggleAudio, useAudioOf, type AudioState } from '../../lib/audio-stage.js';
 import { clockWords, fileLine } from '../../lib/chat-files.js';
 import { usePlayUri, type Held } from '../../lib/chat-file-view.js';
 import { logError } from '../../lib/log.js';
@@ -33,33 +34,9 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
 });
 
-const watchers = new Set<() => void>();
-let active: string | null = null;
-
-function activate(id: string | null): void {
-  active = id;
-  for (const watcher of watchers) watcher();
-}
-
-const watch = (watcher: () => void): (() => void) => {
-  watchers.add(watcher);
-  return () => {
-    watchers.delete(watcher);
-  };
-};
-
-function useActive(id: string): boolean {
-  const on = useSyncExternalStore(watch, () => active === id, () => false);
-  useEffect(() => () => {
-    if (active === id) activate(null);
-  }, [id]);
-  return on;
-}
-
 interface Loaded {
   held: Held | undefined;
   uri: string | null;
-  loading: boolean;
   problem: string | null;
   load: () => void;
 }
@@ -69,19 +46,15 @@ function problemOf(failure: Error | null, uri: string | null | undefined, settle
   return uri === null ? UNREAD : null;
 }
 
-function useLoaded(file: ChatFile, settled: boolean, always = false): Loaded {
-  const active = useActive(file.id);
-  const wanted = always || active;
-  const read = useFileHeld(file, wanted, settled);
-  const held = wanted ? read.data : undefined;
+function useLoaded(file: ChatFile, settled: boolean): Loaded {
+  const read = useFileHeld(file, true, settled);
+  const held = read.data;
   const uri = usePlayUri(held, file);
-  const failure = wanted && read.data === undefined ? read.error : null;
-  const problem = problemOf(failure, uri, settled);
+  const failure = held === undefined ? read.error : null;
   const load = (): void => {
-    if (!wanted) activate(file.id);
-    else if (failure !== null) read.refetch().catch(logError('chat media'));
+    if (failure !== null) read.refetch().catch(logError('chat media'));
   };
-  return { held, uri: uri ?? null, loading: wanted && problem === null && typeof uri !== 'string', problem, load };
+  return { held, uri: uri ?? null, problem: problemOf(failure, uri, settled), load };
 }
 
 function Download({ file, saving }: { file: ChatFile; saving: FileSave }): ReactNode {
@@ -117,22 +90,15 @@ function Tile({ icon, busy = false }: { icon: IconName; busy?: boolean }): React
   );
 }
 
-function AudioControls({ uri, name, onLength }: { uri: string; name: string; onLength: (ms: number) => void }): ReactNode {
+function AudioControls({ audio, name }: { audio: AudioState; name: string }): ReactNode {
   const palette = useKitPalette();
-  const { playing, position, duration, toggle, seek } = useAudioPlayback(uri, { preload: true });
+  const { playing, position, duration } = audio;
   const [scrub, setScrub] = useState<number | null>(null);
-  const start = useRef(toggle);
-  useEffect(() => {
-    start.current().catch(logError('chat audio'));
-  }, []);
-  useEffect(() => {
-    if (duration > 0) onLength(duration);
-  }, [duration, onLength]);
   const shown = scrub === null ? position : scrub * duration;
   return (
     <Row align="center" gap={12}>
-      <IconPress icon={playing ? 'pauseFilled' : 'playFilled'} label={playing ? 'Pause' : 'Play'} color={palette.link} onPress={() => { toggle().catch(logError('chat audio')); }} />
-      <SeekBar progress={duration > 0 ? Math.min(1, shown / duration) : 0} enabled={duration > 0} label={`Seek ${name}`} onScrub={setScrub} onSeek={seek} />
+      <IconPress icon={playing ? 'pauseFilled' : 'playFilled'} label={playing ? 'Pause' : 'Play'} color={palette.link} onPress={toggleAudio} />
+      <SeekBar progress={duration > 0 ? Math.min(1, shown / duration) : 0} enabled={duration > 0} label={`Seek ${name}`} onScrub={setScrub} onSeek={seekAudio} />
       <Text size="2xs" color="secondary" numberOfLines={1}>{duration > 0 ? `${clockWords(shown)} / ${clockWords(duration)}` : clockWords(shown)}</Text>
     </Row>
   );
@@ -150,19 +116,39 @@ function AudioIdle({ name, loading, onPlay }: { name: string; loading: boolean; 
   );
 }
 
+function AudioRow({ audio, name, onPlay }: { audio: AudioState | null; name: string; onPlay: () => void }): ReactNode {
+  if (audio === null || audio.loading || audio.problem !== null) return <AudioIdle name={name} loading={audio?.loading ?? false} onPlay={onPlay} />;
+  return <AudioControls audio={audio} name={name} />;
+}
+
+function useAudioLength(audio: AudioState | null): number {
+  const [length, setLength] = useState(0);
+  const duration = audio?.duration ?? 0;
+  useEffect(() => {
+    if (duration > 0) setLength(duration);
+  }, [duration]);
+  return length;
+}
+
 export function AudioFile({ file, settled }: { file: ChatFile; settled: boolean }): ReactNode {
   const palette = useKitPalette();
   const scheme = useKitScheme();
-  const media = useLoaded(file, settled);
+  const source = useContext(ChatFileContext);
+  const audio = useAudioOf(file.id);
   const saving = useFileSave(file, settled, null);
-  const [length, setLength] = useState(0);
+  const length = useAudioLength(audio);
+  useLayoutEffect(() => showAudioCard(file.id), [file.id]);
+  const play = (): void => {
+    if (audio === null) openAudio({ file, settled, source, back: location().hash() });
+    else toggleAudio();
+  };
   const line = length > 0 ? `${clockWords(length)} · ${fileLine(file)}` : fileLine(file);
   return (
     <View style={styles.card}>
       <Card dark={scheme === 'dark'} background={palette.bg} padding={12}>
         <Column gap={8}>
-          <Caption file={file} line={line} problem={saving.problem ?? media.problem} saving={saving} leading={<Tile icon="audio" />} />
-          {media.uri === null ? <AudioIdle name={file.name} loading={media.loading} onPlay={media.load} /> : <AudioControls uri={media.uri} name={file.name} onLength={setLength} />}
+          <Caption file={file} line={line} problem={saving.problem ?? audio?.problem ?? null} saving={saving} leading={<Tile icon="audio" />} />
+          <AudioRow audio={audio} name={file.name} onPlay={play} />
         </Column>
       </Card>
     </View>
@@ -203,7 +189,7 @@ function useVideoShape(file: string, uri: string | null): [number | null, (size:
 }
 
 export function VideoFile({ file, settled }: { file: ChatFile; settled: boolean }): ReactNode {
-  const media = useLoaded(file, settled, true);
+  const media = useLoaded(file, settled);
   const saving = useFileSave(file, settled, null);
   const [ratio, onVideoSize] = useVideoShape(file.id, media.uri);
   const shown = media.uri !== null && ratio !== null;

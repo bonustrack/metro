@@ -5,7 +5,9 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Icon } from '../Icon.js';
+import { AUDIO_BAR, AudioBar } from '../discussions/AudioBar.js';
 import { ICON_SIZE } from '../ui/sizes.js';
+import { useAudioAway } from '../../lib/audio-stage.js';
 import { useOnline } from '../../lib/online.js';
 import { BANNER_VAR, WEB, webOnly } from '../../lib/style.js';
 
@@ -22,7 +24,7 @@ export const useBannerSpace = (): number => useContext(BannerSpace);
 function Banner({ top }: { top: number }): ReactNode {
   const palette = useKitPalette();
   return (
-    <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={STICKY}>
+    <View accessibilityRole="alert" accessibilityLiveRegion="polite">
       <Row height={HEIGHT + top} align="center" justify="center" gap={6} padding={{ x: 16, top }} background={palette.danger}>
         <Icon name="cloudOff" size={ICON_SIZE.sm} color={ON_RED} />
         <Text size="xs" color={ON_RED} numberOfLines={1}>
@@ -33,17 +35,24 @@ function Banner({ top }: { top: number }): ReactNode {
   );
 }
 
-export function OfflineFrame({ children }: { children: ReactNode }): ReactNode {
+export function BannerFrame({ children }: { children: ReactNode }): ReactNode {
   const offline = !useOnline();
   const insets = useSafeAreaInsets();
-  const inner = useMemo(() => (offline ? { ...insets, top: 0 } : insets), [offline, insets]);
-  const space = offline ? HEIGHT + insets.top : 0;
+  const audio = useAudioAway();
+  const covered = offline || audio;
+  const inner = useMemo(() => (covered ? { ...insets, top: 0 } : insets), [covered, insets]);
+  const space = covered ? (offline ? HEIGHT : 0) + (audio ? AUDIO_BAR : 0) + insets.top : 0;
   useLayoutEffect(() => {
     if (WEB) document.documentElement.style.setProperty(BANNER_VAR, `${String(space)}px`);
   }, [space]);
   return (
     <>
-      {offline ? <Banner top={insets.top} /> : null}
+      {covered ? (
+        <View style={STICKY}>
+          {offline ? <Banner top={insets.top} /> : null}
+          {audio ? <AudioBar top={offline ? 0 : insets.top} /> : null}
+        </View>
+      ) : null}
       <BannerSpace.Provider value={space}>
         <SafeAreaInsetsContext.Provider value={inner}>
           <View style={styles.fill}>{children}</View>
