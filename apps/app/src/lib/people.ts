@@ -99,12 +99,13 @@ export function splitPeople(grants: readonly Grant[], roles: readonly OrgRole[],
   const held = new Set(grants.map((grant) => grant.subject.id));
   const grantedRoles = roles.filter((role) => held.has(role.id));
   const everyone = grantedRoles.some(isEveryone);
-  const covered = (member: Member): boolean => !blocked.includes(member.membershipId) && (everyone || held.has(member.membershipId) || grantedRoles.some((role) => role.members.includes(member.membershipId)));
+  const off = (id: string): boolean => blocked.includes(id);
+  const covered = (member: Member): boolean => !off(member.membershipId) && (everyone || held.has(member.membershipId) || grantedRoles.some((role) => role.members.includes(member.membershipId)));
   const without = [
     ...sortRoles(roles.filter((role) => !held.has(role.id))).map((role) => roleSubject(role, null)),
-    ...members.filter((member) => member.role !== 'admin' && !covered(member)).sort(byMember).map((member) => (blocked.includes(member.membershipId) ? { ...memberSubject(member, null), subtitle: TURNED_OFF } : memberSubject(member, null))),
+    ...members.filter((member) => member.role !== 'admin' && !covered(member)).sort(byMember).map((member) => (off(member.membershipId) ? { ...memberSubject(member, grants.find((grant) => grant.subject.id === member.membershipId) ?? null), subtitle: TURNED_OFF } : memberSubject(member, null))),
   ];
-  return { granted: grants.map((grant) => grantedSubject(grant, roles, members)).sort(bySubject), without };
+  return { granted: grants.filter((grant) => !off(grant.subject.id)).map((grant) => grantedSubject(grant, roles, members)).sort(bySubject), without };
 }
 
 export const GRANT_GROUPS: Record<GrantKind, readonly PermissionGroup[]> = { connector: ['read', 'write'], memory: ['read', 'write', 'delete'], skill: [], gateway: [], machine: [], agent: [] };

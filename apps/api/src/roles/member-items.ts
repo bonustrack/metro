@@ -3,9 +3,9 @@ import { isRecord } from '@metro-labs/core/is-record';
 import { ApiError } from '@metro-labs/http/api-error';
 import { blockItem, memberItems, unblockItem, type MemberItem } from '../db/blocks.js';
 import type { Database } from '../db/client.js';
-import { deleteGrant, memberReach, putGrant, type GrantItem } from '../db/grants.js';
+import { deleteGrant, FULL_ACCESS, memberReach, putGrant, type GrantItem } from '../db/grants.js';
 import { memberRole } from '../db/roles.js';
-import { checkedItem } from './grants.js';
+import { checkedItem, withPolicy } from './grants.js';
 import { admin, type Caller, type RolesApiDeps } from './roles.js';
 
 interface MemberAccess {
@@ -41,11 +41,11 @@ export async function setMemberItem(deps: RolesApiDeps, caller: Caller, member: 
     const reach = await memberReach(tx, owner, item, member);
     if (on) {
       await unblockItem(tx, owner, item, member);
-      if (!reach.own && !reach.roles) await putGrant(tx, { owner, item, subject, policy: item.kind === 'connector' || item.kind === 'memory' ? '{}' : null, by, now: deps.now() });
+      if (!reach.own && !reach.roles) await putGrant(tx, { owner, item, subject, policy: withPolicy(item) ? FULL_ACCESS : null, by, now: deps.now() });
       return;
     }
-    await deleteGrant(tx, owner, item, subject);
-    if (reach.roles) await blockItem(tx, { owner, item, member, by, now: deps.now() });
+    if (reach.roles || reach.ruled) await blockItem(tx, { owner, item, member, by, now: deps.now() });
+    else await deleteGrant(tx, owner, item, subject);
   });
   log.info({ owner, item: item.kind, on, by }, 'roles: access of one member changed');
   return { items: await memberItems(db, owner, member) };

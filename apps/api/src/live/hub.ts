@@ -95,7 +95,7 @@ export class LiveHub implements LiveNotices {
   }
 
   everyone(owner: string): void {
-    this.deliver(owner, { t: 'chats' }, () => true);
+    this.deliver(owner, { t: 'chats', tags: true }, () => true);
   }
 
   routines(owner: string): void {

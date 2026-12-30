@@ -28,7 +28,7 @@ export interface GrantView {
 
 export const itemOf = (kind: string, id: string): GrantItem => (kind === 'connector' || kind === 'skill' || kind === 'memory' || kind === 'machine' || kind === 'agent' ? { kind, id } : { kind: 'gateway' });
 
-const withPolicy = (item: GrantItem): boolean => item.kind === 'connector' || item.kind === 'memory';
+export const withPolicy = (item: GrantItem): boolean => item.kind === 'connector' || item.kind === 'memory';
 
 function storedPolicy(text: string): ConnectorPolicy {
   try {

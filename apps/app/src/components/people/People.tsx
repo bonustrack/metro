@@ -71,7 +71,7 @@ function useGive(item: GrantItem, name: string): Give {
     if (busy !== null) return;
     setBusy(subject.id);
     setError(null);
-    putGrant(item, subject.id, takesPolicy(item.kind) ? {} : undefined)
+    putGrant(item, subject.id, subject.grant?.policy ?? undefined)
       .then((grants) => { keepGrants(client, item, grants); })
       .catch((err: unknown) => { setError(queryError(err, `Could not give ${itemWords(item.kind, name)} to ${subject.title}.`)); })
       .finally(() => { setBusy(null); });

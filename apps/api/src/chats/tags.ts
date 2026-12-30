@@ -59,10 +59,13 @@ function nameOf(raw: unknown): string {
 }
 
 function nameInPath(raw: string): string {
+  const unknown = new ApiError('no such name', 404);
   try {
-    return decodeURIComponent(raw);
+    const name = decodeURIComponent(raw);
+    if (name.includes('\0')) throw unknown;
+    return name;
   } catch {
-    throw new ApiError('no such name', 404);
+    throw unknown;
   }
 }
 

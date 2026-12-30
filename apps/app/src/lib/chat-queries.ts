@@ -166,8 +166,8 @@ export async function saveChat(client: QueryClient, id: string, change: ChatChan
   refreshChat(client, id).catch(logError('chat refresh'));
 }
 
-export async function refreshChatList(client: QueryClient): Promise<void> {
-  await Promise.all([refreshChats(client), client.invalidateQueries({ queryKey: chatViewKey() }), client.invalidateQueries({ queryKey: tagOptionsKey() })]);
+export async function refreshChatList(client: QueryClient, openChats = false): Promise<void> {
+  await Promise.all([refreshChats(client), openChats ? client.invalidateQueries({ queryKey: orgKey('chat') }) : undefined, client.invalidateQueries({ queryKey: chatViewKey() }), client.invalidateQueries({ queryKey: tagOptionsKey() })]);
 }
 
 export function useTagOptionsQuery(): UseQueryResult<ChatTagOptions> {

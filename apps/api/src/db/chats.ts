@@ -153,11 +153,13 @@ export async function orderPins(db: Database, user: string, order: readonly stri
   });
 }
 
-export async function insertChat(db: Database, chat: ChatRow, first: MessageRow, members: readonly string[], project: string | null = null): Promise<void> {
-  await db.transaction(async (tx) => {
+export async function insertChat(db: Database, chat: ChatRow, first: MessageRow, members: readonly string[], projectIn: (tx: Database) => Promise<string | null> = () => Promise.resolve(null)): Promise<string | null> {
+  return db.transaction(async (tx) => {
+    const project = await projectIn(tx);
     await tx.insert(chats).values({ ...chat, project });
     await tx.insert(chatMessages).values(first);
     if (members.length > 0) await tx.insert(chatMembers).values(members.map((userId) => ({ chat: chat.id, userId, addedBy: chat.createdBy, addedAt: chat.createdAt })));
+    return project;
   });
 }
 

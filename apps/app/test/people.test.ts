@@ -110,6 +110,12 @@ describe('what one member can use', () => {
     expect(without.map((one) => [one.title, one.subtitle])).toEqual([['design', 'No member yet'], ['Sales', '2 members'], ['Ann', 'Turned off for this member']]);
   });
 
+  test('a member turned off with a rule of their own is listed once, and keeps the rule for later', () => {
+    const { granted, without } = splitPeople([grant('member', 'om_ann', { write: 'ask' })], ROLES, MEMBERS, ['om_ann']);
+    expect(granted).toEqual([]);
+    expect(without.find((one) => one.id === 'om_ann')).toMatchObject({ subtitle: 'Turned off for this member', grant: { policy: { write: 'ask' } } });
+  });
+
   test('a switch is on through a role or an own grant, and off wins over both', () => {
     expect([undefined, row({}), row({ own: true }), row({ roles: ['role_sales'] }), row({ roles: ['role_everyone'], blocked: true })].map(memberHas)).toEqual([false, false, true, true, false]);
   });

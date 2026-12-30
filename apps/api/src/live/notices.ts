@@ -1,7 +1,7 @@
 import type { ChatSeat, RoleSeat } from '../db/chat-seats.js';
 import type { ChatRow } from '../db/chats.js';
 
-export type Notice = { t: 'chat'; chat: string } | { t: 'chats' } | { t: 'approvals'; agent: string } | { t: 'access' } | { t: 'routines' };
+export type Notice = { t: 'chat'; chat: string } | { t: 'chats'; tags?: true } | { t: 'approvals'; agent: string } | { t: 'access' } | { t: 'routines' };
 
 export interface ChatReach {
   row: ChatRow;

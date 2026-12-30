@@ -3,7 +3,7 @@ import { isRecord } from '../read.js';
 import { callRaw } from './client.js';
 import { readEventStream } from './event-stream.js';
 
-export type LiveNotice = { t: 'chat'; chat: string } | { t: 'chats' } | { t: 'approvals'; agent: string } | { t: 'access' } | { t: 'routines' };
+export type LiveNotice = { t: 'chat'; chat: string } | { t: 'chats'; tags?: true } | { t: 'approvals'; agent: string } | { t: 'access' } | { t: 'routines' };
 
 export interface LiveHandlers {
   onOpen: () => void;
@@ -24,10 +24,13 @@ function parsed(data: string): unknown {
   }
 }
 
+const chatsNotice = (tags: unknown): LiveNotice => (tags === true ? { t: 'chats', tags } : { t: 'chats' });
+
 export function liveNoticeOf(data: string): LiveNotice | null {
   const raw = parsed(data);
   if (!isRecord(raw)) return null;
-  if (raw.t === 'chats' || raw.t === 'access' || raw.t === 'routines') return { t: raw.t };
+  if (raw.t === 'chats') return chatsNotice(raw.tags);
+  if (raw.t === 'access' || raw.t === 'routines') return { t: raw.t };
   const id = idOf(raw.t === 'chat' ? raw.chat : raw.agent);
   if (id === null) return null;
   if (raw.t === 'chat') return { t: 'chat', chat: id };

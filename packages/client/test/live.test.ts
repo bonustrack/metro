@@ -24,7 +24,7 @@ describe('the live stream of api.metro.box', () => {
       asked.push({ url, method: String(init?.method), headers: { ...(init?.headers as Record<string, string>) } });
       const body = new ReadableStream<Uint8Array>({
         start(controller) {
-          for (const chunk of [': open\n\n', 'data: {"t":"chat","chat":"chat0000001"}\n\n', ': beat\n\ndata: {"t":"approvals","agent":"agent000001"}\n\ndata: {"t":"nope"}\n\n', 'data: {"t":"chats"}\n\n']) controller.enqueue(encoder.encode(chunk));
+          for (const chunk of [': open\n\n', 'data: {"t":"chat","chat":"chat0000001"}\n\n', ': beat\n\ndata: {"t":"approvals","agent":"agent000001"}\n\ndata: {"t":"nope"}\n\n', 'data: {"t":"chats"}\n\n', 'data: {"t":"chats","tags":true}\n\n', 'data: {"t":"chats","tags":"yes"}\n\n']) controller.enqueue(encoder.encode(chunk));
           controller.close();
         },
       });
@@ -34,7 +34,7 @@ describe('the live stream of api.metro.box', () => {
     let opened = 0;
     await followLive(new AbortController().signal, { onOpen: () => { opened += 1; }, onNotice: (notice) => { notices.push(notice); } });
     expect(opened).toBe(1);
-    expect(notices).toEqual([{ t: 'chat', chat: 'chat0000001' }, { t: 'approvals', agent: 'agent000001' }, { t: 'chats' }]);
+    expect(notices).toEqual([{ t: 'chat', chat: 'chat0000001' }, { t: 'approvals', agent: 'agent000001' }, { t: 'chats' }, { t: 'chats', tags: true }, { t: 'chats' }]);
     expect(asked).toHaveLength(1);
     expect(asked[0]?.method).toBe('GET');
     expect(asked[0]?.url.endsWith('/api/live')).toBe(true);

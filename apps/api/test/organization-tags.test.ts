@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import type { Server } from 'node:http';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
-import { CHAT_TAGS_PER_KIND_MAX, DEFAULT_CHAT_STATUSES } from '@metro-labs/core/chat-tags';
+import { CHAT_TAGS_PER_KIND_MAX, chatTagOptionsOf, DEFAULT_CHAT_STATUSES } from '@metro-labs/core/chat-tags';
 import { handleChatsApiRequest, type ChatsApiDeps } from '../src/chats/api.ts';
 import { accountId } from '../src/db/account-ids.ts';
 import { openAgents } from './everyone-fixture.ts';
@@ -103,6 +103,7 @@ describe('the projects, statuses and labels of an organization', () => {
     expect((await api('PATCH', at('label', 'ui'), { name: 'UI' })).body.labels).toEqual([{ name: 'bug', chats: 0 }, { name: 'UI', chats: 0 }]);
     expect(await api('DELETE', at('label', 'gone'))).toEqual({ status: 404, body: { error: 'This label does not exist any more.' } });
     expect((await api('PATCH', '/api/chat-tags/label/%E0%A4%A', { name: 'x' })).status).toBe(404);
+    for (const method of ['PATCH', 'DELETE']) expect((await api(method, at('label', 'b\0g'), method === 'PATCH' ? { name: 'x' } : undefined)).status).toBe(404);
     expect((await api('PATCH', at('priority', 'High'), { name: 'x' })).status).toBe(404);
     expect((await api('DELETE', at('label', 'bug'), undefined, BOSS, TEST_STRANGER)).status).toBe(404);
     expect((await usage()).labels).toHaveLength(2);
@@ -153,6 +154,14 @@ describe('the projects, statuses and labels of an organization', () => {
     expect((await api('GET', '/api/chats/view', undefined, ANN)).body.view).toMatchObject({ board: { ...board, filters: [{ field: 'project', value: 'Site' }] } });
     await api('DELETE', at('project', 'Site'));
     expect(((await api('GET', '/api/chats/view', undefined, ANN)).body.view as { board: object }).board).toEqual({ on: true, columnBy: 'project', sort: UPDATED, fields: ['labels'] });
+  });
+
+  test('an organization full of statuses keeps a list a page can read when its defaults become rows', async () => {
+    await held.db.execute(sql`INSERT INTO chat_tags (id, owner, kind, name, created_at) SELECT 'state' || lpad(n::text, 6, '0'), ${TEST_OWNER}, 'status', 'state ' || n, n + 10 FROM generate_series(1, ${CHAT_TAGS_PER_KIND_MAX}) n`);
+    await api('PATCH', at('status', 'state 1'), { name: 'first' });
+    const names = (await api('GET', '/api/chat-tags')).body.statuses as string[];
+    expect([names.length, names[0], names[4]]).toEqual([CHAT_TAGS_PER_KIND_MAX, '🎯 To-do', 'first']);
+    expect(chatTagOptionsOf({ projects: [], statuses: names, labels: [] }).statuses).toHaveLength(CHAT_TAGS_PER_KIND_MAX);
   });
 
   test('stops at the limit of a kind', async () => {
