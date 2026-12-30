@@ -41,7 +41,7 @@ interface InboundDeps {
   getStations: () => Set<string>;
   senderAllowed: (from: string, line: string, verified?: boolean) => boolean;
   pointToApproval?: (id: string, line: string) => Promise<void>;
-  lastChat?: { line: string | undefined; note: (line: string) => void };
+  lastChat?: { line: string | undefined; note: (line: string) => void; posts: (line: string) => boolean };
 }
 
 const ATTACH_TIMEOUT_MS = 15_000;
@@ -270,6 +270,8 @@ export class InboundRelay {
   }
 
   private noteChat(line: string): void {
+    const posts = this.deps.lastChat?.posts;
+    if (posts !== undefined && this.lastLine && !posts(line) && posts(this.lastLine)) return;
     this.lastLine = line;
     if (line) this.deps.lastChat?.note(line);
   }

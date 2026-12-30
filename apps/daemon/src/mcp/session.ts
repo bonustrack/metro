@@ -6,12 +6,12 @@ import { forgetPromptsOf, isPromptHeld } from '../approvals/pending.js';
 import { approvalLinkOf } from '../approvals/link.js';
 import { ChannelRelay, type ReplayLedger } from '../channels/relay.js';
 import { errMsg } from '@metro-labs/core/log';
-import { allowlistForLine, senderPermitted } from '../agents/map.js';
+import { allowlistForLine, lineReceives, senderPermitted } from '../agents/map.js';
 import { accountStationNames } from '../stations/registry.js';
 import { eventInScope } from '../agents/scope.js';
 import { MCP_INSTRUCTIONS } from './instructions.js';
 import { BoundedEventStore } from './event-store.js';
-import { metroSend, registerPermissionRelay } from './permission-relay.js';
+import { linePosts, metroSend, registerPermissionRelay } from './permission-relay.js';
 import { registerToolHandlers, toolSchemaSignature } from './tool-dispatch.js';
 import { web, type RawGetSink } from './raw-get-stream.js';
 import { clientDiagnostic, diagnosticTag, type SessionDiagnostic } from './diagnostics.js';
@@ -119,7 +119,7 @@ export class McpSession {
       getStations,
       senderAllowed,
       pointToApproval,
-      lastChat: { line: lastChat(), note: noteLastChat },
+      lastChat: { line: lastChat(), note: noteLastChat, posts: (line) => lineReceives(line) && linePosts(line) },
     });
     registerPermissionRelay({
       mcp: this.server,
