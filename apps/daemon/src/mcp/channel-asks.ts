@@ -14,7 +14,7 @@ import { errResult } from './ctx.js';
 import { approvalLinkOf } from '../approvals/link.js';
 import { canTellAgent, ownerPromptLine, tellAgent } from './owner-route.js';
 import { approvalNotice } from './permission-prompt.js';
-import { chatTeller, metroSend } from './permission-relay.js';
+import { chatTeller, postAsk } from './permission-relay.js';
 import { currentIdentity } from './request-identity.js';
 import { toolGroupOf } from './tool-catalog.js';
 
@@ -103,7 +103,7 @@ function holdAsk(ask: Ask, preview: string, chat: readonly string[] | null, vide
   holdPrompt({
     requestId: id, tool: `mcp__metro__${ask.tool}`, description: '', preview, line, at: Date.now(), origin: 'channel',
     ...(chat === null ? {} : { audience: chat }), ...(video === undefined ? {} : { video: video.picker, audienceFixed: true }),
-  }, owner, (behavior, via) => settled(id, behavior, via), chatTeller(line), video === undefined ? undefined : switcher(ask, video));
+  }, owner, (behavior, via) => settled(id, behavior, via), chatTeller(id, line), video === undefined ? undefined : switcher(ask, video));
 }
 
 function open(call: AskedCall, args: Record<string, unknown>, chat: readonly string[] | null, video?: VideoOffer): Ask | string {
@@ -117,7 +117,7 @@ function open(call: AskedCall, args: Record<string, unknown>, chat: readonly str
   holdAsk(ask, preview, chat, video);
   log.info({ id, tool: call.tool, station: call.station, inChat: line !== undefined, fromChat: chat !== null, people: chat?.length ?? null }, 'approvals: a channel call waits for the owner');
   if (line !== undefined)
-    metroSend(line, approvalNotice(id, { tool: call.tool, place: call.station })).catch((err: unknown) => {
+    postAsk(line, id, call.tool, approvalNotice(id, { tool: call.tool, place: call.station })).catch((err: unknown) => {
       log.warn({ id, err: errMsg(err) }, 'approvals: the approval link could not be posted in chat, it waits on metro.box');
     });
   return ask;

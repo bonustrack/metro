@@ -1,5 +1,5 @@
 import { errMsg, log } from '@metro-labs/core/log';
-import { MCP_APPROVAL_WAIT_MS, MCP_PATHS, mcpApprovalsOf, type McpApproval, type McpDecision } from '@metro-labs/http/mcp-server-protocol';
+import { MCP_APPROVAL_WAIT_MS, MCP_PATHS, mcpApprovalsOf, type McpApproval, type McpDecision, type McpSay } from '@metro-labs/http/mcp-server-protocol';
 import { agentsDir } from '../agents/files.js';
 import { readAgentKey, type AgentKey } from '../connectors/agent-key.js';
 import { agentCall, enrolledKey, type AgentFetch, type MetroApi } from '../connectors/metro-api.js';
@@ -32,6 +32,7 @@ export interface McpLinkDeps {
 
 const TIMING: McpTiming = { retryMs: 2_000, retryMaxMs: 60_000, idleMs: 30_000, minPollMs: 1_000, pollTimeoutMs: MCP_APPROVAL_WAIT_MS + 15_000 };
 const APPROVALS_MAX = 256 * 1024;
+const SAY_TIMEOUT_MS = 60_000;
 
 export class McpServerLink {
   private readonly api: MetroApi;
@@ -81,6 +82,12 @@ export class McpServerLink {
       }
     }
     return 'stopped';
+  }
+
+  async say(notice: McpSay): Promise<void> {
+    const key = enrolledKey(this.deps, 'mcp-server');
+    if (key === null) throw new Error('this agent is not enrolled, so mcp.metro.box cannot post for it');
+    await agentCall(this.api, key, MCP_PATHS.say, { ...notice }, { signal: this.abort.signal, timeoutMs: SAY_TIMEOUT_MS });
   }
 
   private async run(): Promise<void> {
@@ -161,6 +168,11 @@ export function watchMcpServer(watch: McpServerWatch, env: NodeJS.ProcessEnv = p
   active.start();
   log.info({ server: url }, 'mcp-server: connector approvals relay from this server once the agent is enrolled');
   return true;
+}
+
+export async function sayInConnectorChat(notice: McpSay): Promise<void> {
+  if (active === null) throw new Error('mcp.metro.box is not used by this daemon');
+  await active.say(notice);
 }
 
 export function reregisterMcpToken(): void {

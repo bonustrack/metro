@@ -3,6 +3,7 @@ export const asLine = (s: string): Line => s as Line;
 
 const PREFIX = 'metro://';
 const CONNECTOR = 'connector';
+const CONNECTOR_CHAT_RE = /^metro:\/\/connector\/([^/]+)\/([^/]+)\/chat\/([^/]+)$/;
 
 function parseAccountScoped(
   line: Line | string,
@@ -69,6 +70,17 @@ export const Line = {
     if (p?.station !== CONNECTOR || p.path.length !== 2 || line !== `${PREFIX}${CONNECTOR}/${p.path.join('/')}`) return null;
     const [agentId, connectorId] = p.path;
     return agentId === undefined || connectorId === undefined ? null : { agentId, connectorId };
+  },
+  connectorChat: (agentId: string, connectorId: string, chat: string): Line => asLine(`${PREFIX}${CONNECTOR}/${agentId}/${connectorId}/chat/${encodeURIComponent(chat)}`),
+  parseConnectorChat(line: Line | string): { agentId: string; connectorId: string; chat: string } | null {
+    const match = CONNECTOR_CHAT_RE.exec(line);
+    if (match === null) return null;
+    const [, agentId = '', connectorId = '', encoded = ''] = match;
+    try {
+      return { agentId, connectorId, chat: decodeURIComponent(encoded) };
+    } catch {
+      return null;
+    }
   },
 
   parseXmtp: (line: Line | string) => parseAccountScoped(line, 'xmtp'),

@@ -1,6 +1,7 @@
 import type { MetroEvent } from '@metro-labs/core/events';
 import { log } from '@metro-labs/core/log';
-import { agentIdForLine, lineReceives } from '../agents/map.js';
+import { Line } from '@metro-labs/core/lines';
+import { agentIdForLine, lineReceives, soleAgent } from '../agents/map.js';
 import { metroNotice } from '../channels/notice.js';
 
 export interface OwnerRoute {
@@ -18,7 +19,12 @@ export function connectOwnerRoute(next: OwnerRoute | undefined): void {
 
 export const ownerPromptLine = (requestId: string): string | undefined => route?.promptLine(requestId);
 
-const reachable = (line: string | undefined): line is string => line !== undefined && agentIdForLine(line) !== undefined && lineReceives(line);
+const hasAgent = (line: string): boolean => {
+  const chat = Line.parseConnectorChat(line);
+  return chat === null ? agentIdForLine(line) !== undefined : chat.agentId === soleAgent()?.id;
+};
+
+const reachable = (line: string | undefined): line is string => line !== undefined && hasAgent(line) && lineReceives(line);
 
 const noticeLine = (preferred: string | undefined): string | undefined => [preferred, route?.knownLine()].find(reachable);
 

@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
+import { eventNamesOf } from './connectors.js';
 import type { Database } from './database.js';
 import { connectorAgents, connectorEvents, connectors, connectorSubscriptions } from './schema.js';
 
@@ -34,6 +35,7 @@ export interface EventStore {
   claim: (identity: EventAgent, now: number) => Promise<EventRow[]>;
   settle: (identity: EventAgent, ids: string[]) => Promise<SettledEvent[]>;
   connectorNames: (owner: string, agent: string) => Promise<{ id: string; name: string }[]>;
+  hears: (identity: EventAgent, connector: string) => Promise<boolean>;
 }
 
 const SETTLED = {
@@ -89,5 +91,13 @@ export function eventStore(db: () => Database): EventStore {
         .from(connectorAgents)
         .innerJoin(connectors, and(eq(connectors.id, connectorAgents.connector), eq(connectors.owner, owner)))
         .where(eq(connectorAgents.agent, agent)),
+    hears: async (identity, connector) => {
+      const [row] = await db()
+        .select({ events: connectorAgents.events })
+        .from(connectorAgents)
+        .innerJoin(connectors, and(eq(connectors.id, connectorAgents.connector), eq(connectors.owner, identity.owner)))
+        .where(and(eq(connectorAgents.agent, identity.agent), eq(connectorAgents.connector, connector)));
+      return row !== undefined && eventNamesOf(row.events).length > 0;
+    },
   };
 }

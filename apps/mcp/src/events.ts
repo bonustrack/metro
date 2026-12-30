@@ -1,7 +1,7 @@
 import { newId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
-import { eventSenderOf, type EventSender, type SenderPointers, type WebhookBody } from '@metro-labs/http/mcp-events';
+import { eventChatOf, eventSenderOf, type EventSender, type SenderPointers, type WebhookBody } from '@metro-labs/http/mcp-events';
 import type { McpConnectorEvent, McpSettled } from '@metro-labs/http/mcp-server-protocol';
 import { senderListOf, senderVerdict } from '@metro-labs/http/sender-list';
 import type { AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';
@@ -24,14 +24,14 @@ interface Owned {
   event: string;
 }
 
-type Kept = Pick<McpConnectorEvent, 'timestamp' | 'data' | 'sender' | 'senderVerified'>;
+type Kept = Pick<McpConnectorEvent, 'timestamp' | 'data' | 'sender' | 'senderVerified' | 'chat'>;
 
 type OccurredEvent = Extract<WebhookBody, { kind: 'event' }>;
 
 function senderPointersIn(text: string | null): SenderPointers | null {
   const parsed: unknown = text === null ? null : JSON.parse(text);
   if (!isRecord(parsed) || typeof parsed.id !== 'string') return null;
-  return typeof parsed.verified === 'string' ? { id: parsed.id, verified: parsed.verified } : { id: parsed.id };
+  return { id: parsed.id, ...(typeof parsed.verified === 'string' ? { verified: parsed.verified } : {}), ...(typeof parsed.chat === 'string' ? { chat: parsed.chat } : {}) };
 }
 
 async function record(deps: Pick<McpDeps, 'events' | 'calls' | 'now'>, row: Owned, outcome: EventOutcome, ms: number): Promise<void> {
@@ -46,20 +46,22 @@ export function recordEvent(deps: Pick<McpDeps, 'events' | 'calls' | 'now'>, row
   });
 }
 
-const keptOf = (event: OccurredEvent, sender: EventSender | null): Kept => ({
+const keptOf = (event: OccurredEvent, sender: EventSender | null, chat: string | null): Kept => ({
   timestamp: event.timestamp,
   data: event.data,
   ...(sender === null || sender.id === null ? {} : { sender: sender.id }),
   ...(sender?.verified === undefined ? {} : { senderVerified: sender.verified }),
+  ...(chat === null ? {} : { chat }),
 });
 
 export async function receiveEvent(deps: EventDeps, receiver: Receiver, event: OccurredEvent): Promise<'kept' | 'dropped' | 'duplicate' | 'full'> {
   const sub = receiver.subscription;
-  const sender = eventSenderOf(senderPointersIn(sub.sender), event.data);
+  const pointers = senderPointersIn(sub.sender);
+  const sender = eventSenderOf(pointers, event.data);
   const verdict = senderVerdict(senderListOf(receiver.senders), sender);
   if (verdict === 'allow' && (await deps.events.waiting(sub)) >= EVENTS_WAITING_MAX) return 'full';
   const id = newId();
-  const body = verdict === 'allow' ? sealSecret(deps.key, sub.owner, id, keptOf(event, sender), 'event') : null;
+  const body = verdict === 'allow' ? sealSecret(deps.key, sub.owner, id, keptOf(event, sender, eventChatOf(pointers, event.data)), 'event') : null;
   if (!(await deps.events.keep({ id, owner: sub.owner, connector: sub.connector, agent: sub.agent, subscription: sub.id, event: sub.event, eventId: event.eventId, body, receivedAt: deps.now() }))) return 'duplicate';
   if (verdict === 'allow') {
     deps.inboxWatch.notify(sub.agent);
@@ -75,7 +77,7 @@ function opened(deps: Pick<McpDeps, 'key'>, row: EventRow): Kept | null {
   try {
     const body = row.body === null ? null : openSecret(deps.key, row.owner, row.id, row.body, 'event');
     if (!isRecord(body) || typeof body.timestamp !== 'string' || !isRecord(body.data)) return null;
-    return { timestamp: body.timestamp, data: body.data, ...(typeof body.sender === 'string' ? { sender: body.sender } : {}), ...(typeof body.senderVerified === 'boolean' ? { senderVerified: body.senderVerified } : {}) };
+    return { timestamp: body.timestamp, data: body.data, ...(typeof body.sender === 'string' ? { sender: body.sender } : {}), ...(typeof body.senderVerified === 'boolean' ? { senderVerified: body.senderVerified } : {}), ...(typeof body.chat === 'string' ? { chat: body.chat } : {}) };
   } catch {
     log.warn({ event: row.id }, 'mcp: a waiting connector event could not be opened');
     return null;

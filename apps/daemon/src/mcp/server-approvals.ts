@@ -9,7 +9,7 @@ import { askedByChat, chatCallAnswered, sessionCallAnswered } from '../mcp-serve
 import type { AnswerOutcome } from '../mcp-server/link.js';
 import { ownerPromptLine, tellAgent } from './owner-route.js';
 import { serverNotice } from './permission-prompt.js';
-import { chatTeller, metroSend } from './permission-relay.js';
+import { chatTeller, postAsk } from './permission-relay.js';
 
 const RECENT_MAX = 1_000;
 
@@ -79,8 +79,9 @@ function sender(held: Held): (behavior: Behavior) => Promise<void> {
   };
 }
 
-function announce(id: string, line: string, text: string): void {
-  metroSend(line, text).then(() => {
+function announce(approval: McpApproval, line: string): void {
+  const { id } = approval;
+  postAsk(line, id, approval.tool, serverNotice(approval)).then(() => {
     noteAnnounced(id, line);
   }).catch((err: unknown) => {
     log.warn({ id, err: errMsg(err) }, 'mcp-server: the approval prompt could not be posted');
@@ -130,10 +131,10 @@ export function holdServerApproval(approval: McpApproval, answer: Held['answer']
     { requestId: approval.id, tool, description: approval.connectorName ?? approval.connector, preview: approval.preview, line, at: requestedAt(approval.requestedAt), origin: 'mcp-server', ...askerOf(approval), ...audienceOf(approval, chat) },
     owner,
     sender(held),
-    chatTeller(line),
+    chatTeller(approval.id, line),
   );
   log.info({ id: approval.id, tool, origin: approval.origin ?? null, asker, ...peopleOf(approval, chat), inChat: line !== undefined, announced: announced !== undefined }, asker === 'session' ? 'mcp-server: an approval is waiting for the owner' : 'mcp-server: an approval asked outside the agent session waits on metro.box only, never in a chat');
-  if (line !== undefined && announced === undefined) announce(approval.id, line, serverNotice(approval));
+  if (line !== undefined && announced === undefined) announce(approval, line);
   return true;
 }
 

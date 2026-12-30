@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
-import { EVENT_ERROR, EVENTS_EXTENSION, SENDER_META } from '@metro-labs/http/mcp-events';
+import { EVENT_ERROR, EVENTS_EXTENSION, REPLY_META, SENDER_META } from '@metro-labs/http/mcp-events';
 import { webhookSignature } from '@metro-labs/http/standard-webhooks';
 import { HOST, listen } from './helpers.ts';
 
@@ -63,6 +63,7 @@ export interface FakeEventsServer {
     grantMs: number | null;
     metro: string;
     now: () => number;
+    called: (name: string, args: unknown) => Record<string, unknown>;
   };
   post: (subscription: ServerSubscription, body: unknown, options?: PostOptions) => Promise<Posted>;
   deliver: (subscription: ServerSubscription, event: { eventId: string; data: Record<string, unknown>; cursor?: string | null; name?: string; timestamp?: string }, options?: PostOptions) => Promise<Posted>;
@@ -76,6 +77,13 @@ export const MAIL_EVENT = {
   delivery: ['webhook'],
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   _meta: { [SENDER_META]: { id: '/from/address', verified: '/senderVerified' } },
+};
+
+export const CHAT_EVENT = {
+  name: 'message.received',
+  description: 'A new message arrived in a chat.',
+  delivery: ['webhook'],
+  _meta: { [SENDER_META]: { id: '/from/id', verified: '/senderVerified' }, [REPLY_META]: { chat: '/chat/id', message: '/message/id' } },
 };
 
 export const PLAIN_EVENT = { name: 'page.updated', title: 'Page changed', description: 'A page was edited.', delivery: ['webhook', 'poll'] };
@@ -110,7 +118,7 @@ export async function startEventsServer(): Promise<FakeEventsServer> {
     requests: [],
     subscriptions: new Map(),
     verifications: [],
-    state: { accepted: 'Bearer VENDOR_KEY', principal: 'mailbox-1', declares: true, events: [MAIL_EVENT, PLAIN_EVENT], signedOut: false, refuse: null, cursor: 'cursor-0', truncated: false, grantMs: null, metro: '', now: Date.now },
+    state: { accepted: 'Bearer VENDOR_KEY', principal: 'mailbox-1', declares: true, events: [MAIL_EVENT, PLAIN_EVENT], signedOut: false, refuse: null, cursor: 'cursor-0', truncated: false, grantMs: null, metro: '', now: Date.now, called: () => ({ content: [], isError: true }) },
     post: async (subscription, body, options = {}) => {
       const raw = options.raw ?? JSON.stringify(body);
       const id = options.id ?? `msg_${randomBytes(12).toString('base64url')}`;
@@ -208,6 +216,7 @@ export async function startEventsServer(): Promise<FakeEventsServer> {
   const answer = async (method: string, params: Record<string, unknown>): Promise<Record<string, unknown> | null> => {
     if (method === 'initialize') return { protocolVersion: '2025-11-25', capabilities: { tools: {}, ...(server.state.declares ? { extensions: { [EVENTS_EXTENSION]: {} } } : {}) }, serverInfo: { name: 'events-vendor' } };
     if (method === 'tools/list') return { tools: [{ name: 'read', description: 'Read one item.', annotations: { readOnlyHint: true } }] };
+    if (method === 'tools/call') return server.state.called(String(params.name), params.arguments);
     if (!method.startsWith('events/')) return null;
     if (!server.state.declares) throw new RpcError(-32601, 'Method not found');
     if (method === 'events/list') return { resultType: 'complete', events: server.state.events };

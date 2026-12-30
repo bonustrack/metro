@@ -1,7 +1,10 @@
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { z } from 'zod';
 import type { InboundRelay } from '../channels/inbound.js';
-import { cancelPrompt, holdPrompt, type Behavior } from '../approvals/pending.js';
+import { Line } from '@metro-labs/core/lines';
+import { SAY_TOOL_RE, type ApprovalSay } from '@metro-labs/http/mcp-server-protocol';
+import { sayInConnectorChat } from '../mcp-server/link.js';
+import { cancelPrompt, holdPrompt, type Answered, type Behavior, type TellChat } from '../approvals/pending.js';
 import { lineReceives } from '../agents/map.js';
 import { metroCall } from './ctx.js';
 import { promptNotice } from './permission-prompt.js';
@@ -24,8 +27,21 @@ export async function metroSend(line: string, text: string): Promise<void> {
   await metroCall(trainOf(line), 'send', { line, text });
 }
 
-export const chatTeller = (line: string | undefined): ((text: string) => Promise<void>) | undefined =>
-  line === undefined ? undefined : (text) => metroSend(line, text);
+const ANSWERED: Record<Answered, string> = { approved: 'Approved on the page.', denied: 'Denied on the page.', expired: 'Expired, denied.' };
+
+async function post(line: string, notice: { id: string; say: ApprovalSay; tool?: string }, text: string): Promise<void> {
+  const chat = Line.parseConnectorChat(line);
+  if (chat === null) await metroSend(line, text);
+  else await sayInConnectorChat({ ...notice, connector: chat.connectorId, chat: chat.chat });
+}
+
+export function postAsk(line: string, id: string, tool: string, text: string): Promise<void> {
+  const name = tool.replace(/^mcp__metro__/, '');
+  return post(line, { id, say: 'asked', ...(SAY_TOOL_RE.test(name) ? { tool: name } : {}) }, text);
+}
+
+export const chatTeller = (id: string, line: string | undefined): TellChat | undefined =>
+  line === undefined ? undefined : (answered) => post(line, { id, say: answered }, ANSWERED[answered]);
 
 export interface PermissionRelayDeps {
   mcp: Server;
@@ -80,7 +96,7 @@ export function registerPermissionRelay(deps: PermissionRelayDeps): void {
       },
       mcp,
       answer(params.request_id),
-      chatTeller(line),
+      chatTeller(params.request_id, line),
     );
     if (!held) {
       await answer(params.request_id)('deny');
@@ -88,7 +104,7 @@ export function registerPermissionRelay(deps: PermissionRelayDeps): void {
     }
     if (line === undefined) return;
     try {
-      await metroSend(line, promptNotice(params));
+      await postAsk(line, params.request_id, params.tool_name, promptNotice(params));
     } catch (e) {
       log('relay send failed', e);
     }
