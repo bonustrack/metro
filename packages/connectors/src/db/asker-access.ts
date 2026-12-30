@@ -3,6 +3,7 @@ import { boolean, pgTable, text } from 'drizzle-orm/pg-core';
 import { errMsg, log } from '@metro-labs/core/log';
 import { APPROVAL_AUDIENCE_MAX } from '@metro-labs/http/mcp-server-protocol';
 import type { Database } from './database.js';
+import { seatReachesAgent } from './agent-access.js';
 import { everyoneReaches, gatewayGranted, grantReaches } from './member-access.js';
 import { memberships } from './member-schema.js';
 import { itemGrants } from './role-schema.js';
@@ -127,11 +128,12 @@ export async function askersMayUseGateway(db: Database, owner: string, users: re
 
 const itemColumn = (item: GrantItem): SQL => ('connector' in item ? eq(itemGrants.connector, item.connector) : eq(itemGrants.store, item.store));
 
-export async function itemAudience(db: Database, owner: string, item: GrantItem): Promise<string[] | null> {
+export async function itemAudience(db: Database, owner: string, agent: string, item: GrantItem): Promise<string[] | null> {
   const granted = exists(db.select(ONE).from(itemGrants).where(and(itemColumn(item), grantReaches(db, owner, memberships.id))));
   const admin = eq(memberships.role, 'admin');
+  const allows = or(admin, and(granted, seatReachesAgent(db, owner, agent)));
   const rows = await db
-    .select({ user: memberships.userId, allowed: sql<boolean>`(${or(admin, granted)})` })
+    .select({ user: memberships.userId, allowed: sql<boolean>`(${allows})` })
     .from(memberships)
     .where(eq(memberships.organization, owner))
     .orderBy(desc(sql`(${admin})`), asc(memberships.userId));

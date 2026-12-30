@@ -28,6 +28,7 @@ export const RUN_WORD: Record<RunState, string> = { starting: 'Starting', runnin
 export const PAUSE_WORDS: Record<RoutinePause, string> = {
   maker_left: 'Paused: the person who made this routine left the organization, so it cannot run any more.',
   no_server: 'Paused: its agent has no server. Resume it once the agent has one.',
+  no_access: 'Paused: the person who made this routine no longer has access to its agent.',
 };
 
 const NO_SCHEDULE = 'No schedule';

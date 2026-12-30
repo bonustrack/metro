@@ -69,7 +69,7 @@ export function roleNameProblem(name: string, roles: readonly OrgRole[], editing
 
 export function deleteRoleLines(role: OrgRole): string[] {
   const count = role.members.length;
-  const who = count === 0 ? 'It has no member yet.' : `Its ${membersWords(count).toLowerCase()} lose what it shares: the connectors, skills, collections and gateway it is allowed.`;
+  const who = count === 0 ? 'It has no member yet.' : `Its ${membersWords(count).toLowerCase()} lose what it shares: the agents, connectors, skills, collections and gateway it is allowed.`;
   return [`This deletes the role “${role.name}”.`, who];
 }
 
@@ -105,7 +105,7 @@ export function splitPeople(grants: readonly Grant[], roles: readonly OrgRole[],
   return { granted: grants.map((grant) => grantedSubject(grant, roles, members)).sort(bySubject), without };
 }
 
-export const GRANT_GROUPS: Record<GrantKind, readonly PermissionGroup[]> = { connector: ['read', 'write'], memory: ['read', 'write', 'delete'], skill: [], gateway: [], machine: [] };
+export const GRANT_GROUPS: Record<GrantKind, readonly PermissionGroup[]> = { connector: ['read', 'write'], memory: ['read', 'write', 'delete'], skill: [], gateway: [], machine: [], agent: [] };
 
 const toolGroup = (group: PermissionGroup): ToolGroup => (group === 'read' ? 'read' : 'write');
 

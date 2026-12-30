@@ -15,6 +15,7 @@ import { moveAgentRows } from '../src/db/servers.ts';
 import { handleRoutinesRequest } from '../src/routines/api.ts';
 import { addMemoryRoutines, MEMORY_PROMPT, memoryRule } from '../src/routines/memory.ts';
 import { runDue, type RoutinesDeps } from '../src/routines/runs.ts';
+import { openAgents } from './everyone-fixture.ts';
 import { bearer, request, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { agentCall, enrolled, type SignedAgent } from './org-models-fixture.ts';
 import { addAgent, addRemoteAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
@@ -130,6 +131,7 @@ beforeEach(async () => {
   ours = await enrolled(held.db, AGENT, TEST_OWNER);
   await held.db.execute(sql`UPDATE agents SET host = ${boxHost} WHERE id = ${AGENT}`);
   await addRemoteAgent(held.db, REMOTE, TEST_OWNER);
+  await openAgents(held.db);
 }, PGLITE_STEP_MS);
 
 describe('a routine', () => {
@@ -213,7 +215,7 @@ describe('a run', () => {
     expect(calls).toHaveLength(1);
     const [call] = calls;
     expect(call?.text).toBe('Write the morning report.');
-    expect(payload(call?.authorization.replace('Bearer ', '') ?? '')).toEqual({ sub: ALICE, sid: `routine_${id}`, org_id: TEST_OWNER, role: 'member', use: 'run' });
+    expect(payload(call?.authorization.replace('Bearer ', '') ?? '')).toEqual({ sub: ALICE, sid: `routine_${id}`, org_id: TEST_OWNER, role: 'member', use: 'run', agents: [AGENT] });
     expect(call?.ticket).toMatchObject({ org: TEST_OWNER, agent: AGENT, chat, sub: ALICE, act: 'send', sha: textDigest('Write the morning report.'), group: true });
     expect(call?.ticket.admin).toBeUndefined();
     expect(await chatIds()).toEqual([]);
@@ -350,7 +352,9 @@ describe('the memory routine', () => {
     expect(await addMemoryRoutines(deps)).toBe(0);
     await held.db.execute(sql`UPDATE memberships SET role = 'admin' WHERE user_id = ${DAVE}`);
     expect(await addMemoryRoutines(deps)).toBe(2);
-    expect((await listed(DAVE, TEST_STRANGER)).map((routine) => routine.title)).toEqual(['Memory', 'Memory']);
+    const theirs = (await api('GET', '/api/routines', undefined, DAVE, TEST_STRANGER, 'admin')).body.routines as { title: string }[];
+    expect(theirs.map((routine) => routine.title)).toEqual(['Memory', 'Memory']);
+    expect(await listed(DAVE, TEST_STRANGER)).toEqual([]);
     expect((await held.client.query('SELECT id FROM agents WHERE memory_routine_at IS NULL ORDER BY id')).rows).toEqual([{ id: REMOTE }]);
   });
 });

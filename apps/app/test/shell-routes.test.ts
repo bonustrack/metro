@@ -22,6 +22,7 @@ const AGENT_PAGES: [string, AgentTabId, string | null][] = [
   ['/tools', 'tools', 'Connectors'],
   ['/scheduled', 'scheduled', 'Scheduled'],
   ['/scheduled/cron-agent%3A1', 'scheduled', 'Routine'],
+  ['/access', 'access', 'Access'],
   ['/settings', 'settings', 'Settings'],
   ['/model', 'settings', 'Gateway'],
   ['/harness', 'settings', 'Agent SDK setup'],
@@ -36,7 +37,7 @@ const AGENT_PAGES: [string, AgentTabId, string | null][] = [
   ['/backup', 'settings', 'Backup'],
 ];
 
-describe('every page of an agent has a place under one of its six tabs', () => {
+describe('every page of an agent has a place under one of its seven tabs', () => {
   test('each address opens the tab and the page it belongs to', () => {
     for (const [suffix, tab, page] of AGENT_PAGES) {
       const selection = routeSelection(`#/${AGENT}${suffix}`);
@@ -82,7 +83,7 @@ describe('every page of an agent has a place under one of its six tabs', () => {
 
   test('each tab shows one page switch at most, and only Memory has more than one page', () => {
     const shown = Object.fromEntries(AGENT_TABS.map((tab) => [tab.id, shallowPages(tab).map((page) => page.label)]));
-    expect(shown).toEqual({ home: [], chats: ['Channels'], memory: ['Notes', 'Skills'], tools: ['Connectors'], scheduled: ['Scheduled'], settings: ['Settings'] });
+    expect(shown).toEqual({ home: [], chats: ['Channels'], memory: ['Notes', 'Skills'], tools: ['Connectors'], scheduled: ['Scheduled'], access: ['Access'], settings: ['Settings'] });
   });
 
   test('deeper pages open with crumbs and a title instead of the agent header', () => {
@@ -110,14 +111,15 @@ describe('every page of an agent has a place under one of its six tabs', () => {
       { kind: 'skills', project: AGENT },
       { kind: 'tools', project: AGENT },
       { kind: 'scheduled', project: AGENT },
+      { kind: 'agent-access', project: AGENT },
       { kind: 'agent-settings', project: AGENT },
       { kind: 'servers' },
     ];
     for (const selection of shallow) expect(isDeepPage(selection)).toBe(false);
   });
 
-  test('the six tabs come in the order of the design', () => {
-    expect(AGENT_TABS.map((tab) => tab.label)).toEqual(['Home', 'Channels', 'Memory', 'Connectors', 'Scheduled', 'Settings']);
+  test('the seven tabs come in the order of the design', () => {
+    expect(AGENT_TABS.map((tab) => tab.label)).toEqual(['Home', 'Channels', 'Memory', 'Connectors', 'Scheduled', 'Access', 'Settings']);
   });
 });
 

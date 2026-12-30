@@ -34,9 +34,9 @@ interface JumpTarget {
 
 export type JumpItem = JumpEntry<JumpTarget>;
 
-const TAB_ICONS: Record<AgentTabId, IconName> = { home: 'home', chats: 'chat', memory: 'documentText', tools: 'plug', scheduled: 'clock', settings: 'cog' };
+const TAB_ICONS: Record<AgentTabId, IconName> = { home: 'home', chats: 'chat', memory: 'documentText', tools: 'plug', scheduled: 'clock', access: 'users', settings: 'cog' };
 
-const REMOTE_ICONS: Record<RemoteTabId, IconName> = { connectors: 'plug', memory: 'documentText', keys: 'key', gateway: 'brain', activity: 'chartBar' };
+const REMOTE_ICONS: Record<RemoteTabId, IconName> = { connectors: 'plug', memory: 'documentText', keys: 'key', gateway: 'brain', activity: 'chartBar', access: 'users' };
 
 const STATE_WORD: Record<ServerStatus['state'], string> = { live: 'Online', offline: 'Offline', stopped: 'Stopped', updating: 'Updating' };
 

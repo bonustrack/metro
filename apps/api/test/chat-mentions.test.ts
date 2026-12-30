@@ -9,6 +9,7 @@ import { textDigest, verifyChatTicket } from '@metro-labs/http/chat-ticket';
 import { handleAgentChatsRequest, type AgentChatsDeps } from '../src/chats/agent-api.ts';
 import { handleChatsApiRequest, type ChatsApiDeps } from '../src/chats/api.ts';
 import { accountId } from '../src/db/account-ids.ts';
+import { openAgents } from './everyone-fixture.ts';
 import { bearer, request, serve, testKeys, TEST_OWNER } from './identity-helper.ts';
 import { agentCall, enrolled, type SignedAgent } from './org-models-fixture.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
@@ -84,6 +85,7 @@ beforeEach(async () => {
   }
   ours = await enrolled(held.db, AGENT, TEST_OWNER);
   await held.db.execute(sql`UPDATE agents SET name = 'Emma' WHERE id = ${AGENT}`);
+  await openAgents(held.db);
 }, PGLITE_STEP_MS);
 
 afterAll(async () => {

@@ -42,6 +42,7 @@ beforeEach(async () => {
   await held.reset();
   await seedPeople(held.db);
   box = await enrollAgent(held.db, BOX);
+  await grant(held.db, { agent: BOX }, toEveryone);
   await setUpMemory(held.db, BOX);
   await addSkill(held.db, { id: SHARED, name: 'shared', files: [{ path: 'SKILL.md', bytes: manifest('shared') }], agents: [BOX] });
   await addSkill(held.db, { id: SECRET, name: 'secret', files: [{ path: 'SKILL.md', bytes: manifest('secret') }, { path: 'notes.txt', bytes: Buffer.from('hush\n') }], agents: [BOX] });

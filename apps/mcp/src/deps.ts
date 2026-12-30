@@ -25,7 +25,7 @@ import type { Watch } from './watch.js';
 
 export interface PeopleAccess {
   askers: (owner: string, users: readonly string[]) => Promise<AskerAccess | null>;
-  audience: (owner: string, item: GrantItem) => Promise<string[] | null>;
+  audience: (owner: string, agent: string, item: GrantItem) => Promise<string[] | null>;
   asked: (owner: string, agent: string, approvals: readonly string[]) => Promise<Map<string, string[] | null>>;
 }
 

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { agentSpace } from '@metro-labs/connectors/db/memory';
 import type { Actor } from '@metro-labs/connectors/memory-model';
 import { putNote, writing } from '@metro-labs/connectors/memory-save';
+import { openAgents } from './everyone-fixture.ts';
 import { TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addRemoteAgent, PGLITE_START_MS, PGLITE_STEP_MS } from './pglite-db.ts';
 import { ADMIN, AGENT, field, MEMBER, memoryBase, startMemory, type MemoryTest, type NoteRow } from './agent-memory-fixture.ts';
@@ -28,6 +29,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await t.reset();
   await addRemoteAgent(t.held.db, REMOTE, TEST_OWNER);
+  await openAgents(t.held.db);
 }, PGLITE_STEP_MS);
 
 afterAll(async () => {

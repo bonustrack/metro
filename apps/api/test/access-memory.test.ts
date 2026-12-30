@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { recordMemoryReads } from '@metro-labs/connectors/db/memory-reads';
 import { asUser, BOSS, DIRECT, expectedFor, grant, PLAIN, SALES, seedPeople, shareFour, sortedIds, type People, type Shared } from './access-fixture.ts';
-import { ownCollections } from './everyone-fixture.ts';
+import { ownCollections, openAgents } from './everyone-fixture.ts';
 import { TEST_OWNER } from './identity-helper.ts';
 import { addRemoteAgent, PGLITE_START_MS, PGLITE_STEP_MS } from './pglite-db.ts';
 import { AGENT, field, memoryBase, OTHER_AGENT, startMemory, type MemoryTest } from './agent-memory-fixture.ts';
@@ -42,6 +42,7 @@ beforeEach(async () => {
   ids = { open: await collection('open'), role: await collection('role'), own: await collection('direct'), hidden: await collection('hidden') };
   notes[REMOTE] = field<{ id: string }>((await t.call('POST', memoryBase(REMOTE), { path: 'people/less.md', text: 'Less likes plain words.' })).body, 'note').id;
   await shareFour(t.held.db, TEST_OWNER, people, 'memory', ids);
+  await openAgents(t.held.db);
 }, PGLITE_STEP_MS);
 
 afterAll(async () => {

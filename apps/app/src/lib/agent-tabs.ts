@@ -2,7 +2,7 @@ import type { Selection } from '@metro-labs/client/selection';
 
 type Kind = Selection['kind'];
 
-export type AgentTabId = 'home' | 'chats' | 'memory' | 'tools' | 'scheduled' | 'settings';
+export type AgentTabId = 'home' | 'chats' | 'memory' | 'tools' | 'scheduled' | 'access' | 'settings';
 
 export interface AgentPage {
   label: string;
@@ -23,6 +23,7 @@ const chats = (project: string): Selection => ({ kind: 'chats', project });
 const notes = (project: string): Selection => ({ kind: 'memory', project, claudeProject: null, file: null });
 const tools = (project: string): Selection => ({ kind: 'tools', project });
 const scheduled = (project: string): Selection => ({ kind: 'scheduled', project });
+const access = (project: string): Selection => ({ kind: 'agent-access', project });
 const settings = (project: string): Selection => ({ kind: 'agent-settings', project });
 
 const HOME_PAGES: AgentPage[] = [
@@ -51,6 +52,10 @@ const SCHEDULED: AgentPage[] = [
   { label: 'Routine', kinds: ['scheduled-job'], target: scheduled, deep: true },
 ];
 
+const ACCESS: AgentPage[] = [
+  { label: 'Access', kinds: ['agent-access'], target: access },
+];
+
 const SETTINGS: AgentPage[] = [
   { label: 'Settings', kinds: ['agent-settings'], target: settings },
   { label: 'Gateway', kinds: ['model'], target: (project) => ({ kind: 'model', project }), deep: true },
@@ -68,6 +73,7 @@ export const AGENT_TABS: readonly AgentTab[] = [
   { id: 'memory', label: 'Memory', target: notes, pages: MEMORY },
   { id: 'tools', label: 'Connectors', target: tools, pages: CONNECTORS },
   { id: 'scheduled', label: 'Scheduled', target: scheduled, pages: SCHEDULED },
+  { id: 'access', label: 'Access', target: access, pages: ACCESS },
   { id: 'settings', label: 'Settings', target: settings, pages: SETTINGS },
 ];
 

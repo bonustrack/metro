@@ -59,7 +59,7 @@ export async function ownAgent(db: Database, caller: Caller, raw: string): Promi
 }
 
 const mayReadChat = async (db: Database, caller: Caller, chat: ChatRow): Promise<boolean> =>
-  caller.admin || memberAccess(chat, caller.userId, await reachIn(db, chat.owner, chat.id, caller.userId)) !== null;
+  caller.admin || memberAccess(chat, caller.userId, await reachIn(db, chat, caller.userId)) !== null;
 
 async function mayRead(db: Database, caller: Caller, row: SessionFileRow): Promise<boolean> {
   if (caller.admin) return true;

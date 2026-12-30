@@ -96,7 +96,7 @@ export function mcpDeps(setup: AppSetup): McpDeps {
     push: approvalPush({ db: setup.db, appUrl: setup.appUrl, now }),
     people: {
       askers: (owner, users) => askerAccess(setup.db(), owner, users),
-      audience: (owner, item) => itemAudience(setup.db(), owner, item),
+      audience: (owner, agent, item) => itemAudience(setup.db(), owner, agent, item),
       asked: (owner, agent, approvals) => askedAudiences(setup.db(), owner, agent, approvals),
     },
     subscriptions,

@@ -126,7 +126,7 @@ async function sharedChat(deps: SharedChatsDeps, req: IncomingMessage, rawId: st
   const row = id === null ? null : await chatById(deps.db(), id);
   if (row === null) throw NOT_FOUND();
   if (session !== null) {
-    const reach = await reachIn(deps.db(), row.owner, row.id, session.userId);
+    const reach = await reachIn(deps.db(), row, session.userId);
     if (guestAccess(session.userId, reach.seats) !== null) return sinceKnown(await guestPage(deps, session, row), known);
     if (isMember(session, row, reach)) return { member: true };
   }

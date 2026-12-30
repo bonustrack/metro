@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { CHATS_LISTED_MAX } from '@metro-labs/core/chat-tags';
+import { mayUseAgent } from '@metro-labs/connectors/db/agent-access';
 import { chatColumns, type ChatRow } from './chats.js';
 import type { Database } from './client.js';
 import { agents, chatMembers, chatRoles, chats, memberships, roleMembers, roles, users } from './schema.js';
@@ -124,13 +125,14 @@ export async function setRoleSeats(db: Database, chat: string, list: readonly Pi
 }
 
 export interface Reach {
+  agent: boolean;
   seats: ChatSeat[];
   roles: RoleSeat[];
   held: ReadonlySet<string>;
 }
 
-export async function reachIn(db: Database, owner: string, chat: string, user: string): Promise<Reach> {
-  const [seats, roles] = await Promise.all([seatsOf(db, [chat]), roleSeatsOf(db, [chat])]);
+export async function reachIn(db: Database, { owner, id: chat, agent }: Pick<ChatRow, 'owner' | 'id' | 'agent'>, user: string): Promise<Reach> {
+  const [allowed, seats, roles] = await Promise.all([mayUseAgent(db, owner, agent, user), seatsOf(db, [chat]), roleSeatsOf(db, [chat])]);
   const seated = roles.get(chat) ?? [];
-  return { seats: seats.get(chat) ?? [], roles: seated, held: seated.length === 0 ? new Set() : await rolesHeld(db, owner, user) };
+  return { agent: allowed, seats: seats.get(chat) ?? [], roles: seated, held: seated.length === 0 ? new Set() : await rolesHeld(db, owner, user) };
 }

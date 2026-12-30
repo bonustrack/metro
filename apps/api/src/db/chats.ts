@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { CHAT_QUEUE_MAX } from '@metro-labs/core/chat';
 import { CHATS_LISTED_MAX } from '@metro-labs/core/chat-tags';
+import { userReachesAgent } from '@metro-labs/connectors/db/agent-access';
 import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
 import type { Database } from './client.js';
 import { agents, chatMembers, chatMessages, chatPins, chatRoles, chats, memberships, roleMembers, routineRuns, users, type ChatRole } from './schema.js';
@@ -90,7 +91,7 @@ const pinPlace = (user: string) =>
 
 const notARun = sql`not exists (select 1 from ${routineRuns} where ${routineRuns.chat} = ${chats.id})`;
 
-export const openTo = (user: string) => or(eq(chats.createdBy, user), eq(chats.shared, 'organization'), memberOf(user), viaRole(user));
+export const openTo = (db: Database, owner: string, user: string) => and(or(eq(chats.createdBy, user), eq(chats.shared, 'organization'), memberOf(user), viaRole(user)), userReachesAgent(db, owner, user, chats.agent));
 
 export async function chatsOpenTo(db: Database, owner: string, user: string, ids: readonly string[]): Promise<ChatRow[]> {
   if (ids.length === 0) return [];
@@ -98,7 +99,7 @@ export async function chatsOpenTo(db: Database, owner: string, user: string, ids
     .select(chatColumns)
     .from(chats)
     .innerJoin(agents, and(eq(agents.id, chats.agent), eq(agents.owner, chats.owner)))
-    .where(and(inArray(chats.id, [...ids]), eq(chats.owner, owner), openTo(user)));
+    .where(and(inArray(chats.id, [...ids]), eq(chats.owner, owner), openTo(db, owner, user)));
 }
 
 export async function visibleChats(db: Database, owner: string, user: string, limit = CHATS_LISTED_MAX): Promise<ChatRow[]> {
@@ -106,7 +107,7 @@ export async function visibleChats(db: Database, owner: string, user: string, li
     .select(chatColumns)
     .from(chats)
     .innerJoin(agents, and(eq(agents.id, chats.agent), eq(agents.owner, chats.owner)))
-    .where(and(eq(chats.owner, owner), notARun, openTo(user)))
+    .where(and(eq(chats.owner, owner), notARun, openTo(db, owner, user)))
     .orderBy(desc(pinnedBy(user)), pinPlace(user), desc(chats.updatedAt), asc(chats.id))
     .limit(limit);
 }

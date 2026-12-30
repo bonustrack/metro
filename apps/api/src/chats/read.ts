@@ -4,6 +4,7 @@ import { CHAT_TAG_MAX, chatTagsChangeOf, NO_CHAT_TAGS, type ChatTags } from '@me
 import { newId, parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
+import { mayUseAgent, usersReachingAgent } from '@metro-labs/connectors/db/agent-access';
 import { chatModels, chatSpend, type ChatModelRow } from '@metro-labs/connectors/db/model-calls';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { ChatSigner } from '@metro-labs/http/chat-ticket';
@@ -107,7 +108,7 @@ export async function openChat(deps: ChatsDeps, caller: Caller, rawId: string): 
   const keys = keysOf(deps);
   const row = await chatOf(deps.db(), caller.owner, id);
   if (row === null) throw NOT_FOUND();
-  const reach = await reachIn(deps.db(), row.owner, row.id, caller.session.userId);
+  const reach = await reachIn(deps.db(), row, caller.session.userId);
   const access = caller.guest === true ? guestAccess(caller.session.userId, reach.seats) : memberAccess(row, caller.session.userId, reach);
   if (access === null) throw NOT_FOUND();
   return { row, members: insideOf(reach.seats), seats: reach.seats, roles: reach.roles, access, keys };
@@ -148,11 +149,20 @@ export const bodyOf = (input: MessageInput, mentions: readonly ChatMention[] = [
   ...(mentions.length === 0 ? {} : { mentions }),
 });
 
-export async function validMembers(deps: ChatsDeps, owner: string, creator: string, value: unknown, kept: readonly string[] = []): Promise<string[]> {
+async function reachable(deps: ChatsDeps, owner: string, agent: string, added: readonly string[]): Promise<void> {
+  const allowed = await usersReachingAgent(deps.db(), owner, agent, added);
+  const without = added.filter((user) => !allowed.has(user));
+  if (without.length === 0) return;
+  const names = (await peopleOf(deps.db(), without)).map((person) => senderOf(person).name).join(', ');
+  throw new ApiError(`No access to this agent: ${names}. An admin gives it on the agent's Access tab.`, 403);
+}
+
+export async function validMembers(deps: ChatsDeps, { owner, agent, createdBy: creator }: Pick<ChatRow, 'owner' | 'agent' | 'createdBy'>, value: unknown, kept: readonly string[] = []): Promise<string[]> {
   if (!Array.isArray(value) || value.length > CHAT_MEMBERS_MAX || !value.every((user): user is string => typeof user === 'string')) throw new ApiError(`members must be a list of at most ${String(CHAT_MEMBERS_MAX)} user ids`, 400);
   const wanted = [...new Set(value)].filter((user) => user !== creator);
   const known = await membersAmong(deps.db(), owner, wanted);
   if (wanted.some((user) => !known.has(user) && !kept.includes(user))) throw new ApiError('every member must belong to this organization', 400);
+  await reachable(deps, owner, agent, wanted.filter((user) => known.has(user) && !kept.includes(user)));
   return wanted.filter((user) => known.has(user));
 }
 
@@ -218,7 +228,7 @@ export async function listChats(deps: ChatsDeps, caller: Caller, preview = false
     return row === undefined ? null : openTitle(keys, row);
   };
   const viewOf = (row: ChatRow): ChatView => {
-    const reach = { seats: seats.get(row.id) ?? [], roles: roles.get(row.id) ?? [], held };
+    const reach = { agent: true, seats: seats.get(row.id) ?? [], roles: roles.get(row.id) ?? [], held };
     const viewer = viewerOf(caller, memberAccess(row, user, reach) ?? 'read');
     const lastMessage = previews === null ? undefined : lastMessagePreview(keys, row, previews.get(row.id), titleOf);
     return chatView(keys, row, viewer, { ...reach, emails, pinned: pins.has(row.id), activity: activities.get(row.id) ?? null, tags: tags.get(row.id) ?? NO_CHAT_TAGS, lastMessage });
@@ -237,10 +247,10 @@ export async function listChatTitles(deps: ChatsDeps, caller: Caller): Promise<{
   return { chats: rows.map((row) => ({ id: row.id, agent: row.agent, title: openTitle(keys, row), project: tags.get(row.id)?.project ?? null, updatedAt: row.updatedAt })) };
 }
 
-export async function boxAgent(deps: ChatsDeps, owner: string, body: unknown): Promise<string> {
+export async function boxAgent(deps: ChatsDeps, caller: Caller, body: unknown): Promise<string> {
   const agent = parseId(isRecord(body) ? body.agent : undefined);
-  const row = agent === null ? null : await chatAgentOf(deps.db(), owner, agent);
-  if (row === null) throw new ApiError('no such agent', 404);
+  const row = agent === null ? null : await chatAgentOf(deps.db(), caller.owner, agent);
+  if (row === null || !(await mayUseAgent(deps.db(), caller.owner, row.id, caller.session.userId))) throw new ApiError('no such agent', 404);
   if (row.kind !== 'box' || row.host === null) throw new ApiError('Only an agent with a server can chat for now.', 409);
   return row.id;
 }
@@ -261,13 +271,13 @@ async function projectAtStart(deps: ChatsDeps, caller: Caller, body: unknown): P
 export async function createChat(deps: ChatsDeps, caller: Caller, body: unknown): Promise<{ chat: ChatView; message: MessageView; ticket: string }> {
   const keys = keysOf(deps);
   const input = messageInputOf(body);
-  const agent = await boxAgent(deps, caller.owner, body);
+  const agent = await boxAgent(deps, caller, body);
   if ((await chatsStartedBy(deps.db(), caller.owner, caller.session.userId)) >= CHATS_PER_PERSON_MAX) throw new ApiError(`You have ${String(CHATS_PER_PERSON_MAX)} chats in this organization. Delete some to start a new one.`, 409);
   const now = deps.now();
   const id = newId();
   const messageId = newId();
   const row: ChatRow = { id, owner: caller.owner, agent, createdBy: caller.session.userId, title: sealTitle(keys, caller.owner, id, chatTitleOf(input.text === '' ? (input.files[0]?.name ?? '') : wordsOnly(input.text))), shared: 'private', orgAccess: 'write', public: false, createdAt: now, updatedAt: now, workersUntil: null };
-  const members = await validMembers(deps, caller.owner, caller.session.userId, isRecord(body) && body.members !== undefined ? body.members : []);
+  const members = await validMembers(deps, row, isRecord(body) && body.members !== undefined ? body.members : []);
   const mentions = mentionsIn(wordsOnly(input.text), await mentionable(deps.db(), row, members, caller.session.userId));
   const first = { id: messageId, chat: id, seq: 1, role: 'user' as const, author: caller.session.userId, replyTo: null, answeredBy: null, body: sealBody(keys, caller.owner, id, messageId, bodyOf(input, mentions)), at: now };
   const sender = await callerSender(deps, caller);

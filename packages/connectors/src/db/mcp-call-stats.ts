@@ -19,6 +19,7 @@ export interface StatsScope {
   connector?: string;
   connectors?: readonly string[];
   viewer?: string;
+  agents?: readonly string[];
 }
 
 interface SlotCount {
@@ -78,6 +79,7 @@ function scopeOf(scope: StatsScope): SQL | undefined {
     scope.connector === undefined ? undefined : sql`${connectorGroup} = ${scope.connector}`,
     scope.connectors === undefined ? undefined : inArray(mcpCalls.connector, [...scope.connectors]),
     scope.viewer === undefined ? undefined : or(isNull(mcpCalls.userId), eq(mcpCalls.userId, scope.viewer)),
+    scope.agents === undefined ? undefined : or(isNull(mcpCalls.agent), inArray(mcpCalls.agent, [...scope.agents])),
   );
 }
 

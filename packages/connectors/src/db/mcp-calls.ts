@@ -29,6 +29,7 @@ export interface CallFilter {
   connector?: string;
   connectors?: readonly string[];
   viewer?: string;
+  agents?: readonly string[];
 }
 
 export interface CallView {
@@ -74,6 +75,7 @@ async function recentCalls(db: Database, owner: string, filter: CallFilter): Pro
     filter.connector === undefined ? undefined : sql`${connectorGroup} = ${filter.connector}`,
     filter.connectors === undefined ? undefined : inArray(mcpCalls.connector, [...filter.connectors]),
     filter.viewer === undefined ? undefined : or(isNull(mcpCalls.userId), eq(mcpCalls.userId, filter.viewer)),
+    filter.agents === undefined ? undefined : or(isNull(mcpCalls.agent), inArray(mcpCalls.agent, [...filter.agents])),
   );
   return db
     .select({

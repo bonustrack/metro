@@ -18,6 +18,7 @@ export interface Session {
   organization: string | null;
   role: string | null;
   expiresAt: number;
+  agents?: readonly string[];
 }
 
 export interface KeyStore {
@@ -148,6 +149,13 @@ export const RUN_TOKEN_USE = 'run';
 
 const usable = (use: unknown, runs: boolean): boolean => use === undefined || (runs && use === RUN_TOKEN_USE);
 
+const agentsOf = (value: unknown): Pick<Session, 'agents'> => {
+  if (value === undefined) return {};
+  return { agents: Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [] };
+};
+
+export const mayReachAgent = (session: Session, agent: string | null): boolean => session.role === 'admin' || session.agents === undefined || (agent !== null && session.agents.includes(agent));
+
 function sessionOf(claims: Record<string, unknown>, now: number, runs: boolean): Session | null {
   if (!usable(claims.use, runs)) return null;
   const exp = num(claims.exp);
@@ -155,7 +163,7 @@ function sessionOf(claims: Record<string, unknown>, now: number, runs: boolean):
   const sessionId = str(claims.sid);
   if (exp === null || userId === null || sessionId === null) return null;
   if (exp * 1000 < now - SKEW_S * 1000) return null;
-  return { userId, sessionId, organization: str(claims.org_id), role: str(claims.role), expiresAt: exp * 1000 };
+  return { userId, sessionId, organization: str(claims.org_id), role: str(claims.role), expiresAt: exp * 1000, ...agentsOf(claims.agents) };
 }
 
 function metroShaped(header: Record<string, unknown>, claims: Record<string, unknown>, now: number): boolean {

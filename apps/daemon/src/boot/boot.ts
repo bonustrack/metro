@@ -216,7 +216,7 @@ async function main(): Promise<void> {
   removeSkillsLeftovers();
   removeOldOwnerChat(STATE_DIR);
   applyLocalOwner();
-  const signingKeys = installBearerSessions(agentsDir(), localOwner);
+  const signingKeys = installBearerSessions(agentsDir(), localOwner, process.env, () => enrolledServer());
   log.info({ agent: await ensureLocalAgent() }, 'local daemon: agent');
   makeRunnerKey();
   await materializeFrom(fileSource);

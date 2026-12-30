@@ -14,7 +14,7 @@ test('0061 allows every existing server for Everyone, keeps the other grants, an
     await client.query("INSERT INTO agents (id, owner, kind, name, added_at) VALUES ('remote00001', $1, 'remote', 'Desk', 'now')", [ORG]);
     await client.query("INSERT INTO agents (id, owner, kind, host, added_at) VALUES ('wallet00001', '0xWALLET', 'box', 'metro-cccccc.tail0000.ts.net', 'now')");
     await client.query("INSERT INTO item_grants (id, owner, gateway, role, created_at) VALUES ('grantgw0001', $1, true, $2, 1)", [ORG, EVERYONE]);
-    await migrateTo();
+    await migrateTo(61);
 
     const grants = (await client.query<{ item: string; role: string; policy: string | null }>("SELECT coalesce(machine, CASE WHEN gateway THEN 'gateway' END) AS item, role, policy FROM item_grants ORDER BY item")).rows;
     expect(grants).toEqual([

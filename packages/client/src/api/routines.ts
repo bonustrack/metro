@@ -3,7 +3,7 @@ import { builtInDaemon } from '../auth/daemon.js';
 import { filled, finiteOrNull as time, isRecord, str } from '../read.js';
 import { call, JSON_HEADERS, orNull } from './client.js';
 
-export type RoutinePause = 'maker_left' | 'no_server';
+export type RoutinePause = 'maker_left' | 'no_server' | 'no_access';
 
 export interface RoutineRun {
   chat: string;
@@ -42,7 +42,7 @@ export interface RoutineInput {
 export type RoutineChange = Partial<Omit<RoutineInput, 'agent'>> & { enabled?: boolean };
 
 const UNEXPECTED = 'metro.box returned an unexpected answer.';
-const PAUSES: readonly unknown[] = ['maker_left', 'no_server'];
+const PAUSES: readonly unknown[] = ['maker_left', 'no_server', 'no_access'];
 
 function runOf(raw: unknown): RoutineRun | null {
   if (!isRecord(raw) || typeof raw.chat !== 'string') return null;

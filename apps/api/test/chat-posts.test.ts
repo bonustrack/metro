@@ -8,6 +8,7 @@ import { agentNonceStore } from '@metro-labs/connectors/db/agent-nonces';
 import { handleAgentChatsRequest, POSTS_PER_HOUR, RENAMES_PER_HOUR, WORKERS_HOLD_MS, type AgentChatsDeps } from '../src/chats/agent-api.ts';
 import { handleChatsApiRequest, type ChatsApiDeps } from '../src/chats/api.ts';
 import { accountId } from '../src/db/account-ids.ts';
+import { openAgents } from './everyone-fixture.ts';
 import { bearer, request, serve, testKeys, TEST_OWNER } from './identity-helper.ts';
 import { agentCall, enrolled, type SignedAgent } from './org-models-fixture.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
@@ -77,6 +78,7 @@ beforeEach(async () => {
   await held.db.execute(sql`INSERT INTO memberships (id, organization, user_id, role, created_at, updated_at) VALUES (${accountId('om')}, ${TEST_OWNER}, ${ALICE}, 'member', 0, 0)`);
   ours = await enrolled(held.db, AGENT, TEST_OWNER);
   theirs = await enrolled(held.db, OTHER_AGENT, TEST_OWNER);
+  await openAgents(held.db);
 }, PGLITE_STEP_MS);
 
 afterAll(async () => {

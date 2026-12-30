@@ -5,7 +5,7 @@ import { connectors, mcpCalls } from '../src/db/schema.ts';
 import { auth, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 import { startApi, type Api } from './org-connectors-fixture.ts';
-import { shareWithEveryone } from './everyone-fixture.ts';
+import { shareWithEveryone, openAgents } from './everyone-fixture.ts';
 
 const OURS = 'agent000001';
 const SECOND = 'agent000002';
@@ -73,6 +73,7 @@ beforeEach(async () => {
   await addConnector(LINEAR, TEST_OWNER, 'Linear', 'https://mcp.linear.app');
   await addConnector(FOREIGN, TEST_STRANGER, 'Their Notion', 'https://mcp.notion.com');
   for (const owner of [TEST_OWNER, TEST_STRANGER]) await shareWithEveryone(held.db, owner);
+  await openAgents(held.db);
 }, PGLITE_STEP_MS);
 
 afterAll(async () => {

@@ -56,7 +56,7 @@ describe('roles and their words', () => {
   });
 
   test('deleting a role says who loses what it shares', () => {
-    expect(deleteRoleLines(SALES)).toEqual(['This deletes the role “Sales”.', 'Its 2 members lose what it shares: the connectors, skills, collections and gateway it is allowed.']);
+    expect(deleteRoleLines(SALES)).toEqual(['This deletes the role “Sales”.', 'Its 2 members lose what it shares: the agents, connectors, skills, collections and gateway it is allowed.']);
     expect(deleteRoleLines(DESIGN)[1]).toBe('It has no member yet.');
   });
 });

@@ -8,6 +8,7 @@ import { handleSharedChatsRequest, OPEN_READS_PER_SECOND } from '../src/chats/sh
 import { accountId } from '../src/db/account-ids.ts';
 import { CHAT_GUESTS_MAX, isGuestSomewhere } from '../src/db/chat-seats.ts';
 import { userStore } from '../src/db/users.ts';
+import { everyoneRole, openAgents } from './everyone-fixture.ts';
 import { bearer, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { enrolled } from './org-models-fixture.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
@@ -78,9 +79,9 @@ async function signIn(user: string): Promise<void> {
   await held.db.execute(sql`UPDATE users SET name = 'Gina Guest', picture = 'https://pictures.example/gina.png', last_login_at = ${new Date(now + 60_000).toISOString()} WHERE id = ${user}`);
 }
 
-async function role(name: string, members: string[], org = TEST_OWNER, builtin: string | null = null): Promise<string> {
+async function role(name: string, members: string[], org = TEST_OWNER): Promise<string> {
   const id = accountId('role');
-  await held.db.execute(sql`INSERT INTO roles (id, owner, name, builtin, created_by, created_at, updated_at) VALUES (${id}, ${org}, ${name}, ${builtin}, ${ALICE}, 0, 0)`);
+  await held.db.execute(sql`INSERT INTO roles (id, owner, name, created_by, created_at, updated_at) VALUES (${id}, ${org}, ${name}, ${ALICE}, 0, 0)`);
   for (const user of members) await held.db.execute(sql`INSERT INTO role_members (role, membership, added_by, added_at) SELECT ${id}, id, ${ALICE}, 0 FROM memberships WHERE user_id = ${user} AND organization = ${org}`);
   return id;
 }
@@ -108,6 +109,7 @@ beforeEach(async () => {
     await held.db.execute(sql`INSERT INTO memberships (id, organization, user_id, role, created_at, updated_at) VALUES (${accountId('om')}, ${org}, ${user}, ${role}, 0, 0)`);
   }
   await enrolled(held.db, AGENT, TEST_OWNER);
+  await openAgents(held.db);
 }, PGLITE_STEP_MS);
 
 afterAll(async () => {
@@ -203,7 +205,7 @@ describe('a chat shared with a role, and the access of the whole organization', 
     const chat = await start();
     const sales = await role('Sales', [BOB]);
     const theirs = await role('Theirs', [DAVE], TEST_STRANGER);
-    const everyone = await role('Everyone', [], TEST_OWNER, 'everyone');
+    const everyone = await everyoneRole(held.db, TEST_OWNER);
     const many = Array.from({ length: 21 }, () => ({ id: sales, access: 'read' }));
     const bad = [{ roles: 'sales' }, { roles: [sales] }, { roles: [{ id: sales }] }, { roles: [{ id: sales, access: 'admin' }] }, { roles: [{ id: 'role_nope', access: 'read' }] }, { roles: [{ id: theirs, access: 'read' }] }, { roles: [{ id: everyone, access: 'read' }] }, { roles: many }, { orgAccess: 'admin' }];
     for (const body of bad) expect((await call('PATCH', `/api/chats/${chat}`, body)).status).toBe(400);
@@ -357,6 +359,7 @@ describe('sharing outside the organization', () => {
     expect(claimsOf(page.body.ticket).admin).toBeUndefined();
     for (const [method, path, body] of [['GET', `/api/chats/${chat}`, undefined], ['PATCH', `/api/chats/${chat}`, { title: 'Taken', public: true }], ['DELETE', `/api/chats/${chat}`, undefined], ['POST', `/api/chats/${chat}/messages`, { text: 'hi' }], ['PUT', `/api/chats/${chat}/tags`, { status: 'Done' }]] as const)
       expect((await call(method, path, body, dave)).status).toBe(404);
+    await held.db.execute(sql`INSERT INTO memberships (id, organization, user_id, role, created_at, updated_at) VALUES (${accountId('om')}, ${TEST_OWNER}, ${DAVE}, 'admin', 0, 0)`);
     expect((await call('GET', `/api/chats/${chat}`, undefined, { sub: DAVE, org: TEST_OWNER, role: 'admin' })).status).toBe(200);
   });
 

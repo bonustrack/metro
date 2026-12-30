@@ -13,7 +13,7 @@ import { agents, agentTokens, connectorAgents, connectors, mcpApprovals, memoryS
 import { newEnrolledAgent } from './connector-agent-fixture.ts';
 import { auth, request, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, addRemoteAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
-import { shareWithEveryone } from './everyone-fixture.ts';
+import { shareWithEveryone, openAgents } from './everyone-fixture.ts';
 
 const REMOTE = 'remote00001';
 const BOX = 'agent000001';
@@ -75,6 +75,7 @@ beforeEach(async () => {
   const at = '2026-10-20T00:00:00.000Z';
   await held.db.insert(connectors).values({ id: CONN, owner: TEST_OWNER, name: 'Notion', url: 'https://mcp.notion.com', auth: 'header', createdBy: 'user_01TEST', createdAt: at, updatedAt: at });
   await held.db.insert(connectorAgents).values({ connector: CONN, agent: REMOTE, createdBy: 'user_01TEST', createdAt: at });
+  await openAgents(held.db);
 }, PGLITE_STEP_MS);
 
 afterAll(async () => {

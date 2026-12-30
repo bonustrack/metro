@@ -12,6 +12,7 @@ import { accountId } from '../src/db/account-ids.ts';
 import { handleAgentSessionsRequest, type AgentSessionsDeps } from '../src/sessions/agent-api.ts';
 import { handleSessionPagesRequest } from '../src/sessions/page-api.ts';
 import { fillSessionTimes } from '../src/sessions/times.ts';
+import { openAgents } from './everyone-fixture.ts';
 import { bearer, serve, testKeys, TEST_OWNER } from './identity-helper.ts';
 import { agentCall, enrolled, type SignedAgent } from './org-models-fixture.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
@@ -91,6 +92,7 @@ beforeEach(async () => {
     await held.db.execute(sql`INSERT INTO memberships (id, organization, user_id, role, created_at, updated_at) VALUES (${accountId('om')}, ${TEST_OWNER}, ${user}, ${role}, 0, 0)`);
   }
   agent = await enrolled(held.db, AGENT, TEST_OWNER);
+  await openAgents(held.db);
 }, PGLITE_STEP_MS);
 
 afterAll(async () => {

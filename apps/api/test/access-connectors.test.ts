@@ -6,6 +6,7 @@ import { recordCall, type NewMcpCall } from '@metro-labs/connectors/db/mcp-calls
 import { sealApprovalPreview } from '@metro-labs/connectors/memory-seal';
 import { handleRemoteAgentsRequest } from '../src/agents/remote-api.ts';
 import { connectors, memoryStores } from '../src/db/schema.ts';
+import { openAgents } from './everyone-fixture.ts';
 import { asUser, BOSS, DIRECT, expectedFor, PLAIN, SALES, seedPeople, shareFour, sortedIds, type People, type Shared } from './access-fixture.ts';
 import { serve, testKeys, TEST_OWNER } from './identity-helper.ts';
 import { addAgent, addRemoteAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
@@ -51,6 +52,7 @@ beforeEach(async () => {
   await held.db.insert(connectors).values(Object.entries(IDS).map(([name, id]) => ({ id, owner: TEST_OWNER, name: `Connector ${name}`, url: `https://${name}.example.com`, auth: 'none' as const, createdBy: BOSS, createdAt: at, updatedAt: at })));
   await held.db.insert(memoryStores).values({ id: STORE, owner: TEST_OWNER, name: 'Handbook', slug: 'handbook', createdAt: NOW, createdBy: BOSS });
   await shareFour(held.db, TEST_OWNER, people, 'connector', IDS);
+  await openAgents(held.db);
 }, PGLITE_STEP_MS);
 
 afterAll(async () => {

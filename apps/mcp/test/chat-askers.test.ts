@@ -54,6 +54,7 @@ beforeEach(async () => {
   vendor.calls.length = 0;
   await seedPeople(held.db);
   agent = await enrollAgent(held.db, 'agent000001');
+  await grant(held.db, { agent: agent.row.agent }, toEveryone);
   await addConnector(held.db, NOTION, 'Notion', headerSecret(), { policy: JSON.stringify({ tools: { delete_page: 'deny', update_page: 'ask' } }) });
   await addConnector(held.db, LINEAR, 'Linear', headerSecret(), { policy: JSON.stringify({ tools: { delete_page: 'ask' } }) });
   await addConnector(held.db, HIDDEN, 'Hidden', headerSecret());

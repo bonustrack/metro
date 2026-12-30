@@ -24,7 +24,7 @@ export const SALES_ROLE = 'role_01MEMBERSALESROLE000000000';
 
 export type Subject = { role: string } | { member: string };
 
-export type Item = { connector: string } | { skill: string } | { store: string } | { gateway: true };
+export type Item = { connector: string } | { skill: string } | { store: string } | { gateway: true } | { agent: string };
 
 export async function seedPeople(db: Database, owner = OWNER): Promise<void> {
   await db.execute(sql`INSERT INTO organizations (id, slug, created_at, updated_at) VALUES (${owner}, ${ORG_SLUG}, 'now', 'now') ON CONFLICT DO NOTHING`);

@@ -10,6 +10,7 @@ import { handleChatsApiRequest, type ChatsApiDeps } from '../src/chats/api.ts';
 import { workerStarted } from '@metro-labs/core/chat-workers';
 import { accountId } from '../src/db/account-ids.ts';
 import { handleSessionPagesRequest } from '../src/sessions/page-api.ts';
+import { openAgents } from './everyone-fixture.ts';
 import { bearer, request, serve, testKeys, TEST_OWNER } from './identity-helper.ts';
 import { agentCall, enrolled, type SignedAgent } from './org-models-fixture.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
@@ -73,6 +74,7 @@ beforeEach(async () => {
   }
   ours = await enrolled(held.db, 'agent000001', TEST_OWNER);
   theirs = await enrolled(held.db, 'agent000002', TEST_OWNER);
+  await openAgents(held.db);
   chat = ((await api('POST', '/api/chats', { agent: 'agent000001', text: 'Hello', members: [] })).body.chat as { id: string }).id;
 }, PGLITE_STEP_MS);
 

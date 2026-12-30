@@ -18,7 +18,7 @@ import { LOCAL_NETWORK_BLOCKED } from '../lib/local-network-state.js';
 import { useLocalNetworkBlocked } from '../lib/local-network.js';
 import { machineAt, machineName } from '../lib/machines.js';
 
-const OFFLINE_PAGES: Selection['kind'][] = ['agent-settings', 'settings'];
+const OFFLINE_PAGES: Selection['kind'][] = ['agent-access', 'agent-settings', 'settings'];
 
 export const worksOffline = (kind: Selection['kind']): boolean => OFFLINE_PAGES.includes(kind);
 

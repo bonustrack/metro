@@ -17,7 +17,7 @@ export interface AuthApiDeps extends AccountDeps {
   keys: KeySource;
   slugs: SlugStore;
   orgAvatars: OrganizationAvatars;
-  agentsOf?: (organization: string) => Promise<ServerEntry[]>;
+  agentsOf?: (organization: string, user: string) => Promise<ServerEntry[]>;
   publicBase?: (req: IncomingMessage) => string;
   stateKey?: Buffer | null;
   signedOut?: (sessionId: string) => void;
@@ -109,16 +109,16 @@ export async function switchOrg(req: IncomingMessage, session: Session, deps: Au
   }
 }
 
-async function agentsPayload(deps: AuthApiDeps, organization: string): Promise<{ agents?: Record<string, unknown>[] }> {
+async function agentsPayload(deps: AuthApiDeps, organization: string, user: string): Promise<{ agents?: Record<string, unknown>[] }> {
   if (deps.agentsOf === undefined) return {};
-  const rows = await deps.agentsOf(organization);
+  const rows = await deps.agentsOf(organization, user);
   return { agents: rows.map((a) => ({ id: a.id, host: a.host, name: a.name, slug: a.slug, avatar: a.avatar })) };
 }
 
 export async function organizationsOf(deps: AuthApiDeps, session: Session): Promise<unknown> {
   const mine = await deps.directory.userOrganizations(session.userId);
   const avatars = await deps.orgAvatars.avatars(mine.map((o) => o.id));
-  return { organizations: await Promise.all(mine.map(async (o) => ({ ...o, slug: await deps.slugs.ensure(o.id, o.name), avatar: avatars.get(o.id) ?? null, ...(await agentsPayload(deps, o.id)) }))) };
+  return { organizations: await Promise.all(mine.map(async (o) => ({ ...o, slug: await deps.slugs.ensure(o.id, o.name), avatar: avatars.get(o.id) ?? null, ...(await agentsPayload(deps, o.id, session.userId)) }))) };
 }
 
 export async function mePayload(s: Session, deps: AuthApiDeps): Promise<Record<string, unknown>> {

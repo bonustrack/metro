@@ -59,6 +59,7 @@ import { handleModelsApiRequest } from './models/api.js';
 import { handleAgentModelsRequest, type AgentModelsDeps } from './models/agent-api.js';
 import { ClaudeLogins } from './models/claude-signin.js';
 import { codexLogins, deviceLogins, geminiLogins, openrouterLogins, type ModelsDeps } from './models/deps.js';
+import { agentsReached } from '@metro-labs/connectors/db/agent-access';
 import { ListCache } from '@metro-labs/connectors/list-cache';
 import { OPENROUTER_CALLBACK } from './models/openrouter-login.js';
 import { handleChatsApiRequest, type ChatsApiDeps } from './chats/api.js';
@@ -100,7 +101,10 @@ const authApi = {
   slugs: dbOrganizations,
   orgAvatars: dbOrganizations,
   users: dbUsers,
-  agentsOf: listServersForOwner,
+  agentsOf: async (organization: string, user: string) => {
+    const [rows, mine] = await Promise.all([listServersForOwner(organization), agentsReached(getDb(), organization, user)]);
+    return rows.filter((row) => mine.includes(row.id));
+  },
   signedOut: (sessionId: string) => {
     live.hub.endSession(sessionId);
   },
