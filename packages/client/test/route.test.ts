@@ -321,6 +321,16 @@ describe('pages that replaced dialogs have their own addresses', () => {
     routeSelection('#/settings');
   });
 
+  test('a member has a page under the organization, and only a membership id opens it', () => {
+    storeAccount({ ...installTestAccount(), organizationSlug: 'stage-labs' });
+    const id = 'om_01JMEMBER000000000000000AB';
+    const page: Selection = { kind: 'org-member', id };
+    expect(routeHash(page)).toBe(`#/stage-labs/organization/members/${id}`);
+    expect(routeSelection(`#/stage-labs/organization/members/${id}`)).toEqual(page);
+    for (const bad of ['organization/members', `organization/members/${id}/`, 'organization/members/om_short', `organization/members/role_${id.slice(3)}`]) expect(routeSelection(`#/stage-labs/${bad}`).kind).toBe('none');
+    routeSelection('#/settings');
+  });
+
   test('an app sign-in opens with or without an organization in the address', () => {
     expect(routeSelection('#/connect/grant000001')).toEqual({ kind: 'app-connect', grant: 'grant000001' });
     expect(routeSelection('#/stage-labs/connect/grant000001')).toEqual({ kind: 'app-connect', grant: 'grant000001' });

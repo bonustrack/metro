@@ -1,7 +1,7 @@
-import { and, asc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, or, sql, type SQL } from 'drizzle-orm';
 import { newId } from '@metro-labs/core/ids';
 import type { Database } from './client.js';
-import { agents, connectors, itemGrants, memoryStores, roles, skills } from './schema.js';
+import { agents, connectors, itemGrants, memoryStores, roleMembers, roles, skills } from './schema.js';
 
 export type GrantItem = { kind: 'connector' | 'skill' | 'memory' | 'machine' | 'agent'; id: string } | { kind: 'gateway' };
 
@@ -36,7 +36,7 @@ function itemWhere(owner: string, item: GrantItem): SQL | undefined {
 
 const subjectWhere = (subject: GrantSubject): SQL => (subject.kind === 'role' ? eq(itemGrants.role, subject.id) : eq(itemGrants.member, subject.id));
 
-const itemColumns = (item: GrantItem): Pick<typeof itemGrants.$inferInsert, 'connector' | 'skill' | 'store' | 'machine' | 'agent' | 'gateway'> => ({
+export const itemColumns = (item: GrantItem): Pick<typeof itemGrants.$inferInsert, 'connector' | 'skill' | 'store' | 'machine' | 'agent' | 'gateway'> => ({
   connector: item.kind === 'connector' ? item.id : null,
   skill: item.kind === 'skill' ? item.id : null,
   store: item.kind === 'memory' ? item.id : null,
@@ -72,6 +72,16 @@ export async function putGrant(db: Database, change: GrantChange): Promise<void>
     .returning({ id: itemGrants.id });
   if (inserted.length > 0) return;
   await db.update(itemGrants).set({ policy: change.policy }).where(and(itemWhere(change.owner, change.item), subjectWhere(change.subject)));
+}
+
+export async function memberReach(db: Database, owner: string, item: GrantItem, member: string): Promise<{ own: boolean; roles: boolean }> {
+  const rows = await db
+    .select({ member: itemGrants.member })
+    .from(itemGrants)
+    .leftJoin(roles, eq(roles.id, itemGrants.role))
+    .leftJoin(roleMembers, and(eq(roleMembers.role, itemGrants.role), eq(roleMembers.membership, member)))
+    .where(and(itemWhere(owner, item), or(eq(itemGrants.member, member), eq(roles.builtin, 'everyone'), isNotNull(roleMembers.membership))));
+  return { own: rows.some((row) => row.member !== null), roles: rows.some((row) => row.member === null) };
 }
 
 export async function deleteGrant(db: Database, owner: string, item: GrantItem, subject: GrantSubject): Promise<void> {

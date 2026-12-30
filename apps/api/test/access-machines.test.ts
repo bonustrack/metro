@@ -90,14 +90,14 @@ describe('machines a member is allowed', () => {
     expect((await call('PUT', `/api/grants/machine/${IDS.hidden}/${everyone}`, PLAIN)).status).toBe(403);
     expect((await call('GET', `/api/grants/machine/${IDS.hidden}`, PLAIN)).status).toBe(403);
     const before = await call('GET', `/api/grants/machine/${IDS.hidden}`, BOSS);
-    expect(before.body).toEqual({ grants: [] });
+    expect(before.body).toEqual({ grants: [], blocked: [] });
     const given = await call('PUT', `/api/grants/machine/${IDS.hidden}/${everyone}`, BOSS);
     expect(given.status).toBe(200);
     expect(given.body.grants).toEqual([{ subject: { kind: 'role', id: everyone }, policy: null, createdAt: AT }]);
     expect((await call('PUT', `/api/grants/machine/${IDS.hidden}/${everyone}`, BOSS)).body.grants).toHaveLength(1);
     const rows = ((await call('GET', '/api/servers', PLAIN)).body.servers as { id: string; machine?: boolean }[]).filter((row) => row.machine === true);
     expect(rows.map((row) => row.id).sort()).toEqual([IDS.open, IDS.hidden].sort());
-    expect((await call('DELETE', `/api/grants/machine/${IDS.hidden}/${everyone}`, BOSS)).body).toEqual({ grants: [] });
+    expect((await call('DELETE', `/api/grants/machine/${IDS.hidden}/${everyone}`, BOSS)).body).toEqual({ grants: [], blocked: [] });
     for (const id of [REMOTE, THEIRS, 'mach0000009']) {
       expect([id, (await call('GET', `/api/grants/machine/${id}`, BOSS)).status]).toEqual([id, 404]);
       expect([id, (await call('PUT', `/api/grants/machine/${id}/${everyone}`, BOSS)).status]).toEqual([id, 404]);

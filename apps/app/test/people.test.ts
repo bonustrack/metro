@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import type { Grant } from '@metro-labs/client/api/grants';
+import type { Grant, MemberItem } from '@metro-labs/client/api/grants';
 import type { Member } from '@metro-labs/client/api/organization';
 import type { OrgRole } from '@metro-labs/client/api/roles';
 import {
-  deleteRoleLines, grantChoice, itemWords, memberLabel, memberRoles, memberRolesLine, membersWords, removeGrantLines, roleCandidates, roleLine, roleMembers, roleNameProblem, sortRoles, splitPeople, withGrantChoice,
+  deleteRoleLines, grantChoice, itemWords, memberHas, memberItemLine, memberLabel, memberRoles, memberRolesLine, membersWords, removeGrantLines, roleCandidates, roleLine, roleMembers, roleNameProblem, sortRoles, splitPeople, withGrantChoice,
 } from '../src/lib/people.ts';
 
 const member = (id: string, name: string | null, email: string | null, role: Member['role'] = 'member'): Member => ({ membershipId: id, userId: `user_${id}`, email, name, picture: null, role });
@@ -99,5 +99,28 @@ describe('who can use an item', () => {
     expect(removeGrantLines(everyone, item)).toEqual(['Members lose “Notion” unless a role or their own access still gives it. Admins keep it.']);
     expect(removeGrantLines(sales, item)).toEqual(['The members of Sales lose “Notion” unless another role or their own access still gives it.']);
     expect(removeGrantLines(ann, item)).toEqual(['Ann loses “Notion” unless a role still gives it.']);
+  });
+});
+
+describe('what one member can use', () => {
+  const row = (over: Partial<MemberItem>): MemberItem => ({ item: { kind: 'agent', id: 'agent000001' }, own: false, roles: [], blocked: false, ...over });
+
+  test('a member turned off is listed without access, whatever a role gives', () => {
+    const { without } = splitPeople([grant('role', 'role_everyone')], ROLES, MEMBERS, ['om_ann']);
+    expect(without.map((one) => [one.title, one.subtitle])).toEqual([['design', 'No member yet'], ['Sales', '2 members'], ['Ann', 'Turned off for this member']]);
+  });
+
+  test('a switch is on through a role or an own grant, and off wins over both', () => {
+    expect([undefined, row({}), row({ own: true }), row({ roles: ['role_sales'] }), row({ roles: ['role_everyone'], blocked: true })].map(memberHas)).toEqual([false, false, true, true, false]);
+  });
+
+  test('the line says where the access comes from', () => {
+    const line = (over: Partial<MemberItem>): string | undefined => memberItemLine(row(over), ROLES);
+    expect(memberItemLine(undefined, ROLES)).toBeUndefined();
+    expect(line({})).toBeUndefined();
+    expect(line({ own: true })).toBe('Given to this member');
+    expect(line({ own: true, roles: ['role_sales', 'role_everyone'] })).toBe('Through Everyone and Sales');
+    expect(line({ blocked: true })).toBe('Turned off for this member');
+    expect(line({ blocked: true, roles: ['role_everyone'] })).toBe('Turned off for this member, on for Everyone');
   });
 });

@@ -60,6 +60,7 @@ const COUNTS = {
   memory_reads: 1,
   memory_stores: 1,
   roles: 1,
+  item_blocks: 1,
   item_grants: 1,
   member_tokens: 1,
   agent_sessions: 1,

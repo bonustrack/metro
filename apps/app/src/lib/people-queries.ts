@@ -1,10 +1,11 @@
 import { useQuery, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { fetchRoles, type OrgRole } from '@metro-labs/client/api/roles';
-import { fetchGrants, grantPath, type Grant, type GrantItem } from '@metro-labs/client/api/grants';
+import { fetchGrants, fetchMemberItems, grantPath, type GrantItem, type ItemAccess, type MemberItem } from '@metro-labs/client/api/grants';
 import { orgKey } from './queries.js';
 
 const ROLES = 'roles';
 const GRANTS = 'grants';
+const MEMBER = 'member';
 
 export const rolesKey = (): string[] => orgKey(ROLES);
 
@@ -12,7 +13,7 @@ export const grantsKey = (item: GrantItem): string[] => orgKey(GRANTS, grantPath
 
 export const useRolesQuery = (): UseQueryResult<OrgRole[] | null> => useQuery({ queryKey: rolesKey(), queryFn: fetchRoles, staleTime: 30_000, retry: false });
 
-export const useGrantsQuery = (item: GrantItem): UseQueryResult<Grant[] | null> => useQuery({ queryKey: grantsKey(item), queryFn: () => fetchGrants(item), staleTime: 30_000, retry: false });
+export const useGrantsQuery = (item: GrantItem): UseQueryResult<ItemAccess | null> => useQuery({ queryKey: grantsKey(item), queryFn: () => fetchGrants(item), staleTime: 30_000, retry: false });
 
 export function keepRole(client: QueryClient, role: OrgRole): void {
   client.setQueryData<OrgRole[] | null>(rolesKey(), (roles) => (roles === undefined || roles === null ? roles : roles.some((one) => one.id === role.id) ? roles.map((one) => (one.id === role.id ? role : one)) : [...roles, role]));
@@ -22,10 +23,21 @@ export function dropRole(client: QueryClient, id: string): void {
   client.setQueryData<OrgRole[] | null>(rolesKey(), (roles) => (roles === undefined || roles === null ? roles : roles.filter((one) => one.id !== id)));
 }
 
-export const keepGrants = (client: QueryClient, item: GrantItem, grants: Grant[]): void => {
-  client.setQueryData<Grant[] | null>(grantsKey(item), grants);
+export const keepGrants = (client: QueryClient, item: GrantItem, grants: ItemAccess): void => {
+  client.setQueryData<ItemAccess | null>(grantsKey(item), grants);
 };
 
 export async function refreshGrants(client: QueryClient): Promise<void> {
   await client.invalidateQueries({ queryKey: orgKey(GRANTS) });
+}
+
+export const memberItemsKey = (member: string): string[] => orgKey(GRANTS, MEMBER, member);
+
+export const useMemberItemsQuery = (member: string): UseQueryResult<MemberItem[]> => useQuery({ queryKey: memberItemsKey(member), queryFn: () => fetchMemberItems(member), staleTime: 30_000, retry: false });
+
+export async function keepMemberItem(client: QueryClient, member: string, item: GrantItem, items: readonly MemberItem[]): Promise<void> {
+  const path = grantPath(item);
+  const same = (row: MemberItem): boolean => grantPath(row.item) === path;
+  client.setQueryData<MemberItem[]>(memberItemsKey(member), (held) => (held === undefined ? undefined : [...held.filter((row) => !same(row)), ...items.filter(same)]));
+  await client.invalidateQueries({ queryKey: grantsKey(item) });
 }

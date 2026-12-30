@@ -8,7 +8,7 @@ import type { MemoryLoad } from './memory.js';
 import { memoryNotes, memoryStoreAgents, memoryStores } from './memory-schema.js';
 import { grantReaches, memberHeld } from './member-access.js';
 import type { MemberIdentity } from './member-tokens.js';
-import { itemGrants } from './role-schema.js';
+import { itemBlocks, itemGrants } from './role-schema.js';
 import { agents } from './schema.js';
 
 export type StoreRow = typeof memoryStores.$inferSelect;
@@ -156,6 +156,7 @@ async function giveOwnCollection(db: Database, agent: string, now: number): Prom
 export async function moveOwnCollection(db: Database, agent: string, from: string, to: string, now: number): Promise<void> {
   await db.delete(memoryStoreAgents).where(eq(memoryStoreAgents.store, agent));
   await db.delete(itemGrants).where(eq(itemGrants.store, agent));
+  await db.delete(itemBlocks).where(eq(itemBlocks.store, agent));
   const held = (await db.select({ slug: memoryStores.slug }).from(memoryStores).where(and(eq(memoryStores.id, agent), eq(memoryStores.owner, from))))[0];
   if (held !== undefined) await db.update(memoryStores).set({ owner: to, slug: await freeOwnSlug(db, to, agent, held.slug) }).where(eq(memoryStores.id, agent));
   await ensureOwnCollection(db, to, agent, now);

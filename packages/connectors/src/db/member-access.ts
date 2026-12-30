@@ -1,10 +1,10 @@
-import { and, eq, exists, isNull, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { and, eq, exists, isNull, notExists, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { ApiError } from '@metro-labs/http/api-error';
 import { connectorPolicyOf, type ConnectorPolicy } from '@metro-labs/http/connector-policy';
 import type { Database } from './database.js';
 import { memberships } from './member-schema.js';
 import type { MemberIdentity } from './member-tokens.js';
-import { itemGrants, roleMembers, roles } from './role-schema.js';
+import { itemBlocks, itemGrants, roleMembers, roles } from './role-schema.js';
 import { memberTokens } from './schema.js';
 
 export const GATEWAY_NOT_SHARED = 'The gateway is not shared with you. An admin can allow it.';
@@ -15,6 +15,17 @@ const toEveryone = (db: Database, owner: string): SQL => exists(db.select(ONE).f
 
 export const everyoneReaches = (db: Database, owner: string): SQL => and(eq(itemGrants.owner, owner), toEveryone(db, owner)) ?? sql`false`;
 
+const sameItem = or(
+  eq(itemBlocks.connector, itemGrants.connector),
+  eq(itemBlocks.skill, itemGrants.skill),
+  eq(itemBlocks.store, itemGrants.store),
+  eq(itemBlocks.machine, itemGrants.machine),
+  eq(itemBlocks.agent, itemGrants.agent),
+  and(itemBlocks.gateway, itemGrants.gateway),
+);
+
+export const notBlocked = (db: Database, membership: string | SQLWrapper): SQL => notExists(db.select(ONE).from(itemBlocks).where(and(eq(itemBlocks.member, membership), sameItem)));
+
 export function grantReaches(db: Database, owner: string, membership: string | SQLWrapper): SQL {
   const everyone = toEveryone(db, owner);
   const inRole = exists(
@@ -24,7 +35,7 @@ export function grantReaches(db: Database, owner: string, membership: string | S
       .innerJoin(roles, and(eq(roles.id, roleMembers.role), eq(roles.owner, owner)))
       .where(and(eq(roleMembers.role, itemGrants.role), eq(roleMembers.membership, membership))),
   );
-  return and(eq(itemGrants.owner, owner), or(everyone, inRole, eq(itemGrants.member, membership))) ?? sql`false`;
+  return and(eq(itemGrants.owner, owner), or(everyone, inRole, eq(itemGrants.member, membership)), notBlocked(db, membership)) ?? sql`false`;
 }
 
 export function memberHeld(db: Database, identity: MemberIdentity): SQL {

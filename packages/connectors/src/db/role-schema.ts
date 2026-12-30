@@ -49,3 +49,21 @@ export const itemGrants = pgTable(
   },
   (t) => [index('item_grants_owner_idx').on(t.owner)],
 );
+
+export const itemBlocks = pgTable(
+  'item_blocks',
+  {
+    id: text('id').primaryKey(),
+    owner: text('owner').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+    connector: text('connector').references(() => connectors.id, { onDelete: 'cascade' }),
+    skill: text('skill').references(() => skills.id, { onDelete: 'cascade' }),
+    store: text('store').references(() => memoryStores.id, { onDelete: 'cascade' }),
+    machine: text('machine').references(() => agents.id, { onDelete: 'cascade' }),
+    agent: text('agent').references(() => agents.id, { onDelete: 'cascade' }),
+    gateway: boolean('gateway').notNull().default(false),
+    member: text('member').notNull(),
+    createdBy: text('created_by'),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+  },
+  (t) => [index('item_blocks_owner_idx').on(t.owner)],
+);

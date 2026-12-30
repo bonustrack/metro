@@ -21,6 +21,18 @@ export interface Grant {
   createdAt: number | null;
 }
 
+export interface ItemAccess {
+  grants: Grant[];
+  blocked: string[];
+}
+
+export interface MemberItem {
+  item: GrantItem;
+  own: boolean;
+  roles: string[];
+  blocked: boolean;
+}
+
 export const takesPolicy = (kind: GrantKind): boolean => kind === 'connector' || kind === 'memory';
 
 export const grantPath = (item: GrantItem): string => (item.kind === 'gateway' ? '/gateway' : `/${item.kind}/${encodeURIComponent(item.id)}`);
@@ -51,13 +63,40 @@ export function toGrants(body: unknown): Grant[] {
   });
 }
 
-export function fetchGrants(item: GrantItem): Promise<Grant[] | null> {
-  return orNull(() => orgCall({ method: 'GET', base: grantsBase(item) }), toGrants);
+const textsOf = (value: unknown): string[] => (Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string' && one !== '') : []);
+
+const toItemAccess = (body: unknown): ItemAccess => ({ grants: toGrants(body), blocked: isRecord(body) ? textsOf(body.blocked) : [] });
+
+export function fetchGrants(item: GrantItem): Promise<ItemAccess | null> {
+  return orNull(() => orgCall({ method: 'GET', base: grantsBase(item) }), toItemAccess);
 }
 
-export async function putGrant(item: GrantItem, subject: string, policy?: ToolPolicy): Promise<Grant[]> {
+export async function putGrant(item: GrantItem, subject: string, policy?: ToolPolicy): Promise<ItemAccess> {
   const body = takesPolicy(item.kind) ? { policy: policy ?? {} } : {};
-  return toGrants(await orgCall({ method: 'PUT', base: grantsBase(item), path: subjectPath(subject), headers: { ...JSON_HEADERS }, body: JSON.stringify(body) }));
+  return toItemAccess(await orgCall({ method: 'PUT', base: grantsBase(item), path: subjectPath(subject), headers: { ...JSON_HEADERS }, body: JSON.stringify(body) }));
 }
 
-export const deleteGrant = async (item: GrantItem, subject: string): Promise<Grant[]> => toGrants(await orgCall({ method: 'DELETE', base: grantsBase(item), path: subjectPath(subject) }));
+export const deleteGrant = async (item: GrantItem, subject: string): Promise<ItemAccess> => toItemAccess(await orgCall({ method: 'DELETE', base: grantsBase(item), path: subjectPath(subject) }));
+
+const ITEM_KINDS: readonly string[] = ['connector', 'skill', 'memory', 'machine', 'agent'];
+
+const isItemKind = (kind: unknown): kind is Exclude<GrantKind, 'gateway'> => typeof kind === 'string' && ITEM_KINDS.includes(kind);
+
+function toMemberItem(value: unknown): MemberItem | null {
+  if (!isRecord(value) || !isRecord(value.item)) return null;
+  const { kind, id } = value.item;
+  const rest = { own: value.own === true, roles: textsOf(value.roles), blocked: value.blocked === true };
+  if (kind === 'gateway') return { item: { kind }, ...rest };
+  return isItemKind(kind) && typeof id === 'string' && id !== '' ? { item: { kind, id }, ...rest } : null;
+}
+
+export function toMemberItems(body: unknown): MemberItem[] {
+  if (!isRecord(body) || !Array.isArray(body.items)) throw unexpected();
+  return body.items.map(toMemberItem).filter((row): row is MemberItem => row !== null);
+}
+
+const memberBase = (member: string): string => `${builtInDaemon()}/api/grants/members/${encodeURIComponent(member)}`;
+
+export const fetchMemberItems = async (member: string): Promise<MemberItem[]> => toMemberItems(await orgCall({ method: 'GET', base: memberBase(member) }));
+
+export const setMemberItem = async (member: string, item: GrantItem, on: boolean): Promise<MemberItem[]> => toMemberItems(await orgCall({ method: 'PUT', base: memberBase(member), path: grantPath(item), headers: { ...JSON_HEADERS }, body: JSON.stringify({ on }) }));

@@ -71,6 +71,11 @@ export async function membershipIn(db: Database, owner: string, membership: stri
   return rows.length > 0;
 }
 
+export async function memberRole(db: Database, owner: string, membership: string): Promise<'admin' | 'member' | null> {
+  const rows = await db.select({ role: memberships.role }).from(memberships).where(and(eq(memberships.organization, owner), eq(memberships.id, membership)));
+  return rows[0]?.role ?? null;
+}
+
 export async function addRoleMember(db: Database, role: string, membership: string, by: string, now: number): Promise<void> {
   await db.insert(roleMembers).values({ role, membership, addedBy: by, addedAt: now }).onConflictDoNothing();
 }

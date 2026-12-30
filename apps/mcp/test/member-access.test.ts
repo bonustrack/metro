@@ -4,12 +4,12 @@ import { answerPersonApproval } from '@metro-labs/connectors/db/mcp-approvals';
 import type { McpCallRow } from '@metro-labs/connectors/db/mcp-calls';
 import { memberships } from '@metro-labs/connectors/db/member-schema';
 import { revokeMemberToken } from '@metro-labs/connectors/db/member-tokens';
-import { itemGrants } from '@metro-labs/connectors/db/role-schema';
+import { itemBlocks, itemGrants } from '@metro-labs/connectors/db/role-schema';
 import { mcpApprovals, mcpCalls, memberTokens, pushOutbox } from '@metro-labs/connectors/db/schema';
 import { MEMORY_METHOD, RULES_METHOD } from '@metro-labs/http/mcp-server-protocol';
 import { MEMBER_INSTRUCTIONS } from '../src/tools.ts';
 import { addConnector, callTool, headerSecret, OWNER, PGLITE_START_MS, rewrite, rpc, startApp, testDb, texts, type TestApp, type TestDb } from './helpers.ts';
-import { BOSS, grant, memberKey, PLAIN, SALES, SEATS, seedPeople, toEveryone, toMember, toSales } from './member-fixture.ts';
+import { AT, BOSS, grant, memberKey, PLAIN, SALES, SEATS, seedPeople, toEveryone, toMember, toSales } from './member-fixture.ts';
 import { startVendor, type FakeVendor } from './vendor.ts';
 
 const NOTION = 'conn0000001';
@@ -158,6 +158,14 @@ describe('a member key on mcp.metro.box', () => {
     await held.db.delete(itemGrants).where(eq(itemGrants.connector, NOTION));
     expect(await listed(PLAIN)).toEqual([]);
     expect(texts(await run(PLAIN, [{ tool: 'notion.search', arguments: { query: 'x' } }])).join('\n')).toContain('not_found');
+  });
+
+  test('a connector turned off for one person is gone from their own tools at once, and stays for the others', async () => {
+    expect(await listed(SALES)).toContain('notion');
+    await held.db.insert(itemBlocks).values({ id: 'block000001', owner: OWNER, connector: NOTION, member: SEATS[PLAIN] ?? '', createdAt: AT });
+    expect(await listed(PLAIN)).toEqual([]);
+    expect(texts(await run(PLAIN, [{ tool: 'notion.search', arguments: { query: 'x' } }])).join('\n')).toContain('not_found');
+    expect(await listed(SALES)).toContain('notion');
   });
 
   test('a revoked key, a removed member and a key for memory only are refused the connectors', async () => {

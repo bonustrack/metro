@@ -71,6 +71,9 @@ Admins should have access to all by default."
 ## The rules
 
 - **A member is allowed an item** when it is granted to Everyone, to a role they are in, or to them.
+- **An item can be turned off for one member** (2026-12-31, `item_blocks`): off wins over Everyone, their
+  roles and their own grant, on every service. An admin sets it on the member's page. Admins are never
+  turned off.
 - **Several grants of one item**: per group (Read, Write, Delete, and a tool's own rule), the most
   open wins (Allow, then Ask, then Block). Then the item's own organization rule applies as for
   agents: the stricter wins.

@@ -2,7 +2,7 @@ import { and, eq, isNotNull, or } from 'drizzle-orm';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { Session } from '@metro-labs/http/user-token';
 import type { Database } from '@metro-labs/connectors/db/database';
-import { GATEWAY_NOT_SHARED } from '@metro-labs/connectors/db/member-access';
+import { GATEWAY_NOT_SHARED, notBlocked } from '@metro-labs/connectors/db/member-access';
 import { agents, itemGrants, memberships, roleMembers, roles } from '../db/schema.js';
 
 export interface Access {
@@ -31,7 +31,7 @@ async function grantedRows(db: Database, owner: string, user: string): Promise<{
     .leftJoin(agents, eq(agents.id, itemGrants.store))
     .leftJoin(memberships, and(eq(memberships.organization, owner), eq(memberships.userId, user)))
     .leftJoin(roleMembers, and(eq(roleMembers.role, itemGrants.role), eq(roleMembers.membership, memberships.id)))
-    .where(and(eq(itemGrants.owner, owner), or(eq(roles.builtin, 'everyone'), isNotNull(roleMembers.membership), eq(itemGrants.member, memberships.id))));
+    .where(and(eq(itemGrants.owner, owner), or(eq(roles.builtin, 'everyone'), isNotNull(roleMembers.membership), eq(itemGrants.member, memberships.id)), notBlocked(db, memberships.id)));
 }
 
 export async function accessOf(db: Database, session: Session): Promise<Access> {

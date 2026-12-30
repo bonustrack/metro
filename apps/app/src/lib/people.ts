@@ -1,6 +1,6 @@
 import type { Member } from '@metro-labs/client/api/organization';
 import { isEveryone, ROLE_NAME_MAX, type OrgRole } from '@metro-labs/client/api/roles';
-import type { Grant, GrantKind } from '@metro-labs/client/api/grants';
+import type { Grant, GrantKind, MemberItem } from '@metro-labs/client/api/grants';
 import { groupAccess, withGroup, type ToolGroup, type ToolPolicy } from '@metro-labs/client/api/policy';
 import { accessOfChoice, choiceOfAccess, type PermissionChoice, type PermissionGroup } from './permission-words.js';
 import { storeChoice, withStoreChoice } from './memory-stores.js';
@@ -14,6 +14,8 @@ export const PEOPLE_NOTE = 'Admins always have it.';
 export const NOBODY_LINE = 'Only admins have it for now.';
 
 export const WITHOUT_LABEL = 'People without access';
+
+const TURNED_OFF = 'Turned off for this member';
 
 export type SubjectKind = 'everyone' | 'role' | 'member';
 
@@ -93,14 +95,14 @@ const KIND_ORDER: Record<SubjectKind, number> = { everyone: 0, role: 1, member: 
 
 const bySubject = (a: PeopleSubject, b: PeopleSubject): number => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || byText(a.title, b.title);
 
-export function splitPeople(grants: readonly Grant[], roles: readonly OrgRole[], members: readonly Member[]): PeopleSplit {
+export function splitPeople(grants: readonly Grant[], roles: readonly OrgRole[], members: readonly Member[], blocked: readonly string[] = []): PeopleSplit {
   const held = new Set(grants.map((grant) => grant.subject.id));
   const grantedRoles = roles.filter((role) => held.has(role.id));
   const everyone = grantedRoles.some(isEveryone);
-  const covered = (member: Member): boolean => everyone || held.has(member.membershipId) || grantedRoles.some((role) => role.members.includes(member.membershipId));
+  const covered = (member: Member): boolean => !blocked.includes(member.membershipId) && (everyone || held.has(member.membershipId) || grantedRoles.some((role) => role.members.includes(member.membershipId)));
   const without = [
     ...sortRoles(roles.filter((role) => !held.has(role.id))).map((role) => roleSubject(role, null)),
-    ...members.filter((member) => member.role !== 'admin' && !covered(member)).sort(byMember).map((member) => memberSubject(member, null)),
+    ...members.filter((member) => member.role !== 'admin' && !covered(member)).sort(byMember).map((member) => (blocked.includes(member.membershipId) ? { ...memberSubject(member, null), subtitle: TURNED_OFF } : memberSubject(member, null))),
   ];
   return { granted: grants.map((grant) => grantedSubject(grant, roles, members)).sort(bySubject), without };
 }
@@ -122,3 +124,13 @@ export function removeGrantLines(subject: PeopleSubject, item: string): string[]
 }
 
 export const itemWords = (kind: GrantKind, name: string): string => (kind === 'gateway' ? 'the gateway' : `“${name}”`);
+
+export const memberHas = (row: MemberItem | undefined): boolean => row !== undefined && !row.blocked && (row.own || row.roles.length > 0);
+
+export function memberItemLine(row: MemberItem | undefined, roles: readonly OrgRole[]): string | undefined {
+  if (row === undefined) return undefined;
+  const names = sortRoles(roles.filter((role) => row.roles.includes(role.id))).map((role) => role.name);
+  if (row.blocked) return names.length === 0 ? TURNED_OFF : `${TURNED_OFF}, on for ${listWords(names)}`;
+  if (names.length > 0) return `Through ${listWords(names)}`;
+  return row.own ? 'Given to this member' : undefined;
+}

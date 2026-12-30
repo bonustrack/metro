@@ -12,6 +12,7 @@ const ROLES = [{ id: 'role_everyone', name: 'Everyone', builtin: 'everyone', mem
 const MEMBERS = [member('om_less', 'Less', 'admin'), member('om_ann', 'Ann'), member('om_bob', 'Bob')];
 const ready = (data) => ({ data, error: null, refetch: () => undefined });
 let grants, roles, organization;
+let blocked = [];
 let items, groups, controls, removes, buttons, errors, skeletons, texts;
 const wrap = ({ children }) => createElement('div', null, children);
 const keep = (list) => (props) => { list().push(props); return null; };
@@ -24,7 +25,7 @@ mock.module('@stage-labs/kit/react-native/text', () => ({ Text: (props) => { tex
 mock.module('@stage-labs/kit/react-native/button', () => ({ Button: keep(() => buttons) }));
 mock.module('@stage-labs/kit/react-native/theme-context', () => ({ useKitPalette: () => ({ border: 'grey' }) }));
 mock.module('./src/lib/queries.js', () => ({ useOrganizationQuery: () => organization, queryError: (err) => err.message }));
-mock.module('./src/lib/people-queries.js', () => ({ useGrantsQuery: () => grants, useRolesQuery: () => roles, keepGrants: () => undefined }));
+mock.module('./src/lib/people-queries.js', () => ({ useGrantsQuery: () => ({ ...grants, data: Array.isArray(grants.data) ? { grants: grants.data, blocked } : grants.data }), useRolesQuery: () => roles, keepGrants: () => undefined }));
 mock.module('./src/components/people/SubjectFace.js', () => ({ SubjectFace: () => null, FaceSkeleton: () => null }));
 mock.module('./src/components/DeleteMenu.js', () => ({ DeleteMenu: keep(() => removes) }));
 mock.module('./src/components/ui/PermissionControl.js', () => ({ PermissionControl: keep(() => controls), PermissionControlSkeleton: () => null }));
@@ -73,6 +74,9 @@ assert.deepEqual([controls.length, buttons.length], [0, 4]);
 grants = ready([{ subject: { kind: 'role', id: 'role_everyone' }, policy: null, createdAt: 1 }]);
 render({ kind: 'gateway' }, 'Gateway');
 assert.deepEqual(items.map((item) => item.title), ['Everyone', 'Sales']);
+blocked = ['om_ann'];
+render({ kind: 'gateway' }, 'Gateway');
+assert.deepEqual(items.map((item) => [item.title, item.subtitle]).at(-1), ['Ann', 'Turned off for this member']);
 assert.deepEqual([controls.length, removes.length, removes[0].lines], [0, 1, ['Members lose the gateway unless a role or their own access still gives it. Admins keep it.']]);
 `;
 
