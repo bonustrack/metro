@@ -12,7 +12,7 @@ const CHECK_TIMEOUT_MS = 30_000;
 const UPDATE_TIMEOUT_MS = 5 * 60_000;
 const RESTART_DELAY_MS = 500;
 const BUSY_WAIT_MS = 6 * 60 * 60_000;
-const BUSY_STEP_MS = 30_000;
+const BUSY_STEP_MS = 5_000;
 const OUTPUT_TAIL = 800;
 
 interface UpdateCheck {
@@ -36,12 +36,17 @@ export interface UpdateApiDeps {
   stepMs?: number;
 }
 
-function restartWhenIdle(deps: UpdateApiDeps): void {
+let waitingSince: number | null = null;
+
+export function restartWhenIdle(deps: UpdateApiDeps): void {
+  if (waitingSince !== null) return;
   const since = Date.now();
+  waitingSince = since;
   const tick = (): void => {
     const waited = Date.now() - since;
     if (deps.busy?.() !== true || waited >= (deps.waitMs ?? BUSY_WAIT_MS)) {
-      log.info({ waitedMs: waited }, 'update-api: no chat worker holds the update any more, so metro restarts');
+      waitingSince = null;
+      log.info({ waitedMs: waited, working: deps.busy?.() === true }, 'update-api: metro restarts on the version it installed');
       deps.restart();
       return;
     }
@@ -88,7 +93,7 @@ async function apply(bin: string, deps: UpdateApiDeps): Promise<UpdateResult> {
   const out = await runCli(bin, ['update'], UPDATE_TIMEOUT_MS);
   cached = null;
   if (deps.busy?.() === true) {
-    log.info({ from: before.current, to: before.latest, waitHoursAtMost: (deps.waitMs ?? BUSY_WAIT_MS) / 3_600_000 }, 'update-api: metro updated; it restarts once the workers of its chats are done');
+    log.info({ from: before.current, to: before.latest, waitHoursAtMost: (deps.waitMs ?? BUSY_WAIT_MS) / 3_600_000 }, 'update-api: metro updated; it restarts once nothing runs in its chats');
     restartWhenIdle(deps);
     return { updated: true, version: before.latest, restarting: false, waiting: true };
   }
@@ -109,7 +114,7 @@ function binOrThrow(deps: UpdateApiDeps): string {
 export function handleUpdateRequest(req: IncomingMessage, res: ServerResponse, deps: UpdateApiDeps): boolean {
   return sessionRoute(req, res, { methods: { [PATH]: ['GET', 'POST'] }, admin: ['POST'], label: 'update-api' }, async () => {
     const bin = binOrThrow(deps);
-    if (req.method === 'GET') return { ...(await check(bin)), running: METRO_VERSION };
+    if (req.method === 'GET') return { ...(await check(bin)), running: METRO_VERSION, waiting: waitingSince !== null };
     return apply(bin, deps);
   });
 }

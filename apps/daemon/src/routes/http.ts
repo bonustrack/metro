@@ -1,3 +1,4 @@
+import { cameThroughProxy } from '@metro-labs/http/api-http';
 import { handleSessionApis, type SessionApis } from './session-apis.js';
 import { handleThreemaCallback } from './threema-callback.js';
 import { BodyTooLargeError, readBody, WEBHOOK_BODY_MAX } from './body.js';
@@ -259,7 +260,7 @@ async function handleWebhookPost(
   res.writeHead(200).end('ok');
 }
 
-function handleHealth(req: IncomingMessage, res: ServerResponse): boolean {
+function handleHealth(req: IncomingMessage, res: ServerResponse, working?: () => boolean): boolean {
   const reqPath = (req.url ?? '').split('?')[0];
   if (reqPath !== '/health' && reqPath !== '/healthz') return false;
   res.writeHead(200, { 'content-type': 'application/json' }).end(
@@ -267,6 +268,7 @@ function handleHealth(req: IncomingMessage, res: ServerResponse): boolean {
       status: 'ok',
       version: METRO_VERSION,
       uptime: Math.round(process.uptime()),
+      ...(working === undefined || cameThroughProxy(req) ? {} : { working: working() }),
     }),
   );
   return true;
@@ -316,7 +318,7 @@ async function handleWebhookRoute(
 }
 
 function handleEarlyRoutes(req: IncomingMessage, res: ServerResponse, apis: SessionApis): boolean {
-  if (handleHealth(req, res)) return true;
+  if (handleHealth(req, res, apis.updateApi?.busy)) return true;
   if (apis.gateway?.(req, res) === true) return true;
   if (apis.mode !== undefined && handleModeRequest(req, res, apis.mode)) return true;
   if (apis.agentEndpoints?.(req, res) === true) return true;

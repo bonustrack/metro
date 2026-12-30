@@ -100,6 +100,7 @@ import { CutRestart } from '../sessions/cut-restart.js';
 import { SessionOffsets } from '../sessions/offsets.js';
 import { handleSessionsEndpoint } from '../mcp/sessions-endpoint.js';
 import { removeVoiceLeftovers } from './voice-leftovers.js';
+import { watchRestartRequest } from '../server/restart-request.js';
 
 installCrashGuard();
 acquireLock(join(STATE_DIR, '.tail-lock'));
@@ -178,17 +179,20 @@ function chatApi(keys: KeySource): ChatApiDeps {
   };
 }
 
+const chatsWorking = (): boolean => chatTurns.workingCount() + workerPool.count() > 0;
+const restartMetro = (): void => {
+  exitCode = RESTART_EXIT;
+  onShutdown();
+};
+
 function sessionApis(setLiveEvents: (on: boolean) => void, chat: ChatApiDeps): SessionApis {
   const apis = localSessionApis({
       syncStations,
       reloadAgents: async () => {
         await reloadFrom(fileSource);
       },
-      restart: () => {
-        exitCode = RESTART_EXIT;
-        onShutdown();
-      },
-      chatsWorking: () => chatTurns.workingCount() + workerPool.count() > 0,
+      restart: restartMetro,
+      chatsWorking,
       chatAskers: chatTurns.askersOf, workers: workerPool,
       privateChat: chatTurns.isEphemeral, privateSpent: chatTurns.privateSpent,
       runner: () => runner.configured(),
@@ -239,6 +243,7 @@ async function main(): Promise<void> {
     true,
   );
   metroMcp.startInbound();
+  watchRestartRequest(STATE_DIR, { restart: restartMetro, busy: chatsWorking });
   startPromptExpiry();
   startUploadReaper();
   startAttachReaper();

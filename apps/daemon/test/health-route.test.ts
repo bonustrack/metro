@@ -29,4 +29,15 @@ describe('/health route (health check contract)', () => {
     expect(body.version.length).toBeGreaterThan(0);
     expect(typeof body.uptime).toBe('number');
   });
+
+  test('only a caller on the machine reads whether a chat works', async () => {
+    const local = await bootDaemon({ updateApi: { restart: () => undefined, busy: () => true } });
+    try {
+      expect(await (await fetch(`${local.base}/health`)).json()).toMatchObject({ working: true });
+      const outside = await fetch(`${local.base}/health`, { headers: { 'x-forwarded-for': '203.0.113.9' } });
+      expect(await outside.json()).not.toHaveProperty('working');
+    } finally {
+      await local.close();
+    }
+  });
 });

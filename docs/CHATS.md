@@ -918,10 +918,19 @@ networks.
   "Metro restarted on this server and stopped the workers of this chat. The agent goes on with their
   work in a moment." (`closeAll` from the daemon's shutdown: it waits until the sessions are gone and
   metro.box took their notes, retrying for 30 s at most, and logs what it could not save), and **an
-  update waits for the workers of live chats** before it restarts (`busy` in `server/update.ts`,
-  checked every 30 s, 6 hours at most, the bound of the session's own update wait): `POST /api/update`
-  then answers `{updated: true, restarting: false, waiting: true}`, and the page says Metro restarts
-  by itself once those workers are done and that restarting now stops them; the Restart and Stop
+  update waits until nothing runs in any chat** before it restarts (2026-12-30; until then only for
+  workers, so a click on Update could cut a reply): a reply, a worker, a background command, a
+  message that waits for a place and a reply metro.box has not saved yet all count (`workingCount`
+  in `chat/turns.ts`, plus Metro's own workers), a quiet kept session never does. It is checked
+  every 5 s, 6 hours at most (`restartWhenIdle` in `server/update.ts`): `POST /api/update` then
+  answers `{updated: true, restarting: false, waiting: true}`, `GET /api/update` says `waiting: true`
+  until the restart, and the page says Metro restarts by itself and that restarting now stops what
+  runs. **`metro update --restart` does the same from the command line**: the CLI leaves the version
+  in `restart-when-quiet` in the state folder of `metro serve`, which only the user `metro` can
+  write, and the daemon takes the file within 2 s (`server/restart-request.ts`); a daemon too old to
+  take it is an error, and the file goes. A `systemctl restart metro` waits for nothing. The runner
+  sandbox moves only after that restart, once the chats are quiet (`metro-runners`,
+  `deploy/infomaniak/README.md`). The Restart and Stop
   dialogs say that workers running in chats stop. A chat metro.box says is gone (403 or 404 on a
   save) ends its session, workers and all.
 - **Stop** stops the reply in progress only (an interrupt with `perTaskStopAffordance`, so Claude

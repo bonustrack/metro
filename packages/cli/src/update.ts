@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { restartWhenQuiet } from './restart-request.js';
 import {
   currentVersion,
   isNewer,
@@ -48,7 +49,7 @@ export async function update(argv: string[] = []): Promise<number> {
   }
   if (!isNewer(newest, current)) {
     process.stderr.write(`metro ${current} is the newest published version\n`);
-    return 0;
+    return argv.includes('--restart') ? restartWhenQuiet(current) : 0;
   }
   const manager = managerFor(import.meta.url);
   const args = installArgs(manager, newest);
@@ -63,5 +64,5 @@ export async function update(argv: string[] = []): Promise<number> {
     return 1;
   }
   process.stderr.write(`metro is now ${newest}\n`);
-  return 0;
+  return argv.includes('--restart') ? restartWhenQuiet(newest) : 0;
 }

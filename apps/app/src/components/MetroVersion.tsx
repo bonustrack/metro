@@ -13,7 +13,7 @@ const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(
 export function installedWords(result: UpdateResult): string | null {
   if (!result.updated) return null;
   if (result.restarting) return `Installed ${result.version}. Metro is running this version.`;
-  if (result.waiting) return `Installed ${result.version}. Metro restarts on it by itself once the workers of its chats are done, 6 hours at most. Restarting now stops those workers.`;
+  if (result.waiting) return `Installed ${result.version}. Metro restarts on it by itself once nothing runs in its chats, 6 hours at most. Restarting now stops what runs.`;
   return `Installed ${result.version}. Restart Metro to run this version.`;
 }
 
@@ -72,7 +72,8 @@ export function versionFacts(u: MetroUpdate) {
   const availability = releaseAvailability(version, u.release.data, u.release.isError, now);
   const installed = staleQuery(u.check, now) ? null : u.check.data?.current ?? null;
   const restart = olderThan(version, installed ?? '');
-  return { version, modeStale, availability, installed, restart };
+  const waiting = restart && u.check.data?.waiting === true;
+  return { version, modeStale, availability, installed, restart, waiting };
 }
 
 export function updateOffered(facts: ReturnType<typeof versionFacts>, u: MetroUpdate): boolean {

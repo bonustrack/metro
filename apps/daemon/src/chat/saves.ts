@@ -6,7 +6,8 @@ export async function closed(left: () => { unsaved: number; sessions: number }, 
   const until = Date.now() + waitMs;
   const open = (): boolean => left().unsaved > 0 || left().sessions > 0;
   while (open() && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 100));
-  if (open()) log.warn(left(), 'chat: Metro stops before metro.box took every reply and note of its chats, so those are lost');
+  if (left().unsaved > 0) log.warn(left(), 'chat: Metro stops before metro.box took every reply and note of its chats, so those are lost');
+  else if (open()) log.info(left(), 'chat: Metro stops while some agent sessions have not ended yet; metro.box has every reply they gave');
 }
 
 export class ReplySaves {

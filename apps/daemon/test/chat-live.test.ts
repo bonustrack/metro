@@ -352,6 +352,29 @@ describe('a chat answers at once, keeps its workers running and posts their resu
     expect(made.followed).toHaveLength(1);
   });
 
+  test('a chat counts as working for a reply, a background command, a waiting message and an unsaved reply, never for a quiet kept session', async () => {
+    let save: () => void = () => undefined;
+    const made = fresh({ post: () => new Promise((resolve) => { save = resolve; }) });
+    expect(made.turns.workingCount()).toBe(0);
+    startTurn(made, 1);
+    const child = only(made.children);
+    expect(made.turns.workingCount()).toBe(1);
+    child.say({ t: 'shells', count: 1 });
+    answer(child, 'msg00000001', 'Started.');
+    await until(() => made.turns.runningCount() === 0);
+    expect(made.turns.workingCount()).toBe(2);
+    save();
+    await until(() => made.turns.workingCount() === 1);
+    made.turns.hold({ id: 'msg00000002', chat: CHAT, author: ALICE_ID, prompt: 'and this?', from: ALICE });
+    expect(made.turns.workingCount()).toBeGreaterThanOrEqual(1);
+    answer(child, 'msg00000002', 'Two.');
+    await until(() => made.turns.runningCount() === 0);
+    save();
+    child.say({ t: 'shells', count: 0 });
+    await until(() => made.turns.workingCount() === 0);
+    expect(made.turns.liveCount()).toBe(1);
+  });
+
   test('closing every chat for a restart tells each session why, then waits for it to go', async () => {
     const made = fresh();
     startTurn(made, 1);

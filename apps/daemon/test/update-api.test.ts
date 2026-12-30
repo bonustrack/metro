@@ -71,21 +71,6 @@ describe('updating metro from the page', () => {
     expect(restarts).toBe(1);
   });
 
-  test('an update waits for the workers of live chats before it restarts, then restarts once they are done', async () => {
-    fakeCli(`
-      if (process.argv.includes('--check')) process.stdout.write(JSON.stringify({ current: '0.1.0-beta.51', latest: '0.1.0-beta.52', newer: true }) + '\\n');
-      else process.stderr.write('metro is now 0.1.0-beta.52\\n');
-    `);
-    working = true;
-    const res = await call('POST', OWNER);
-    expect(await res.json()).toEqual({ updated: true, version: '0.1.0-beta.52', restarting: false, waiting: true });
-    await new Promise((r) => setTimeout(r, 120));
-    expect(restarts).toBe(0);
-    working = false;
-    await new Promise((r) => setTimeout(r, 120));
-    expect(restarts).toBe(1);
-  });
-
   test('pressing Update checks again instead of trusting a cached "nothing newer"', async () => {
     fakeCli(`process.stdout.write(JSON.stringify({ current: '0.1.0-beta.52', latest: '0.1.0-beta.52', newer: false }) + '\\n');`);
     expect(await (await call('GET', OWNER)).json()).toMatchObject({ newer: false });
@@ -109,6 +94,24 @@ describe('updating metro from the page', () => {
     expect(((await res.json()) as { error: string }).error).toContain('npm said no');
     await new Promise((r) => setTimeout(r, 700));
     expect(restarts).toBe(0);
+  });
+
+  test('an update waits for what runs in the chats before it restarts, says so to a page that reads it later, then restarts once', async () => {
+    fakeCli(`
+      if (process.argv.includes('--check')) process.stdout.write(JSON.stringify({ current: '0.1.0-beta.51', latest: '0.1.0-beta.52', newer: true }) + '\\n');
+      else process.stderr.write('metro is now 0.1.0-beta.52\\n');
+    `);
+    working = true;
+    const res = await call('POST', OWNER);
+    expect(await res.json()).toEqual({ updated: true, version: '0.1.0-beta.52', restarting: false, waiting: true });
+    await call('POST', OWNER);
+    await new Promise((r) => setTimeout(r, 120));
+    expect(restarts).toBe(0);
+    expect(await (await call('GET', OWNER)).json()).toMatchObject({ waiting: true });
+    working = false;
+    await new Promise((r) => setTimeout(r, 120));
+    expect(restarts).toBe(1);
+    expect(await (await call('GET', OWNER)).json()).toMatchObject({ waiting: false });
   });
 
   test('without a CLI path the daemon says it cannot update itself', async () => {
