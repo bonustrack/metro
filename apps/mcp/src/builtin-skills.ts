@@ -10,6 +10,8 @@ const RULES_FILE = 'METRO.md';
 
 export interface BuiltinSkill extends AgentSkill {
   body: string;
+  meta: Record<string, unknown>;
+  source: Buffer;
 }
 
 export interface Builtins {
@@ -17,16 +19,16 @@ export interface Builtins {
   skills: readonly BuiltinSkill[];
 }
 
-function documentOf(dir: string, file: string): { description: string; body: string } {
-  const { meta, body } = skillDocument(readFileSync(join(dir, file), 'utf8'));
+function documentOf(dir: string, file: string): Pick<BuiltinSkill, 'description' | 'body' | 'meta' | 'source'> {
+  const source = readFileSync(join(dir, file));
+  const { meta, body } = skillDocument(source.toString('utf8'));
   const text = body.trim();
   if (text === '') throw new Error(`Metro's own ${file} is empty in ${dir}.`);
-  return { description: typeof meta.description === 'string' ? meta.description : '', body: text };
+  return { description: typeof meta.description === 'string' ? meta.description : '', body: text, meta, source };
 }
 
 function builtinOf(dir: string, name: string): BuiltinSkill {
-  const { description, body } = documentOf(dir, `${name.toUpperCase()}.md`);
-  return { id: builtinSkillId(name), name, description, revision: BUILTIN_SKILL_REVISION, body };
+  return { id: builtinSkillId(name), name, revision: BUILTIN_SKILL_REVISION, ...documentOf(dir, `${name.toUpperCase()}.md`) };
 }
 
 export function readBuiltins(dir = SKILLS_DIR): Builtins {

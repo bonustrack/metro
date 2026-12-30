@@ -9,7 +9,9 @@ import { tokenHashOf } from '@metro-labs/connectors/db/agent-tokens';
 import type { McpDeps } from './deps.js';
 import { parsedJson, sendBody } from './json.js';
 import { resourceMetadataUrl } from './oauth/routes.js';
-import { answerMessage, wantedBy, type BoxSignals } from './rpc.js';
+import { checkModern, isModern, refusedStatus } from './revision.js';
+import { RpcError } from './rpc-error.js';
+import { answerMessage, failure, wantedBy, type BoxSignals } from './rpc.js';
 import { bearerToken, type Caller } from './token.js';
 
 export const MCP_BODY_MAX = 4 * 1024 * 1024;
@@ -37,11 +39,35 @@ function boxSignals(req: IncomingMessage): BoxSignals {
 
 const initializes = (messages: unknown[]): boolean => messages.some((message) => isRecord(message) && message.method === 'initialize');
 
-const rpcFailure = (code: number, message: string): Record<string, unknown> => ({ jsonrpc: '2.0', id: null, error: { code, message } });
+const rpcFailure = (code: number, message: string): Record<string, unknown> => failure(null, { code, message });
+
+const idOf = (message: Record<string, unknown>): string | number | null => (typeof message.id === 'string' || typeof message.id === 'number' ? message.id : null);
+
+const codeOf = (reply: Record<string, unknown>): number => (isRecord(reply.error) ? Number(reply.error.code) : 0);
+
+async function answerModern(req: IncomingMessage, res: ServerResponse, deps: McpDeps, caller: Caller, message: Record<string, unknown>): Promise<void> {
+  try {
+    checkModern(message, req.headers);
+  } catch (err) {
+    if (!(err instanceof RpcError)) throw err;
+    sendBody(res, 400, failure(idOf(message), err));
+    return;
+  }
+  const reply = await answerMessage({ deps, identity: caller.identity, held: caller.held, box: boxSignals(req), modern: true }, message);
+  if (reply === null) {
+    res.writeHead(202).end();
+    return;
+  }
+  sendBody(res, refusedStatus(codeOf(reply)), reply);
+}
 
 async function answer(req: IncomingMessage, res: ServerResponse, deps: McpDeps, caller: Caller, body: unknown): Promise<void> {
   if (body === undefined) {
     sendBody(res, 400, rpcFailure(-32700, 'Parse error'));
+    return;
+  }
+  if (isModern(body, req.headers)) {
+    await answerModern(req, res, deps, caller, body);
     return;
   }
   const batch = Array.isArray(body);
@@ -51,7 +77,7 @@ async function answer(req: IncomingMessage, res: ServerResponse, deps: McpDeps, 
     return;
   }
   const box = boxSignals(req);
-  const replies = (await Promise.all(messages.map((message) => answerMessage({ deps, identity: caller.identity, held: caller.held, box }, message)))).filter((reply): reply is Record<string, unknown> => reply !== null);
+  const replies = (await Promise.all(messages.map((message) => answerMessage({ deps, identity: caller.identity, held: caller.held, box, modern: false }, message)))).filter((reply): reply is Record<string, unknown> => reply !== null);
   const headers: Record<string, string> = initializes(messages) ? { 'mcp-session-id': randomBytes(16).toString('base64url') } : {};
   if (replies.length === 0) {
     res.writeHead(202, headers).end();

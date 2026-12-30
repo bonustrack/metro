@@ -126,6 +126,12 @@ read-only and defined once in `packages/http/src/mcp-server-tools.ts` (`skillToo
   `docs/SKILLS-OVER-MCP.md` (2026-12-05): the daemon lists them only while this server does,
   and writes `box.metro/thread` and `box.metro/by` itself.
 
+### Skills as the MCP standard (2026-12-30, `docs/SKILLS-OVER-MCP.md`, The MCP Skills extension)
+
+mcp.metro.box also speaks MCP 2026-07-28 and its Skills extension, so an app that loads MCP skills
+itself (Claude Code, claude.ai, OpenCode) shows the same skills natively, for example
+`/metro:<skill>`. Older clients, boxes included, are served as before.
+
 ### `skill_save` (2026-12-13, `docs/SKILLS-OVER-MCP.md`, Saving a skill)
 
 A box's own token and an access key with `connectors` also get `skill_save`: the agent makes a skill
