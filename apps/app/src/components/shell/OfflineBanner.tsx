@@ -5,12 +5,12 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Icon } from '../Icon.js';
-import { side } from '../ui/edges.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { useOnline } from '../../lib/online.js';
 import { BANNER_VAR, WEB, webOnly } from '../../lib/style.js';
 
-const HEIGHT = 36;
+const HEIGHT = 28;
+const ON_RED = '#ffffff';
 
 const styles = StyleSheet.create({ fill: { flex: 1 } });
 const STICKY = webOnly({ position: 'sticky', top: 0, zIndex: 20 });
@@ -23,10 +23,10 @@ function Banner({ top }: { top: number }): ReactNode {
   const palette = useKitPalette();
   return (
     <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={STICKY}>
-      <Row height={HEIGHT + top} align="center" justify="center" gap={8} padding={{ x: 16, top }} background={palette.inputBg} border={{ bottom: side(palette.border) }}>
-        <Icon name="cloudOff" size={ICON_SIZE.sm} color={palette.link} />
-        <Text size="xs" numberOfLines={1}>
-          You are offline. Reconnecting…
+      <Row height={HEIGHT + top} align="center" justify="center" gap={6} padding={{ x: 16, top }} background={palette.danger}>
+        <Icon name="cloudOff" size={ICON_SIZE.sm} color={ON_RED} />
+        <Text size="xs" color={ON_RED} numberOfLines={1}>
+          You are offline
         </Text>
       </Row>
     </View>

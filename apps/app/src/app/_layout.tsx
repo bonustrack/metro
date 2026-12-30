@@ -13,6 +13,7 @@ import { ThemeProvider } from '../lib/theme.js';
 import { Screen } from '../components/Screen.js';
 import { prepareLocation } from '../lib/location.js';
 import { stopLinkDrag } from '../lib/link-drag.js';
+import { useOnline } from '../lib/online.js';
 import { prepareStorage } from '../lib/storage.js';
 import { logError } from '../lib/log.js';
 import { checkDevClient } from '../lib/dev-client.js';
@@ -29,7 +30,9 @@ stopLinkDrag();
 preventAutoHideAsync().catch(logError('splash'));
 
 function SchemeStatusBar(): ReactNode {
-  return <StatusBar style={useKitScheme() === 'dark' ? 'light' : 'dark'} />;
+  const dark = useKitScheme() === 'dark';
+  const online = useOnline();
+  return <StatusBar style={dark || !online ? 'light' : 'dark'} />;
 }
 
 export default function RootLayout(): ReactNode {

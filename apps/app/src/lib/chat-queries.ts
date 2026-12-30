@@ -302,7 +302,7 @@ export function chatGate(server: Server | undefined, status: ServerStatus | unde
   return olderThan(status.version, CHAT_SINCE) ? closed('Update this agent to chat with it here.') : { kind: 'open' };
 }
 
-const DEVICE_OFFLINE = closed('You are offline.');
+const DEVICE_OFFLINE: ChatGate = { kind: 'wait' };
 
 export function useReachableGate(gate: ChatGate): ChatGate {
   const online = useOnline();

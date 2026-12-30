@@ -66,7 +66,7 @@ function OfflineState({ server, name, onRetry, link = true }: { server: BoxServe
   const blocked = useLocalNetworkBlocked();
   const checks = useChecks(blocked);
   const host = currentServer()?.host;
-  if (!online) return <StateBlock icon="cloudOff" title="You are offline" text="This page loads when your connection is back." />;
+  if (!online) return <StateBlock spinner title="Loading…" />;
   const answer = host !== undefined ? `Metro does not answer at ${host}.` : 'Metro does not answer.';
   return (
     <Column gap={40}>
