@@ -1,5 +1,6 @@
 import type { Chat } from '@metro-labs/client/api/chats';
 import type { ChatFilter } from '@metro-labs/core/chat-tags';
+import { shownView } from './chat-board.js';
 import { useDraftChats } from './chat-drafts.js';
 import { filteredChats } from './chat-filters.js';
 import { useChatsQuery, useChatViewQuery } from './chat-queries.js';
@@ -17,6 +18,6 @@ export const unreadRows = (chats: Chat[], open: string | null, kept: string | nu
 export function useUnreadChats(): number {
   const chats = useChatsQuery().data;
   const view = useChatViewQuery();
-  const shown = useShownChats(chats ?? [], view.data?.filters ?? []);
+  const shown = useShownChats(chats ?? [], view.data === undefined ? [] : (shownView(view.data).filters ?? []));
   return view.isPending ? 0 : unreadCount(shown);
 }

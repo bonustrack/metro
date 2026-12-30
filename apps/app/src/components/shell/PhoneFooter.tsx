@@ -13,6 +13,7 @@ import { side } from '../ui/edges.js';
 import { useHover } from '../ui/hover.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { faceOf } from './OrgSwitch.js';
+import { useBoardShown } from '../../lib/board-shown.js';
 import { PHONE_TAB_TARGETS, type PhoneTab } from '../../lib/shell-sections.js';
 import { useUnreadChats } from '../../lib/shown-chats.js';
 import { webOnly } from '../../lib/style.js';
@@ -52,11 +53,12 @@ export function PhoneFooter({ tab }: { tab: PhoneTab }): ReactNode {
   const palette = useKitPalette();
   const { bottom } = useSafeAreaInsets();
   const unread = useUnreadChats();
+  const board = useBoardShown();
   const { seed, src } = faceOf();
   return (
     <Row height={FOOTER_HEIGHT + bottom} padding={{ bottom }} surface="toolbar" border={{ top: side(palette.border) }} style={AT_BOTTOM}>
-      <Tab label="Chats" to={tab === 'chats' ? { kind: 'chat-new' } : PHONE_TAB_TARGETS.chats} active={tab === 'chats'}>
-        <TabIcon icon="chat" active={tab === 'chats'} count={unread} />
+      <Tab label={board ? 'Board' : 'Chats'} to={tab === 'chats' ? { kind: 'chat-new' } : PHONE_TAB_TARGETS.chats} active={tab === 'chats'}>
+        <TabIcon icon={board ? 'board' : 'chat'} active={tab === 'chats'} count={unread} />
       </Tab>
       <Tab label="Agents" to={PHONE_TAB_TARGETS.agents} active={tab === 'agents'}>
         <TabIcon icon="users" active={tab === 'agents'} />

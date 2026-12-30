@@ -1,41 +1,36 @@
-import { memo, type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
-import type { ContextMenuPoint } from '@stage-labs/kit/react-native/context-menu';
-import { activeAccount } from '@metro-labs/client/auth/account';
+import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { Chat } from '@metro-labs/client/api/chats';
-import type { Organization } from '@metro-labs/client/api/organization';
-import type { Server } from '@metro-labs/client/api/servers';
-import { NO_CHAT_LIST_VIEW, NO_TAG_OPTIONS, type ChatGroupBy, type ChatListField, type ChatListView, type ChatTagOptions } from '@metro-labs/core/chat-tags';
+import { NO_CHAT_LIST_VIEW, NO_TAG_OPTIONS, type ChatGroupBy, type ChatListView, type ChatTagOptions } from '@metro-labs/core/chat-tags';
 import { routeHash } from '@metro-labs/client/route';
-import { PointMenu } from '../Dropdown.js';
+import { Board, BoardSkeleton } from '../board/Board.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { LineRowSkeleton } from '../ui/LineRow.js';
 import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
-import { PANE_GUTTER } from '../ui/sizes.js';
+import { side } from '../ui/edges.js';
+import { CHAT_TOP_BAR, PANE_GUTTER } from '../ui/sizes.js';
 import { NavRow } from '../ui/NavRow.js';
 import { ListPane } from '../shell/ListPane.js';
-import { PhonePane } from '../shell/PhonePane.js';
+import { BAR_GAP, PhonePane } from '../shell/PhonePane.js';
 import { matchingChats } from '../jump/jump-entries.js';
 import { ChatBar, ChatSearchField, OtherMatches } from './PhoneChatTop.js';
-import { useChatActions, useRenameChat } from './ChatMenu.js';
-import { ChatRow } from './ChatRow.js';
-import { titleOf } from './ChatTop.js';
-import { useRenameEdit } from '../ui/InlineRename.js';
+import { ChatLine, type RowContext, useRowContext } from './ChatLine.js';
 import { useHover } from '../ui/hover.js';
 import { ViewButton, ViewOptions } from './ChatViewMenu.js';
 import { HEAD_BOTTOM, HEAD_TOP, SectionHead } from './ChatSectionHead.js';
-import { PinItem, PinList } from './PinDrag.js';
+import { PinList } from './PinDrag.js';
 import { SectionItem, SectionList, sectionHandle, useFailedOrder } from './SectionDrag.js';
 import { UnreadFilter } from './UnreadFilter.js';
-import { useDraftMap } from '../../lib/chat-drafts.js';
+import { useBoardShown } from '../../lib/board-shown.js';
+import { isBoard, shownView, withBoard } from '../../lib/chat-board.js';
 import { useChatSearch } from '../../lib/chat-search.js';
-import { hasChatField } from '../../lib/chat-fields.js';
 import { chatListSections, type ChatListSection } from '../../lib/chat-groups.js';
-import { useChatPreviews, useChatsQuery, useChatViewQuery, useTagOptionsQuery } from '../../lib/chat-queries.js';
+import { useChatsQuery, useChatViewQuery, useTagOptionsQuery } from '../../lib/chat-queries.js';
 import { openJump } from '../../lib/jump-store.js';
 import { tokensOf } from '../../lib/jump.js';
 import { useKeptUnread } from '../../lib/kept-unread.js';
@@ -43,7 +38,7 @@ import { toggleChatSection, useCollapsedSections } from '../../lib/chat-sections
 import { unreadCount, unreadRows, useShownChats } from '../../lib/shown-chats.js';
 import { useUnreadOnly } from '../../lib/unread-filter.js';
 import { useIsNarrow, useIsTouch } from '../../lib/media.js';
-import { queryError, useOrganizationQuery, useServersQuery } from '../../lib/queries.js';
+import { queryError } from '../../lib/queries.js';
 
 export type ChatNav = 'new-chat' | 'scheduled' | null;
 
@@ -59,39 +54,6 @@ const ROWS_PENDING = [
   { title: 184, time: 20 },
   { title: 148, time: 22 },
 ] as const;
-
-interface RowContext {
-  query: string;
-  fields?: readonly ChatListField[];
-  drafts: Readonly<Record<string, string>>;
-  me: string | null;
-  org?: Organization;
-  servers?: readonly Server[];
-}
-
-const ChatLine = memo(function ChatLine({ chat, selected, sortable = false, row: context }: { chat: Chat; selected: boolean; sortable?: boolean; row: RowContext }): ReactNode {
-  const [menuAt, setMenuAt] = useState<ContextMenuPoint | null>(null);
-  const edit = useRenameEdit();
-  const rename = useRenameChat(chat);
-  const [saving, setSaving] = useState<string | null>(null);
-  const save = rename === undefined ? undefined : async (name: string): Promise<void> => {
-    setSaving(name);
-    await rename(name).finally(() => { setSaving(null); });
-  };
-  const { items, dialogs } = useChatActions(chat, selected, () => { edit.set(titleOf(chat)); });
-  const row = (
-    <ChatRow chat={chat} title={saving ?? titleOf(chat)} query={context.query} fields={context.fields} draft={context.drafts[chat.id]} me={context.me} org={context.org} servers={context.servers}
-      selected={selected || menuAt !== null} href={routeHash({ kind: 'chat', id: chat.id })} onContextMenu={setMenuAt}
-      rename={save === undefined ? undefined : { edit, label: 'Rename this chat', onRename: save }} />
-  );
-  return (
-    <>
-      {sortable ? <PinItem id={chat.id} onHold={setMenuAt}>{row}</PinItem> : row}
-      {menuAt === null ? null : <PointMenu at={menuAt} items={items} onClose={() => { setMenuAt(null); }} />}
-      {dialogs}
-    </>
-  );
-});
 
 function SectionFrame({ label, children }: { label: ReactNode; children: ReactNode }): ReactNode {
   return (
@@ -158,7 +120,7 @@ function useListView(): ListView | null {
   const view = useChatViewQuery();
   const options = useTagOptionsQuery();
   if (view.data === undefined) return view.isFetched ? { ...NO_CHAT_LIST_VIEW, options: NO_TAG_OPTIONS } : null;
-  if (view.data.groupBy === null && view.data.sort.by !== 'status') return { ...view.data, options: NO_TAG_OPTIONS };
+  if (view.data.groupBy === null && view.data.sort.by !== 'status' && !isBoard(view.data)) return { ...view.data, options: NO_TAG_OPTIONS };
   if (options.data === undefined) return options.isFetched ? { ...view.data, options: NO_TAG_OPTIONS } : null;
   return { ...view.data, options: options.data };
 }
@@ -200,17 +162,8 @@ function NoChats({ filtered, clear }: { filtered: boolean; clear: () => void }):
   );
 }
 
-function useRowContext(view: ChatListView, query: string): RowContext {
-  const showLastMessage = hasChatField(view.fields, 'lastMessage');
-  useChatPreviews(showLastMessage);
-  const draftMap = useDraftMap(showLastMessage);
-  const org = useOrganizationQuery().data;
-  const servers = useServersQuery().data;
-  const me = activeAccount()?.user.id ?? null;
-  return useMemo(() => ({ query, fields: view.fields, drafts: draftMap, me, org, servers }), [query, view.fields, draftMap, me, org, servers]);
-}
-
-function Results({ chats, view, options, selected, query = '', clear }: ResultsProps): ReactNode {
+function Results({ chats, view: current, options, selected, query = '', clear }: ResultsProps): ReactNode {
+  const view = shownView(withBoard(current, false));
   const filters = view.filters ?? [];
   const row = useRowContext(view, query);
   const shown = useShownChats(chats, filters);
@@ -229,7 +182,7 @@ function Results({ chats, view, options, selected, query = '', clear }: ResultsP
   );
 }
 
-function Body({ view, children }: { view: ListView | null; children: (chats: Chat[], view: ListView) => ReactNode }): ReactNode {
+function Body({ view, pending = <ChatsSkeleton />, children }: { view: ListView | null; pending?: ReactNode; children: (chats: Chat[], view: ListView) => ReactNode }): ReactNode {
   const { data, error, refetch } = useChatsQuery();
   if (error !== null && data === undefined)
     return (
@@ -237,7 +190,7 @@ function Body({ view, children }: { view: ListView | null; children: (chats: Cha
         <ErrorState title="Could not load the chats" text={queryError(error, 'metro.box did not answer.')} onRetry={refetch} />
       </Column>
     );
-  return data === undefined || view === null ? <ChatsSkeleton /> : children(data, view);
+  return data === undefined || view === null ? pending : children(data, view);
 }
 
 function PhoneChats({ view, selected }: { view: ListView | null; selected: string | null }): ReactNode {
@@ -257,9 +210,44 @@ function PhoneChats({ view, selected }: { view: ListView | null; selected: strin
   );
 }
 
+function PhoneBoard({ view, selected }: { view: ListView | null; selected: string | null }): ReactNode {
+  const { options, ...saved } = view ?? { ...NO_CHAT_LIST_VIEW, options: NO_TAG_OPTIONS };
+  const typed = useChatSearch();
+  return (
+    <ViewOptions saved={saved}>
+      {(current, _, error) => (
+        <PhonePane fixed actions={<ChatBar ready={view !== null} />}>
+          <ChatSearchField query={typed} />
+          {error}
+          <Body view={view} pending={<BoardSkeleton />}>{(chats) => <Board chats={chats} view={current} options={options} selected={selected} query={tokensOf(typed).length === 0 ? '' : typed} />}</Body>
+        </PhonePane>
+      )}
+    </ViewOptions>
+  );
+}
+
+function WideBoard({ view, selected }: { view: ListView | null; selected: string | null }): ReactNode {
+  const palette = useKitPalette();
+  const { options, ...saved } = view ?? { ...NO_CHAT_LIST_VIEW, options: NO_TAG_OPTIONS };
+  return (
+    <ViewOptions saved={saved}>
+      {(current, _, error) => (
+        <Column weight={1} minHeight={0}>
+          <Row height={CHAT_TOP_BAR} align="center" justify="end" gap={BAR_GAP} padding={{ x: PANE_GUTTER }} border={{ bottom: side(palette.border) }}><ChatBar ready={view !== null} /></Row>
+          {error}
+          <Body view={view} pending={<BoardSkeleton />}>{(chats) => <Board chats={chats} view={current} options={options} selected={selected} />}</Body>
+        </Column>
+      )}
+    </ViewOptions>
+  );
+}
+
 export function ChatList({ selected = null, nav = null }: { selected?: string | null; nav?: ChatNav }): ReactNode {
   const view = useListView();
-  if (useIsNarrow()) return <PhoneChats view={view} selected={selected} />;
+  const board = useBoardShown();
+  const narrow = useIsNarrow();
+  if (board) return narrow ? <PhoneBoard view={view} selected={selected} /> : <WideBoard view={view} selected={selected} />;
+  if (narrow) return <PhoneChats view={view} selected={selected} />;
   return (
     <ListPane title="Chats" home={{ label: 'Metro', to: routeHash({ kind: 'chat-home' }) }}>
       <Column gap={NAV_GAP}>

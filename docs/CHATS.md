@@ -825,6 +825,25 @@ Project (again similar than stage.box)".
   chips plus overflow) and Priority render in a wrapping metadata row under the title or preview.
   The optional `fields` list lives alongside `filters` in `chat_views.section_order`; omitting it on
   save keeps it and `[]` clears it.
+  **The board** (2026-12-31, Less: "exactly like we do on stage.box"; `components/board/`,
+  `lib/chat-board.ts`, `lib/board-edits.ts`, copied from Stage's `components/board/`). The first row
+  of View options is `View`, Chats or Board. The board has one column per name of what `Column by` says
+  (Project, Label, Status or Priority; status at first), empty ones too, then No status and the like;
+  labels have no such column, and a chat with two labels has two cards. A card shows the chat's row
+  with its fields. Pinned cards come first, then the sort. Dropping a card in another column changes
+  that field of the chat (on labels it swaps one label for the other), and it lands where the sort puts
+  it. Dragging a column's head reorders the columns, with the same saved order as the sections of the
+  list (`sections`). `+` opens New chat with the column's name as a chip, given to the chat when it is
+  sent. **An organization admin edits the columns of a project, status or label board**: a click on the
+  title renames it in place, its three dots delete it after a confirmation, and the round `+` after the
+  last column adds one. These are the names of Organization, through the same routes
+  (`/api/chat-tags/<kind>`), so they change for everybody; a name another column has is refused, where
+  Stage merges the two. The change shows at once and goes back, with a line above the columns, when
+  metro.box refuses it. **The board keeps its own columns, sort, filters and fields**, in the optional
+  `board` (`{on, columnBy, sort, filters?, fields?}`) of the view, stored in `chat_views.section_order`;
+  omitting it when saving keeps it. Which of the two shows is part of it, so it is the same on every
+  device; the browser also keeps it (`metro.chats.board:<organization>`) to draw the right placeholders.
+  It shows the same 200 latest chats as the list. Not taken from Stage: the arrow keys between cards.
   **The choice is kept per person and organization on metro.box** (`chat_views`,
   `GET`/`PUT /api/chats/view`, `{view: {groupBy, sort: {by, direction}}}`; `groupBy` is `project`, `status`,
   `priority`, `label` or null; a `PUT` without `sort` keeps the stored one, so an older page still

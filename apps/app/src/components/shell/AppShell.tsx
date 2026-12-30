@@ -26,7 +26,8 @@ import { go } from '../../lib/nav.js';
 import { useServersQuery } from '../../lib/queries.js';
 import { side } from '../ui/edges.js';
 import { CHAT_TOP_BAR, PAGE_PAD, PAGE_TOP, PHONE_PAD, WIDE_WIDTH } from '../ui/sizes.js';
-import { listPaneWidth } from '../../lib/pane-width.js';
+import { useBoardShown } from '../../lib/board-shown.js';
+import { boardPaneWidth, listPaneWidth } from '../../lib/pane-width.js';
 import { useListPaneOpen } from '../../lib/list-pane-open.js';
 import { belowBanner, screenLess, WEB, webOnly } from '../../lib/style.js';
 import { useDocumentTitle } from '../../lib/title.js';
@@ -69,28 +70,67 @@ function Sidebar({ selection, onLock, list, bare = false }: Pick<AppShellProps, 
   );
 }
 
+function BoardArea({ home, children }: { home: boolean; children: ReactNode }): ReactNode {
+  const palette = useKitPalette();
+  const width = boardPaneWidth.use();
+  return (
+    <Column weight={home ? 1 : undefined} minWidth={0} width={home ? undefined : width} border={home ? undefined : { right: side(palette.border) }} background={palette.bg} style={STICKY_LIST}>
+      {children}
+      {home ? null : <PaneResizeHandle pane={boardPaneWidth} edge="right" />}
+    </Column>
+  );
+}
+
+function HomeTitle(): ReactNode {
+  useDocumentTitle('Chats');
+  return null;
+}
+
 const isMainPage = (selection: Selection): boolean => selection.kind === 'chat-home' || selection.kind === 'chat-new';
 
 const dockFill = (dock: boolean, barless: boolean): typeof FILL_VIEWPORT | undefined => (dock ? (barless ? FILL_VIEWPORT : BELOW_TOP_BAR) : undefined);
 
-function DesktopShell({ selection, onLock, list, fluid = false, dock = false, bare, children }: AppShellProps): ReactNode {
-  const open = useListPaneOpen();
+function DesktopDetail({ selection, wide, dock = false, children }: Pick<AppShellProps, 'selection' | 'dock' | 'children'> & { wide: boolean }): ReactNode {
   const barless = isMainPage(selection);
   return (
+    <Column weight={1} minWidth={0}>
+      <TopBarFrame hidden={barless}>
+        <PageScroll>
+          <Column width="100%" maxWidth={wide || dock ? undefined : DETAIL_MAX} gap={24} padding={dock ? undefined : { x: PAGE_PAD, top: PAGE_TOP, bottom: DETAIL_BOTTOM }} style={dockFill(dock, barless)}>
+            {children}
+          </Column>
+        </PageScroll>
+      </TopBarFrame>
+    </Column>
+  );
+}
+
+function BoardShell({ selection, onLock, list, dock, children }: AppShellProps): ReactNode {
+  const home = selection.kind === 'chat-home';
+  return (
     <Row weight={1} align="start">
-      {open ? <Sidebar selection={selection} onLock={onLock} list={list} bare={bare} /> : <MiniPane selection={selection} onLock={onLock} />}
-      <Column weight={1} minWidth={0}>
-        <TopBarFrame hidden={barless}>
-          <PageScroll>
-            <Column width="100%" maxWidth={fluid || dock || !open ? undefined : DETAIL_MAX} gap={24} padding={dock ? undefined : { x: PAGE_PAD, top: PAGE_TOP, bottom: DETAIL_BOTTOM }} style={dockFill(dock, barless)}>
-              {children}
-            </Column>
-          </PageScroll>
-        </TopBarFrame>
-      </Column>
+      <MiniPane selection={selection} board onLock={onLock} />
+      <BoardArea home={home}>{list}</BoardArea>
+      {home ? <HomeTitle /> : <DesktopDetail selection={selection} wide={false} dock={dock}>{children}</DesktopDetail>}
       <RailTipLayer />
     </Row>
   );
+}
+
+function ListShell({ selection, onLock, list, fluid = false, dock, bare, children }: AppShellProps): ReactNode {
+  const open = useListPaneOpen();
+  return (
+    <Row weight={1} align="start">
+      {open ? <Sidebar selection={selection} onLock={onLock} list={list} bare={bare} /> : <MiniPane selection={selection} onLock={onLock} />}
+      <DesktopDetail selection={selection} wide={fluid || !open} dock={dock}>{children}</DesktopDetail>
+      <RailTipLayer />
+    </Row>
+  );
+}
+
+function DesktopShell(props: AppShellProps): ReactNode {
+  const board = useBoardShown() && props.bare !== true && shellSectionOf(props.selection) === 'chats';
+  return board ? <BoardShell {...props} /> : <ListShell {...props} />;
 }
 
 const PHONE_TOP = 6;
@@ -148,10 +188,11 @@ function PhonePane({ selection, list, tabPage }: Pick<AppShellProps, 'selection'
   const palette = useKitPalette();
   const menu = selection.kind === 'menu';
   const tab = menu ? 'settings' : 'chats';
+  const board = useBoardShown() && !menu;
   useDocumentTitle(menu ? 'Settings' : 'Chats');
   return (
     <Column weight={1} background={palette.bg} style={FULL_PANE}>
-      <TabSlide tab={tab} off={phoneTabOf(selection) === null} tabPage={tabPage}>
+      <TabSlide tab={tab} off={board || phoneTabOf(selection) === null} tabPage={tabPage}>
         <PaneBody menu={menu} list={list} />
       </TabSlide>
       <PhoneFooter tab={tab} />

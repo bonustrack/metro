@@ -307,6 +307,21 @@ describe('how a person groups their chat list', () => {
     expect((await api('PUT', path, { groupBy: null, fields: [] })).body).toEqual({ view: { groupBy: null, sort: UPDATED, agents: [], sections: { ...NONE, ...sections } } });
   });
 
+  test('the board survives list saves and older pages, stays private, validates, and keeps its own filters and fields', async () => {
+    const path = '/api/chats/view';
+    const board = { on: true, columnBy: 'status', sort: { by: 'created', direction: 'asc' }, filters: [{ field: 'priority', value: 'High' }], fields: ['labels'] };
+    const sections = { project: ['news', null] };
+    await Promise.all([api('PUT', path, { groupBy: 'project', board }), api('PUT', path, { groupBy: 'project', sections })]);
+    expect((await api('GET', path)).body).toMatchObject({ view: { sections, board } });
+    expect((await api('GET', path)).body.view).not.toHaveProperty('filters');
+    expect((await api('GET', path, undefined, BOB)).body.view).not.toHaveProperty('board');
+    for (const bad of [null, 'on', { ...board, on: 1 }, { ...board, columnBy: 'agent' }, { ...board, sort: null }, { ...board, filters: 'x' }, { ...board, fields: ['x'] }]) {
+      expect((await api('PUT', path, { groupBy: 'status', board: bad })).status).toBe(400);
+    }
+    const off = { on: false, columnBy: 'label', sort: UPDATED };
+    expect((await api('PUT', path, { groupBy: null, board: { ...off, filters: [], fields: [] } })).body).toEqual({ view: { groupBy: null, sort: UPDATED, agents: [], sections: { ...NONE, ...sections }, board: off } });
+  });
+
   test('GET /api/chats includes lastMessage only when preview=1 is requested and skips event messages', async () => {
     const chat = await start();
     await tag(chat, { status: 'In progress' });

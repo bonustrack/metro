@@ -21,10 +21,12 @@ import { CenteredSpinner } from './ChatTop.js';
 import { Composer } from './Composer.js';
 import { ChatControls } from './ComposerControls.js';
 import { useSentModel } from './ModelPicker.js';
+import { PresetChip } from './NewChatPreset.js';
 import { NewChatProject } from './NewChatProject.js';
 import { AgentTabs } from './NewChatTabs.js';
 import { PrivateChatView } from './PrivateChatView.js';
 import type { ModelSource } from './ModelName.js';
+import { useBoardShown } from '../../lib/board-shown.js';
 import { keepModel, modelFor, type ModelChoice } from '../../lib/chat-choice.js';
 import { effortFor, keepEffort, type EffortChoice } from '../../lib/chat-effort.js';
 import { fileInputOf, fileMaxOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
@@ -35,13 +37,14 @@ import { logError } from '../../lib/log.js';
 import { useIsNarrow, useIsTouch } from '../../lib/media.js';
 import { go, goInstead } from '../../lib/nav.js';
 import { agentUsage, arrangeAgents, inOrder, keepAgent, lastAgent } from '../../lib/new-chat-agents.js';
+import { setNewChatPreset, startTags, useNewChatPreset, type NewChatPreset } from '../../lib/new-chat-preset.js';
 import { keepProject, lastProject, startProject } from '../../lib/new-chat-project.js';
 import { privateAllowed, type PrivateChatSession } from '../../lib/private-chat.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
 import { hideRailTip } from '../../lib/rail-tip-store.js';
 import { hoverColor } from '../../lib/theme.js';
 import { useDocumentTitle } from '../../lib/title.js';
-import { WEB } from '../../lib/style.js';
+import { SHRINK, WEB } from '../../lib/style.js';
 
 const HOME_ROWS = 2;
 const EDGE = 40;
@@ -171,17 +174,37 @@ interface StartOptionsProps {
   ephemeral: boolean;
   canHide: boolean;
   project: string | null;
+  preset: NewChatPreset | null;
   onProject: (project: string | null) => void;
   onPrivate: () => void;
 }
 
-function StartOptions({ narrow, ephemeral, canHide, project, onProject, onPrivate }: StartOptionsProps): ReactNode {
+function StartOptions({ narrow, ephemeral, canHide, project, preset, onProject, onPrivate }: StartOptionsProps): ReactNode {
   return (
     <Row align="center" justify={ephemeral ? 'end' : 'spaceBetween'} gap={8} padding={{ x: narrow ? PANE_GUTTER : 0 }}>
-      {ephemeral ? null : <NewChatProject value={project} onChange={onProject} />}
+      {ephemeral ? null : (
+        <Row align="center" gap={8} minWidth={0} style={SHRINK}>
+          <NewChatProject value={project} onChange={onProject} />
+          {preset === null || preset.kind === 'project' ? null : <PresetChip preset={preset} />}
+        </Row>
+      )}
       {canHide ? <PrivateToggle active={ephemeral} onToggle={onPrivate} /> : null}
     </Row>
   );
+}
+
+function useStartProject(): { preset: NewChatPreset | null; project: string | null; chooseProject: (next: string | null) => void } {
+  const [chosen, setChosen] = useState<string | null | undefined>(undefined);
+  const [kept] = useState(lastProject);
+  const known = useTagOptionsQuery().data?.projects;
+  const preset = useNewChatPreset();
+  const own = chosen === undefined ? startProject(kept, known) : chosen;
+  const chooseProject = (next: string | null): void => {
+    if (preset?.kind === 'project') setNewChatPreset(null);
+    setChosen(next);
+    keepProject(next);
+  };
+  return { preset, project: preset?.kind === 'project' ? preset.name : own, chooseProject };
 }
 
 function Start({ boxes, saved, initial, onPrivate }: StartProps): ReactNode {
@@ -190,10 +213,7 @@ function Start({ boxes, saved, initial, onPrivate }: StartProps): ReactNode {
   const [picked, setPicked] = useState<string | null>(() => firstAgent(boxes, initial));
   const [effort, setEffort] = useState<EffortChoice>(null);
   const [model, setModel] = useState<ModelChoice>(null);
-  const [chosen, setChosen] = useState<string | null | undefined>(undefined);
-  const [kept] = useState(lastProject);
-  const known = useTagOptionsQuery().data?.projects;
-  const project = chosen === undefined ? startProject(kept, known) : chosen;
+  const { preset, project, chooseProject } = useStartProject();
   const [wantsPrivate, setWantsPrivate] = useState(false);
   const [order, setOrder] = useAgentOrder(boxes, saved);
   const view = useChatViewQuery().data ?? NO_CHAT_LIST_VIEW;
@@ -221,7 +241,8 @@ function Start({ boxes, saved, initial, onPrivate }: StartProps): ReactNode {
     holdSent(started.message, started.ticket, text, files);
     handSent(server.host, started.chat.id, started.message.id);
     await putChat(client, started.chat);
-    if (project !== null && started.chat.tags.project === null) changeChatTags(client, started.chat, { project }).catch(logError('new chat project'));
+    const tags = startTags(started.chat.tags, project, preset);
+    if (tags !== null) changeChatTags(client, started.chat, tags).catch(logError('new chat tags'));
     go({ kind: 'chat', id: started.chat.id });
   };
   const pick = (id: string): void => {
@@ -232,7 +253,7 @@ function Start({ boxes, saved, initial, onPrivate }: StartProps): ReactNode {
     setOrder(next);
     changeChatView(client, { ...view, agents: next }).catch(logError('agent order'));
   };
-  const options = <StartOptions narrow={narrow} ephemeral={ephemeral} canHide={canHide} project={project} onProject={(next) => { setChosen(next); keepProject(next); }} onPrivate={() => { setWantsPrivate((now) => !now); }} />;
+  const options = <StartOptions narrow={narrow} ephemeral={ephemeral} canHide={canHide} project={project} preset={preset} onProject={chooseProject} onPrivate={() => { setWantsPrivate((now) => !now); }} />;
   return (
     <Column gap={12}>
       {narrow ? options : null}
@@ -266,7 +287,8 @@ function Placed({ children }: { children: ReactNode }): ReactNode {
 
 function useHomeAddress(moved: boolean): void {
   const narrow = useIsNarrow();
-  const home = moved && !narrow;
+  const board = useBoardShown();
+  const home = moved && !narrow && !board;
   useEffect(() => {
     if (home) goInstead({ kind: 'chat-home' });
   }, [home]);

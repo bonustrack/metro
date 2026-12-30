@@ -1,4 +1,4 @@
-import { agentOrderOf, chatFieldsOf, chatFiltersOf, chatSortOf, isChatGroupBy, sectionOrdersOf, type ChatListView } from '@metro-labs/core/chat-tags';
+import { agentOrderOf, chatBoardOf, chatFieldsOf, chatFiltersOf, chatSortOf, isChatGroupBy, sectionOrdersOf, type ChatListView } from '@metro-labs/core/chat-tags';
 import { chatModelOf, FAVORITE_MODELS_MAX, favoriteModelsOf, type ChatModel } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
 import { ApiError } from '@metro-labs/http/api-error';
@@ -29,7 +29,8 @@ export async function saveChatView(deps: ChatsDeps, caller: Caller, body: unknow
   const sections = optional(body.sections, sectionOrdersOf, INVALID_SECTIONS);
   const filters = optional(body.filters, chatFiltersOf, 'filters must be a list of up to 200 distinct chat filters');
   const fields = optional(body.fields, chatFieldsOf, 'fields must be a list of distinct chat list field names');
-  await setChatView(deps.db(), caller.owner, caller.session.userId, { groupBy: body.groupBy, sort, agents, sections, filters, fields }, deps.now());
+  const board = optional(body.board, chatBoardOf, 'board is {on, columnBy: project, status, priority or label, sort, filters?, fields?}');
+  await setChatView(deps.db(), caller.owner, caller.session.userId, { groupBy: body.groupBy, sort, agents, sections, filters, fields, board }, deps.now());
   deps.live?.person(caller.owner, caller.session.userId);
   return readChatView(deps, caller);
 }

@@ -1,6 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { FAVORITE_MODELS_MAX, favoriteModelsOf, inFavoriteOrder, sameChatModel, type ChatModel } from '@metro-labs/core/chat';
-import { agentOrderOf, chatSortOf, DEFAULT_CHAT_SORT, savedChatFields, savedChatFilters, savedSectionOrders, type ChatFilter, type ChatGroupBy, type ChatListField, type ChatListView, type ChatSectionOrders, type ChatSort } from '@metro-labs/core/chat-tags';
+import { agentOrderOf, chatSortOf, DEFAULT_CHAT_SORT, savedChatBoard, savedChatFields, savedChatFilters, savedSectionOrders, type ChatBoardView, type ChatFilter, type ChatGroupBy, type ChatListField, type ChatListView, type ChatSectionOrders, type ChatSort } from '@metro-labs/core/chat-tags';
 import type { Database } from './client.js';
 import { chatViews } from './schema.js';
 
@@ -23,7 +23,7 @@ export async function chatViewOf(db: Database, owner: string, userId: string): P
     .limit(1);
   const row = rows[0];
   const saved = parsed(row?.sections);
-  return { groupBy: row?.groupBy ?? null, sort: chatSortOf(row) ?? DEFAULT_CHAT_SORT, agents: agentOrderOf(parsed(row?.agents)) ?? [], sections: savedSectionOrders(saved), ...savedChatFilters(saved), ...savedChatFields(saved) };
+  return { groupBy: row?.groupBy ?? null, sort: chatSortOf(row) ?? DEFAULT_CHAT_SORT, agents: agentOrderOf(parsed(row?.agents)) ?? [], sections: savedSectionOrders(saved), ...savedChatFilters(saved), ...savedChatFields(saved), ...savedChatBoard(saved) };
 }
 
 export interface ChatViewChange {
@@ -33,15 +33,17 @@ export interface ChatViewChange {
   sections: Partial<ChatSectionOrders> | null;
   filters: ChatFilter[] | null;
   fields: ChatListField[] | null;
+  board: ChatBoardView | null;
 }
 
 async function sectionSettings(db: Database, owner: string, userId: string, view: ChatViewChange): Promise<{ sectionOrder?: string }> {
-  if (view.sections === null && view.filters === null && view.fields === null) return {};
+  if (view.sections === null && view.filters === null && view.fields === null && view.board === null) return {};
   const rows = await db.select({ sections: chatViews.sectionOrder }).from(chatViews).where(personOf(owner, userId)).limit(1);
   const saved = parsed(rows[0]?.sections);
   const filters = view.filters ?? savedChatFilters(saved).filters;
   const fields = view.fields ?? savedChatFields(saved).fields;
-  return { sectionOrder: JSON.stringify({ ...savedSectionOrders(saved), ...view.sections, filters, fields }) };
+  const board = view.board ?? savedChatBoard(saved).board;
+  return { sectionOrder: JSON.stringify({ ...savedSectionOrders(saved), ...view.sections, filters, fields, board }) };
 }
 
 async function lockPerson(db: Database, owner: string, userId: string): Promise<void> {
