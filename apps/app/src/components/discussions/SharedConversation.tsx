@@ -9,7 +9,7 @@ import { ChatFileContext } from './ChatFiles.js';
 import { useFileSource } from './chat-file-read.js';
 import { ChatGallery } from './ImageViewer.js';
 import type { AgentFace } from './ChatMessages.js';
-import { feedRows, shownLength, useWorkerStates } from './ChatPage.js';
+import { feedRows, shownLength, useWorkerStates } from './FeedRows.js';
 import { ApprovalAnswererContext, WorkerStatesContext } from './ChatParts.js';
 import { BELOW_BAR, FILL, GUTTER } from './ChatTop.js';
 import { Composer } from './Composer.js';
