@@ -11,15 +11,20 @@ export interface MentionSpan extends ChatMention {
   end: number;
 }
 
+export type HeardKind = 'heard' | 'agent' | 'metro';
+
 export interface ChatAside {
   name: string;
   email: string | null;
   text: string;
+  kind?: HeardKind;
 }
 
 export const CHAT_MENTIONS_MAX = 20;
 export const CHAT_ASIDES_MAX = 8;
 export const ASIDE_TEXT_MAX = 2_000;
+export const HEARD_MAX = 50;
+export const HEARD_TEXT_MAX = 20_000;
 const NAME_MAX = 120;
 const EMAIL_MAX = 254;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -60,11 +65,12 @@ export function mentionsIn(text: string, people: readonly ChatMention[]): ChatMe
   return [...found.values()].slice(0, CHAT_MENTIONS_MAX);
 }
 
-export function isAside(text: string, people: readonly ChatMention[], agent: string): boolean {
+export function isAside(text: string, people: readonly ChatMention[], agents: string | readonly string[]): boolean {
   const spans = mentionSpans(text, people);
   const first = spans[0];
   if (first === undefined || first.start !== text.length - text.trimStart().length) return false;
-  return spans.every((span) => span.id !== agent);
+  const named = typeof agents === 'string' ? [agents] : agents;
+  return spans.every((span) => !named.includes(span.id));
 }
 
 function mentionOf(raw: unknown): ChatMention | null {
@@ -76,16 +82,24 @@ function mentionOf(raw: unknown): ChatMention | null {
 export const chatMentionsOf = (raw: unknown): ChatMention[] =>
   (Array.isArray(raw) ? raw.slice(0, CHAT_MENTIONS_MAX) : []).map(mentionOf).filter((mention): mention is ChatMention => mention !== null);
 
+const KINDS: readonly unknown[] = ['heard', 'agent', 'metro'] satisfies HeardKind[];
+const isKind = (value: unknown): value is HeardKind => KINDS.includes(value);
+
 function asideOf(raw: unknown): ChatAside | null {
   if (!isRecord(raw) || typeof raw.text !== 'string' || raw.text.trim() === '') return null;
   const name = oneLine(raw.name);
   const email = oneLine(raw.email);
   if (name === '' || name.length > NAME_MAX || email.length > EMAIL_MAX) return null;
-  return { name, email: email === '' ? null : email, text: clip(raw.text, ASIDE_TEXT_MAX) };
+  const kind = isKind(raw.kind) ? { kind: raw.kind } : {};
+  return { name, email: email === '' ? null : email, text: clip(raw.text, isKind(raw.kind) ? HEARD_TEXT_MAX : ASIDE_TEXT_MAX), ...kind };
 }
 
-export const chatAsidesOf = (raw: unknown): ChatAside[] =>
-  (Array.isArray(raw) ? raw.slice(-CHAT_ASIDES_MAX) : []).map(asideOf).filter((aside): aside is ChatAside => aside !== null);
+export function chatAsidesOf(raw: unknown): ChatAside[] {
+  const all = (Array.isArray(raw) ? raw : []).slice(-HEARD_MAX - 1).map(asideOf).filter((aside): aside is ChatAside => aside !== null);
+  const plain = all.filter((aside) => aside.kind === undefined);
+  const kept = new Set(plain.slice(-CHAT_ASIDES_MAX));
+  return all.filter((aside) => aside.kind !== undefined || kept.has(aside));
+}
 
 export function asidesOfContext(context: string): ChatAside[] {
   try {
