@@ -1,9 +1,9 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import type { BrowserCommand } from '@metro-labs/core/chat-tools';
+import { webPage } from '@metro-labs/core/public-host';
 import { ApiError } from '@metro-labs/http/api-error';
 import { Cast } from './cast.js';
 import { launch, unavailable } from './chromium.js';
-import { webPage } from './egress.js';
 import { control, type Page, type Reply } from './page.js';
 import { Pipe } from './pipe.js';
 

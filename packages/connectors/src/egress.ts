@@ -1,7 +1,8 @@
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { request, type RequestOptions } from 'node:https';
 import type { IncomingMessage } from 'node:http';
-import { parsePublicConnectorUrl, publicConnectorAddress } from '@metro-labs/http/connector-public-url';
+import { publicLiteral } from '@metro-labs/core/public-host';
+import { parsePublicConnectorUrl } from '@metro-labs/http/connector-public-url';
 import type { FetchLike } from '@metro-labs/core/oauth';
 
 const NO_BODY = new Set([101, 103, 204, 205, 304]);
@@ -40,7 +41,7 @@ function guardedLookup(resolve: Resolve): (hostname: string, options: { all?: bo
         const wanted = family === 0 ? found : found.filter((a) => a.family === family);
         const first = wanted[0];
         if (first === undefined) throw new EgressRefused(`${hostname} has no address`);
-        if (!wanted.every((a) => publicConnectorAddress(a.address, a.family))) throw new EgressRefused(`${hostname} is a private address, which an organization connector may not use`);
+        if (!wanted.every((a) => publicLiteral(a.address, a.family))) throw new EgressRefused(`${hostname} is a private address, which an organization connector may not use`);
         if (options.all === true) done(null, wanted);
         else done(null, first.address, first.family);
       })

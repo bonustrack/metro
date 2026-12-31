@@ -3,10 +3,10 @@ import { BROWSER_PATH, type BrowserCommand } from '@metro-labs/core/chat-tools';
 import { newId } from '@metro-labs/core/ids';
 import { log } from '@metro-labs/core/log';
 import { ticketStore } from '@metro-labs/core/tickets';
+import { webPage } from '@metro-labs/core/public-host';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { ChatTicket } from '@metro-labs/http/chat-ticket';
 import { idleWatch, type IdleWatch } from '../agent-user/agent-async.js';
-import { webPage } from './egress.js';
 import type { Reply } from './page.js';
 import { startBrowser, type BrowserSession } from './session.js';
 

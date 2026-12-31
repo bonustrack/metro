@@ -127,13 +127,14 @@ setVideoHost({
   enqueue: (target, key, ticket) => videos.enqueue(target, key, ticket),
 });
 installWorkers(chatTurns, workerPool, runner);
-const browsers = installChatTools(chatTurns, chatFiles);
+const { browsers, phones } = installChatTools(chatTurns, chatFiles);
 
 function chatApi(keys: KeySource): ChatApiDeps {
   return {
     gate: new ChatGate({ keys, owner: localOwner, server: () => enrolledServer(), now: () => Date.now(), outsider: async (req) => (await bearerSession(req, keys))?.userId ?? null }),
     turns: chatTurns,
     browsers,
+    phones,
     files: chatFiles,
   };
 }
@@ -297,6 +298,7 @@ async function shutdown(): Promise<void> {
   shuttingDown = true;
   log.info('dispatcher shutting down');
   workerPool.close(exitCode === HOLD_EXIT);
+  phones.stop();
   const closingBrowsers = browsers.stop();
   const closingChats = chatTurns.closeAll(exitCode === RESTART_EXIT ? CHATS_RESTARTED : exitCode === HOLD_EXIT ? CHATS_HELD : CHATS_STOPPED, CHAT_CLOSE_MS, exitCode === HOLD_EXIT);
   stopMcpServer().catch((err: unknown) => {

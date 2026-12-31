@@ -1,27 +1,14 @@
 import { lookup } from 'node:dns/promises';
 import { connect, createServer, isIP, type Socket } from 'node:net';
-import { publicConnectorAddress, publicHost } from '@metro-labs/http/connector-public-url';
-
-const allowed = (host: string): boolean => publicHost(host) && host !== '168.63.129.16';
-
-export function webPage(raw: unknown): URL | null {
-  if (typeof raw !== 'string' || /[\s\\]/.test(raw) || raw.length > 4096 || !/^https?:\/\//i.test(raw)) return null;
-  try {
-    const url = new URL(raw);
-    if (url.port !== '') return null;
-    return !url.username && !url.password && allowed(url.hostname.replace(/^\[|\]$/g, '')) ? url : null;
-  } catch {
-    return null;
-  }
-}
+import { publicLiteral, webHost } from '@metro-labs/core/public-host';
 
 type Resolver = (host: string) => Promise<{ address: string; family: number }[]>;
 
 export async function publicAddress(host: string, resolve: Resolver = (name) => lookup(name, { all: true, verbatim: true })): Promise<string> {
-  if (!allowed(host)) throw new Error('Not a public destination');
+  if (!webHost(host)) throw new Error('Not a public destination');
   const addresses = isIP(host) ? [{ address: host, family: isIP(host) }] : await resolve(host);
   const first = addresses.find((one) => one.family === 4) ?? addresses[0];
-  if (!first || addresses.some(({ address, family }) => !publicConnectorAddress(address, family) || !allowed(address))) throw new Error('Not a public address');
+  if (!first || addresses.some(({ address, family }) => !publicLiteral(address, family) || !webHost(address))) throw new Error('Not a public address');
   return first.address;
 }
 

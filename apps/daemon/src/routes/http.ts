@@ -4,7 +4,7 @@ import { METRO_VERSION } from '@metro-labs/core/version';
 import { cameThroughProxy } from '@metro-labs/http/api-http';
 import { applyMcpCors, handleMcpPreflight } from '@metro-labs/http/cors';
 import { handleModeRequest } from '@metro-labs/http/mode-api';
-import { browserSockets } from '../browser/socket.js';
+import { browserSockets, phoneSockets } from '../browser/socket.js';
 import { MCP_STATUS_PATH } from '../mcp/diagnostics.js';
 import { handleMonitorRequest } from '../monitor/api.js';
 import { localPort } from '../server/address.js';
@@ -27,8 +27,9 @@ export async function startHttpServer(
     });
   });
   const terminal = apis.terminalApi === undefined ? undefined : { command: apis.terminalApi.command ?? terminalCommand };
-  const browsers = apis.chatApi?.browsers;
-  if (terminal || browsers) attachTerminalSockets(server, terminal, browsers && browserSockets(browsers));
+  const { browsers, phones } = apis.chatApi ?? {};
+  const upgrades = [...(browsers ? [browserSockets(browsers)] : []), ...(phones ? [phoneSockets(phones)] : [])];
+  if (terminal || upgrades.length > 0) attachTerminalSockets(server, terminal, (...upgrade) => upgrades.some((open) => open(...upgrade)));
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     const host = process.env.METRO_HTTP_HOST ?? '127.0.0.1';

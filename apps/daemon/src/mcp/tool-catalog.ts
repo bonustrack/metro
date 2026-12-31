@@ -10,10 +10,11 @@ import { CODEX_DEFS, COMPUTER_DEFS, COMPUTER_TOOLS, computerDefs } from '../comp
 import type { ComputerMode } from '../computer/session.js';
 import { CHAT_TOOL_DEFS, CHAT_TOOLS, PRIVATE_CHAT_TOOLS } from './chat-tools.js';
 import { BROWSER_DEF } from './browser-tool.js';
+import { PHONE_BROWSER_DEF } from './phone-browser-tool.js';
 import { SESSION_TOOL_DEFS, SESSION_TOOLS } from './session-tools.js';
 import { WORKER_TOOL_DEFS, WORKER_TOOLS } from './worker-tools.js';
 
-reserveToolNames([VIDEO_TOOL.name, ...COMPUTER_TOOLS, ...CHAT_TOOLS, BROWSER_DEF.name, ...SESSION_TOOLS, ...WORKER_TOOLS, ...OLD_MEMORY_TOOLS]);
+reserveToolNames([VIDEO_TOOL.name, ...COMPUTER_TOOLS, ...CHAT_TOOLS, BROWSER_DEF.name, PHONE_BROWSER_DEF.name, ...SESSION_TOOLS, ...WORKER_TOOLS, ...OLD_MEMORY_TOOLS]);
 
 const SERVER_GROUPS: Record<string, Pick<ToolDef, 'group' | 'destructive'>> = {
   [TOOL_SEARCH]: { group: 'read' },
@@ -28,6 +29,7 @@ export const TOOL_DEFS: ToolDef[] = [
   ...CODEX_DEFS,
   ...CHAT_TOOL_DEFS,
   BROWSER_DEF,
+  PHONE_BROWSER_DEF,
   ...SESSION_TOOL_DEFS,
   ...WORKER_TOOL_DEFS,
   ...[...connectorTools(), ...skillTools([])].map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, ...SERVER_GROUPS[tool.name] })),
@@ -70,6 +72,6 @@ export const listedTools = (chat = false, computer?: ComputerMode, chatTools = f
   ...(chat && !ephemeral ? [published(VIDEO_TOOL, false)] : []),
   ...(computer === undefined ? [] : computerDefs(computer).map((def) => published(def, true))),
   ...chatToolDefs(chatTools, ephemeral).map((def) => published(def, true)),
-  ...(sessions && !ephemeral ? [BROWSER_DEF, ...SESSION_TOOL_DEFS, ...WORKER_TOOL_DEFS].map((def) => published(def, true)) : []),
+  ...(sessions && !ephemeral ? [BROWSER_DEF, PHONE_BROWSER_DEF, ...SESSION_TOOL_DEFS, ...WORKER_TOOL_DEFS].map((def) => published(def, true)) : []),
   ...connectorTools().map((tool) => (BOX_LOADED.has(tool.name) ? { ...tool, _meta: ALWAYS_LOAD } : tool)),
 ];

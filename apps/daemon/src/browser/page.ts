@@ -1,7 +1,7 @@
-import { webPage } from './egress.js';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { BrowserCursor } from '@metro-labs/core/browser';
 import type { BrowserCommand } from '@metro-labs/core/chat-tools';
+import { webPage } from '@metro-labs/core/public-host';
 import { nextFrames, wheelPoint, type Point } from './in-page.js';
 import { VIEWPORT } from './pipe.js';
 
@@ -15,6 +15,7 @@ export interface Page {
 export interface Reply {
   text: string;
   image?: string;
+  failed?: true;
 }
 
 const field = (value: unknown): string => isRecord(value) && typeof value.value === 'string' ? value.value : '';
