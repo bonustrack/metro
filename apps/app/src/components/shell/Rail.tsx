@@ -19,7 +19,7 @@ import { type RailTab, railTabOf } from '../../lib/shell-sections.js';
 import { useUnreadChats } from '../../lib/shown-chats.js';
 import { belowBanner, screenLess, webOnly } from '../../lib/style.js';
 
-export const RAIL_WIDTH = 72;
+export const RAIL_WIDTH = 64;
 const TOP = 12;
 const GAP = 4;
 const BOTTOM = 12;
