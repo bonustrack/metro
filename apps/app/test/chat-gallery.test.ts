@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { ChatFile, ChatPart } from '@metro-labs/core/chat';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
-import { galleryImages, galleryKeyStep, galleryStep, swipeStep } from '../src/lib/chat-gallery.ts';
+import { galleryImages, galleryKeyStep, galleryStep, pickedImages, swipeStep } from '../src/lib/chat-gallery.ts';
+import { canOpen, pickedFile } from '../src/lib/chat-files.ts';
 import { plainKey } from '../src/lib/list-keys.ts';
 
 const file = (id: string, type = 'image/png'): ChatFile => ({ id, name: `${id}.${type.split('/')[1] ?? 'bin'}`, type, size: 10 });
@@ -40,6 +41,14 @@ describe('the images of a chat, in the order the chat shows them', () => {
   test('a file shown twice, saved and still live, is one image at its first place', () => {
     const messages = [asked('m1', 1, [file('a')], 'r1'), replied('r1', 2, 'm1', [part('c')])];
     expect(ids(galleryImages({ messages, live: [part('c'), part('d')], liveAfter: null, post: null }))).toEqual(['a', 'c', 'd']);
+  });
+});
+
+describe('the images and videos picked in the composer', () => {
+  test('each one opens in the order it was picked, a video by its type or its name, and other files do not', () => {
+    const pick = (name: string, type: string) => pickedFile({ name, type, size: 1, preview: (kind, named) => (canOpen(named, kind) ? `blob:${named}` : null), body: () => Promise.resolve(new Blob([])) });
+    const shown = pickedImages([pick('a.png', 'image/png'), pick('doc.pdf', 'application/pdf'), pick('b.mp4', 'video/mp4'), pick('c.mov', ''), pick('d.mp3', 'audio/mpeg')]);
+    expect(shown.map(({ name, uri, video }) => [name, uri, video])).toEqual([['a.png', 'blob:a.png', false], ['b.mp4', 'blob:b.mp4', true], ['c.mov', 'blob:c.mov', true]]);
   });
 });
 

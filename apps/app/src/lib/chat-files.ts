@@ -23,7 +23,7 @@ interface RawPick {
   name: string | null | undefined;
   type: string | null | undefined;
   size: number;
-  preview: (type: string) => string | null;
+  preview: (type: string, name: string) => string | null;
   body: () => Promise<ChatFileBody>;
 }
 
@@ -47,6 +47,8 @@ export function mediaKind(file: { name: string; type: string }): MediaKind | nul
   return AUDIO_NAMES.has(extension) ? 'audio' : null;
 }
 
+export const canOpen = (name: string, type: string): boolean => isInlineImage(type) || mediaKind({ name, type }) === 'video';
+
 export function clockWords(ms: number): string {
   const total = Number.isFinite(ms) && ms > 0 ? Math.floor(ms / 1000) : 0;
   const hours = Math.floor(total / 3600);
@@ -58,7 +60,8 @@ export function clockWords(ms: number): string {
 export function pickedFile(raw: RawPick): PickedFile {
   picks += 1;
   const type = fileTypeOf(raw.type);
-  return { key: `pick-${String(picks)}`, name: fileNameOf(raw.name) ?? 'file', type, size: raw.size, preview: raw.preview(type), body: raw.body };
+  const name = fileNameOf(raw.name) ?? 'file';
+  return { key: `pick-${String(picks)}`, name, type, size: raw.size, preview: raw.preview(type, name), body: raw.body };
 }
 
 export function sizeWords(bytes: number): string {

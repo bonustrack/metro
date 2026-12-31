@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { Pressable, StyleSheet, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Image } from '@stage-labs/kit/react-native/image';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -9,7 +9,7 @@ import { Icon } from '../Icon.js';
 import { hideRailTip, topTip } from '../shell/RailTip.js';
 import { useHover } from '../ui/hover.js';
 import { ICON_SIZE } from '../ui/sizes.js';
-import { sizeWords, type PickedFile } from '../../lib/chat-files.js';
+import { isInlineImage, sizeWords, type PickedFile } from '../../lib/chat-files.js';
 import { SHRINK } from '../../lib/style.js';
 
 const THUMB = 32;
@@ -20,6 +20,8 @@ const styles = StyleSheet.create({
   attach: { width: ATTACH, height: ATTACH, borderRadius: ATTACH / 2, alignItems: 'center', justifyContent: 'center' },
   thumb: { width: THUMB, height: THUMB, borderRadius: 6 },
   dim: { opacity: 0.4 },
+  open: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, minWidth: 0 },
+  pressed: { opacity: 0.7 },
 });
 
 export function AttachButton({ disabled, onPick }: { disabled: boolean; onPick: () => void }): ReactNode {
@@ -42,21 +44,34 @@ export function AttachButton({ disabled, onPick }: { disabled: boolean; onPick: 
   );
 }
 
-function PickedChip({ file, onRemove }: { file: PickedFile; onRemove: () => void }): ReactNode {
+function Thumb({ file }: { file: PickedFile }): ReactNode {
   const palette = useKitPalette();
+  if (file.preview !== null && isInlineImage(file.type)) return <Image url={file.preview} description="" fit="cover" style={styles.thumb} />;
   return (
-    <Row align="center" gap={8} radius={8} padding={{ left: 6, right: 4, y: 4 }} background={palette.inputBg} maxWidth={CHIP_MAX}>
-      {file.preview === null ? (
-        <Column width={THUMB} height={THUMB} align="center" justify="center">
-          <Icon name="file" size={ICON_SIZE.md} color={palette.sub} />
-        </Column>
-      ) : (
-        <Image url={file.preview} description="" fit="cover" style={styles.thumb} />
-      )}
+    <Column width={THUMB} height={THUMB} align="center" justify="center">
+      <Icon name={file.preview === null ? 'file' : 'playFilled'} size={ICON_SIZE.md} color={palette.sub} />
+    </Column>
+  );
+}
+
+function PickedChip({ file, onOpen, onRemove }: { file: PickedFile; onOpen: () => void; onRemove: () => void }): ReactNode {
+  const palette = useKitPalette();
+  const shown = (
+    <>
+      <Thumb file={file} />
       <Column minWidth={0} style={SHRINK}>
         <Text size="xs" fontWeight="semibold" numberOfLines={1}>{file.name}</Text>
         <Text size="3xs" color="secondary">{sizeWords(file.size)}</Text>
       </Column>
+    </>
+  );
+  return (
+    <Row align="center" gap={8} radius={8} padding={{ left: 6, right: 4, y: 4 }} background={palette.inputBg} maxWidth={CHIP_MAX}>
+      {file.preview === null ? (
+        <View style={styles.open}>{shown}</View>
+      ) : (
+        <Pressable accessibilityRole="button" accessibilityLabel={`Open ${file.name}`} onPress={onOpen} style={({ pressed }) => [styles.open, pressed ? styles.pressed : null]}>{shown}</Pressable>
+      )}
       <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${file.name}`} hitSlop={6} onPress={onRemove}>
         <Icon name="close" size={ICON_SIZE.sm} color={palette.sub} />
       </Pressable>
@@ -64,11 +79,11 @@ function PickedChip({ file, onRemove }: { file: PickedFile; onRemove: () => void
   );
 }
 
-export function PickedChips({ files, onRemove }: { files: readonly PickedFile[]; onRemove: (key: string) => void }): ReactNode {
+export function PickedChips({ files, onOpen, onRemove }: { files: readonly PickedFile[]; onOpen: (key: string) => void; onRemove: (key: string) => void }): ReactNode {
   if (files.length === 0) return null;
   return (
     <Row wrap gap={8} padding={{ bottom: 4 }}>
-      {files.map((file) => <PickedChip key={file.key} file={file} onRemove={() => { onRemove(file.key); }} />)}
+      {files.map((file) => <PickedChip key={file.key} file={file} onOpen={() => { onOpen(file.key); }} onRemove={() => { onRemove(file.key); }} />)}
     </Row>
   );
 }

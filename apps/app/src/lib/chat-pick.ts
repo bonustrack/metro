@@ -3,10 +3,10 @@ import { getDocumentAsync } from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { launchImageLibraryAsync, UIImagePickerPreferredAssetRepresentationMode } from 'expo-image-picker';
 import { CHAT_FILES_MAX } from '@metro-labs/core/chat';
-import { isInlineImage, pickedFile, type PickedFile } from './chat-files.js';
+import { canOpen, pickedFile, type PickedFile } from './chat-files.js';
 
 const fromUri = (uri: string, name: string | null | undefined, type: string | null | undefined, size: number | null | undefined): PickedFile =>
-  pickedFile({ name, type, size: size ?? new File(uri).size, preview: (shown) => (isInlineImage(shown) ? uri : null), body: () => new File(uri).arrayBuffer() });
+  pickedFile({ name, type, size: size ?? new File(uri).size, preview: (shown, named) => (canOpen(named, shown) ? uri : null), body: () => new File(uri).arrayBuffer() });
 
 async function fromLibrary(): Promise<PickedFile[]> {
   const picked = await launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], allowsMultipleSelection: true, selectionLimit: CHAT_FILES_MAX, quality: 1, preferredAssetRepresentationMode: UIImagePickerPreferredAssetRepresentationMode.Compatible });

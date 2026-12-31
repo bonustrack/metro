@@ -1767,7 +1767,9 @@ networks.
   opens the system picker, which holds pictures, videos and files (`expo-document-picker`); an
   iPhone, whose file picker has no photo library, first asks Photos and videos
   (`expo-image-picker`) or Files (`lib/chat-pick.ts`). Chosen files are removable chips (name,
-  size, a thumbnail for an image); more than 5, or one over 64 MB, is refused with one sentence
+  size, a thumbnail for an image, a play icon for a video). A click on an image or a video opens it
+  full screen before it is sent (Less, 2026-12-31; `PickedViewer.tsx`, the chat viewer's frame), and
+  the arrows, keys and swipe move through the picked images and videos only. More than 5, or one over 64 MB, is refused with one sentence
   (`addPicked`). A box older than beta.410 refuses a send ticket with a file over 20 MB, so the page
   keeps 20 MB for one (`fileMaxOf`, 2026-12-21). Send works with files and no text. A send posts
   the files' name, type and size,

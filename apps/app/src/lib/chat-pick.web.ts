@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
-import { isInlineImage, pickedFile, type PickedFile } from './chat-files.js';
+import { canOpen, isInlineImage, pickedFile, type PickedFile } from './chat-files.js';
 
 const fromFile = (file: File): PickedFile =>
-  pickedFile({ name: file.name, type: file.type, size: file.size, preview: (type) => (isInlineImage(type) ? URL.createObjectURL(file) : null), body: () => Promise.resolve(file) });
+  pickedFile({ name: file.name, type: file.type, size: file.size, preview: (type, name) => (canOpen(name, type) ? URL.createObjectURL(file) : null), body: () => Promise.resolve(file) });
 
 export function pickChatFiles(): Promise<PickedFile[]> {
   return new Promise((resolve) => {

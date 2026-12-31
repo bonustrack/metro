@@ -1,12 +1,19 @@
 import type { ChatFile, ChatPart } from '@metro-labs/core/chat';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
-import { isInlineImage } from './chat-files.js';
+import { isInlineImage, type PickedFile } from './chat-files.js';
 import { answeredIds } from './chat-order.js';
 
 export interface GalleryImage {
   file: ChatFile;
   settled: boolean;
   message: string | null;
+}
+
+export interface PickedImage {
+  file: { id: string };
+  name: string;
+  uri: string;
+  video: boolean;
 }
 
 interface GallerySource {
@@ -48,6 +55,9 @@ export function galleryImages({ messages, live, liveAfter, post }: GallerySource
   if (post !== null) images.push(...partImages(post));
   return firstOfEach(images);
 }
+
+export const pickedImages = (files: readonly PickedFile[]): PickedImage[] =>
+  files.flatMap((picked) => (picked.preview === null ? [] : [{ file: { id: picked.key }, name: picked.name, uri: picked.preview, video: !isInlineImage(picked.type) }]));
 
 export function galleryStep<T extends { file: { id: string } }>(images: readonly T[], id: string, delta: number): T | null {
   const at = images.findIndex((image) => image.file.id === id);

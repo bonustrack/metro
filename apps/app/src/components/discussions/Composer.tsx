@@ -16,6 +16,7 @@ import { DictateButton, DictationBar, joinDictationMenu } from './ComposerDictat
 import { Frame, useBottomRoom } from './ComposerFrame.js';
 import type { SkillSource } from '@metro-labs/client/api/chat-skills';
 import { ChatMenuView, MentionMenuView, useComposerMenus, type FieldMenu } from './ComposerMentions.js';
+import { PickedViewer } from './PickedViewer.js';
 import { SkillMenuAnchor } from './ComposerSkills.js';
 import type { ChatLinkChoice } from '../../lib/chat-link-choices.js';
 import { useWireText, type WireText } from '../../lib/use-wire-text.js';
@@ -327,6 +328,7 @@ export function Composer(props: ComposerProps): ReactNode {
   const { wire, setWire, text, setText } = value;
   const picked = useComposerFiles(attach && props.pending !== true, props.fileMax ?? CHAT_FILE_MAX);
   const files = attach ? picked.files : [];
+  const [opened, setOpened] = useState<string | null>(null);
   const latest = useRef<Draft>({ text: wire, files });
   latest.current = { text: wire, files };
   const sending = useSending(props.keepUntilSent === true, () => latest.current, (draft) => {
@@ -365,10 +367,11 @@ export function Composer(props: ComposerProps): ReactNode {
           flush={narrow}
           field={<Field rows={props.rows ?? 1} value={value} setText={editText} placeholder={fieldPlaceholder(dictation.phase, props.placeholder)} autoFocus={props.autoFocus === true && !narrow} history={props.history ?? NO_HISTORY} onEnter={send} input={input} menu={menu} />}
           action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} sendFirst={props.sendWhileAnswering === true} />}
-          chips={<PickedChips files={files} onRemove={picked.remove} />}
+          chips={<PickedChips files={files} onOpen={setOpened} onRemove={picked.remove} />}
           onFocus={() => { input.current?.focus(); }}
         />
       </SkillMenuAnchor>
+      <PickedViewer files={files} opened={opened} onOpen={setOpened} />
     </Frame>
   );
 }

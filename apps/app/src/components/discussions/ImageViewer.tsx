@@ -27,7 +27,14 @@ const EDGE_GAP = 16;
 const ARROW_ROOM = 2 * EDGE_GAP + ROUND_BUTTON_SIZE;
 const BACKDROP_ALPHA = 0.92;
 const UNSEEN: Size = { width: 0, height: 0 };
-const UNSHOWN = 'The image could not be shown.';
+export const UNSHOWN = 'The image could not be shown.';
+
+export interface ViewerSpace {
+  screen: Size;
+  area: Size;
+  onClose: () => void;
+  onStep: (delta: number) => void;
+}
 
 const styles = StyleSheet.create({
   fill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
@@ -100,43 +107,47 @@ function Picture({ image, name, area, transform, onBroken }: PictureProps): Reac
   );
 }
 
-interface ShownProps {
-  image: GalleryImage;
-  opened: string | null;
-  screen: Size;
-  area: Size;
-  onClose: () => void;
-  onStep: (delta: number) => void;
+interface ZoomedProps extends ViewerSpace {
+  uri: string | null;
+  name: string;
+  instead: ReactNode;
+  onBroken: () => void;
 }
 
-function Shown({ image, opened, screen, area, onClose, onStep }: ShownProps): ReactNode {
-  const read = useImageUri(image.file, image.settled);
-  const uploads = useUploads(image.message ?? '');
-  const [broken, setBroken] = useState(false);
-  const failure = broken ? new Error(UNSHOWN) : opened === null ? read.failure : null;
-  const measured = useImageSize(opened ?? read.uri);
-  const { gesture, transform } = useImageZoom({ shown: failure !== null || measured === null ? UNSEEN : fitted(measured.size, area), screen, onClose, onStep });
-  const retry = (): void => {
-    setBroken(false);
-    read.retry();
-  };
+export function ZoomedImage({ uri, name, instead, screen, area, onClose, onStep, onBroken }: ZoomedProps): ReactNode {
+  const measured = useImageSize(uri);
+  const { gesture, transform } = useImageZoom({ shown: instead !== null || measured === null ? UNSEEN : fitted(measured.size, area), screen, onClose, onStep });
   return (
     <Fragment>
       <Surface gesture={gesture}>
-        {failure === null ? <Picture image={measured} name={image.file.name} area={area} transform={transform} onBroken={() => { setBroken(true); }} /> : null}
+        {instead === null ? <Picture image={measured} name={name} area={area} transform={transform} onBroken={onBroken} /> : null}
       </Surface>
-      {failure === null ? null : (
-        <View style={styles.over}>
-          <BrokenImage file={image.file} failure={failure} settled={image.settled} state={uploadStateOf(uploads, image.file.id)} onRetry={retry} />
-        </View>
-      )}
+      {instead === null ? null : <View style={styles.over}>{instead}</View>}
     </Fragment>
   );
 }
 
+interface ShownProps extends ViewerSpace {
+  image: GalleryImage;
+  opened: string | null;
+}
+
+function Shown({ image, opened, ...space }: ShownProps): ReactNode {
+  const read = useImageUri(image.file, image.settled);
+  const uploads = useUploads(image.message ?? '');
+  const [broken, setBroken] = useState(false);
+  const failure = broken ? new Error(UNSHOWN) : opened === null ? read.failure : null;
+  const retry = (): void => {
+    setBroken(false);
+    read.retry();
+  };
+  const instead = failure === null ? null : <BrokenImage file={image.file} failure={failure} settled={image.settled} state={uploadStateOf(uploads, image.file.id)} onRetry={retry} />;
+  return <ZoomedImage uri={opened ?? read.uri} name={image.file.name} instead={instead} onBroken={() => { setBroken(true); }} {...space} />;
+}
+
 interface ArrowsProps {
-  before: GalleryImage | null;
-  after: GalleryImage | null;
+  before: boolean;
+  after: boolean;
   onStep: (delta: number) => void;
 }
 
@@ -148,9 +159,42 @@ function Arrows({ before, after, onStep }: ArrowsProps): ReactNode {
   const right = StyleSheet.flatten([styles.edge, { top: middle, right: insets.right + EDGE_GAP }]);
   return (
     <Fragment>
-      {before === null ? null : <Column style={left}><RoundButton label="Previous image" icon="chevronLeft" onPress={() => { onStep(-1); }} /></Column>}
-      {after === null ? null : <Column style={right}><RoundButton label="Next image" icon="chevronRight" onPress={() => { onStep(1); }} /></Column>}
+      {before ? <Column style={left}><RoundButton label="Previous" icon="chevronLeft" onPress={() => { onStep(-1); }} /></Column> : null}
+      {after ? <Column style={right}><RoundButton label="Next" icon="chevronRight" onPress={() => { onStep(1); }} /></Column> : null}
     </Fragment>
+  );
+}
+
+interface FrameProps<T> {
+  images: readonly T[];
+  shown: T;
+  onShow: (id: string) => void;
+  onClose: () => void;
+  children: (space: ViewerSpace) => ReactNode;
+}
+
+export function ViewerFrame<T extends { file: { id: string } }>({ images, shown, onShow, onClose, children }: FrameProps<T>): ReactNode {
+  const screen = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const above = useBannerSpace();
+  const touch = useIsTouch();
+  const before = galleryStep(images, shown.file.id, -1) !== null;
+  const after = galleryStep(images, shown.file.id, 1) !== null;
+  const step = (delta: number): void => {
+    const next = galleryStep(images, shown.file.id, delta);
+    if (next !== null) onShow(next.file.id);
+  };
+  useGalleryKeys(step);
+  const arrows = !touch && (before || after);
+  const corner = StyleSheet.flatten([styles.edge, { top: Math.max(insets.top, above) + EDGE_GAP, right: insets.right + EDGE_GAP }]);
+  return (
+    <Modal open onClose={onClose} animationType="none" fullBleedPanel gestureRoot>
+      <Fragment key={shown.file.id}>{children({ screen, area: viewArea(screen, arrows), onClose, onStep: step })}</Fragment>
+      {arrows ? <Arrows before={before} after={after} onStep={step} /> : null}
+      <Column style={corner}>
+        <RoundButton label="Close" icon="close" onPress={onClose} />
+      </Column>
+    </Modal>
   );
 }
 
@@ -163,28 +207,11 @@ interface ViewerProps {
 
 export function ImageViewer({ file, settled, opened, onClose }: ViewerProps): ReactNode {
   const images = useContext(ChatGalleryContext);
-  const screen = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const above = useBannerSpace();
-  const touch = useIsTouch();
   const [shownId, setShownId] = useState(file.id);
   const shown = images.find((image) => image.file.id === shownId) ?? { file, settled, message: null };
-  const before = galleryStep(images, shown.file.id, -1);
-  const after = galleryStep(images, shown.file.id, 1);
-  const step = (delta: number): void => {
-    const next = galleryStep(images, shown.file.id, delta);
-    if (next !== null) setShownId(next.file.id);
-  };
-  useGalleryKeys(step);
-  const arrows = !touch && (before !== null || after !== null);
-  const corner = StyleSheet.flatten([styles.edge, { top: Math.max(insets.top, above) + EDGE_GAP, right: insets.right + EDGE_GAP }]);
   return (
-    <Modal open onClose={onClose} animationType="none" fullBleedPanel gestureRoot>
-      <Shown key={shown.file.id} image={shown} opened={shown.file.id === file.id ? opened : null} screen={screen} area={viewArea(screen, arrows)} onClose={onClose} onStep={step} />
-      {arrows ? <Arrows before={before} after={after} onStep={step} /> : null}
-      <Column style={corner}>
-        <RoundButton label="Close" icon="close" onPress={onClose} />
-      </Column>
-    </Modal>
+    <ViewerFrame images={images} shown={shown} onShow={setShownId} onClose={onClose}>
+      {(space) => <Shown image={shown} opened={shown.file.id === file.id ? opened : null} {...space} />}
+    </ViewerFrame>
   );
 }
