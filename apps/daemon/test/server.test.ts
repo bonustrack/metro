@@ -8,21 +8,20 @@
 
 import { describe, expect, test } from 'bun:test';
 import { makeEmit } from '../src/routes/http.ts';
-import { formatDisplay, type MetroEvent } from '@metro-labs/core/events';
+import { formatDisplay, subscribeEvents, type MetroEvent } from '@metro-labs/core/events';
 import { Line } from '@metro-labs/core/lines';
 
-/** Capture the JSON line `makeEmit` writes to stdout for a single entry. */
 function emitOne(entry: MetroEvent): MetroEvent {
-  const orig = process.stdout.write.bind(process.stdout);
-  let captured = '';
-  // @ts-expect-error narrow override for the test
-  process.stdout.write = (chunk: string) => { captured += chunk; return true; };
+  const seen: MetroEvent[] = [];
+  const stop = subscribeEvents((event) => { seen.push(event); });
   try {
     makeEmit(null)(entry);
   } finally {
-    process.stdout.write = orig;
+    stop();
   }
-  return JSON.parse(captured.trim()) as MetroEvent;
+  const [event] = seen;
+  if (event === undefined) throw new Error('nothing was published');
+  return event;
 }
 
 const base = (overrides: Partial<MetroEvent> = {}): MetroEvent => ({

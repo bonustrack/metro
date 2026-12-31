@@ -20,12 +20,9 @@ function published(run: () => void): string[] {
   const stop = subscribeEvents((event) => {
     seen.push(event.id);
   });
-  const write = process.stdout.write.bind(process.stdout);
-  process.stdout.write = (): boolean => true;
   try {
     run();
   } finally {
-    process.stdout.write = write;
     stop();
   }
   return seen;

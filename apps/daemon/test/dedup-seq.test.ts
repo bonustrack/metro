@@ -10,7 +10,7 @@
 import { describe, expect, test } from 'bun:test';
 import { makeDedupSeq } from '../src/routes/http.ts';
 import { makeEmit } from '../src/routes/http.ts';
-import type { MetroEvent } from '@metro-labs/core/events';
+import { subscribeEvents, type MetroEvent } from '@metro-labs/core/events';
 import { Line } from '@metro-labs/core/lines';
 
 const inbound = (overrides: Partial<MetroEvent> = {}): MetroEvent => ({
@@ -22,19 +22,16 @@ const inbound = (overrides: Partial<MetroEvent> = {}): MetroEvent => ({
   ...overrides,
 });
 
-/** Capture every JSON line `makeEmit` writes to stdout for a batch of entries. */
 function emitAll(entries: MetroEvent[]): MetroEvent[] {
-  const orig = process.stdout.write.bind(process.stdout);
-  const lines: string[] = [];
-  // @ts-expect-error narrow override for the test
-  process.stdout.write = (chunk: string) => { lines.push(chunk); return true; };
+  const seen: MetroEvent[] = [];
+  const stop = subscribeEvents((event) => { seen.push(event); });
   try {
     const emit = makeEmit(makeDedupSeq());
     for (const e of entries) emit(e);
   } finally {
-    process.stdout.write = orig;
+    stop();
   }
-  return lines.map(l => JSON.parse(l.trim()) as MetroEvent);
+  return seen;
 }
 
 describe('dedup-seq tracker', () => {
