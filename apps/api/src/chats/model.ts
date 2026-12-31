@@ -243,6 +243,7 @@ const claimsOf = (ctx: TicketContext) => ({
   email: ctx.email,
   admin: ctx.admin,
   group: ctx.group,
+  ...(ctx.chat.agents.length > 1 ? { room: true } : {}),
   ...(ctx.guest === true ? { guest: true } : {}),
   ...((ctx.authorGuest ?? ctx.guest) === true ? { authorGuest: true } : {}),
 });

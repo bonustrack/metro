@@ -10,6 +10,7 @@ import { agentFailure, signedRequest } from '../agent-request.js';
 import { agentChat, chatServedBy, type AgentChatsDeps } from './agent-chat.js';
 import { FILE_PATH, lendFile } from './agent-files.js';
 import { browserAccess } from './browser.js';
+import { agentNotes, NOTES_PATH } from './notes.js';
 import { RUN_PATH, saveRun } from './agent-runs.js';
 import { BETWEEN } from './between.js';
 import { saveWorker, WORKER_PATH } from './workers.js';
@@ -245,6 +246,7 @@ const SAVES: Record<string, (deps: AgentChatsDeps, identity: AgentKeyRow, body: 
   [WORKER_PATH]: saveWorker,
   [RUN_PATH]: saveRun,
   [FILE_PATH]: lendFile,
+  [NOTES_PATH]: agentNotes,
   '/api/agents/chats/browser': browserAccess,
   ...BETWEEN,
 };

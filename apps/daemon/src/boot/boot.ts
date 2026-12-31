@@ -130,11 +130,12 @@ setVideoHost({
   enqueue: (target, key, ticket) => videos.enqueue(target, key, ticket),
 });
 installWorkers(chatTurns, workerPool, runner);
-const browsers = installChatTools(chatTurns, chatFiles, filePulls);
+const rooms = new Set<string>();
+const browsers = installChatTools(chatTurns, chatFiles, filePulls, rooms);
 
 function chatApi(keys: KeySource): ChatApiDeps {
   return {
-    gate: new ChatGate({ keys, owner: localOwner, server: () => enrolledServer(), now: () => Date.now(), outsider: async (req) => (await bearerSession(req, keys))?.userId ?? null }),
+    gate: new ChatGate({ keys, rooms, owner: localOwner, server: () => enrolledServer(), now: () => Date.now(), outsider: async (req) => (await bearerSession(req, keys))?.userId ?? null }),
     turns: chatTurns,
     browsers,
     files: chatFiles,

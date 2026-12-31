@@ -5,7 +5,7 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import type { ContextMenuPoint } from '@stage-labs/kit/react-native/context-menu';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import type { ChannelBudget } from '@metro-labs/client/api/chat-channel';
+import type { Channel } from '@metro-labs/client/api/chat-channel';
 import { type Chat, type ChatModelUse, type ChatPerson, type ChatSpend } from '@metro-labs/client/api/chats';
 import { dollarsWords } from '@metro-labs/client/api/gateway-usage';
 import { PROVIDERS } from '@metro-labs/client/api/model';
@@ -25,13 +25,14 @@ import { Ago } from './Ago.js';
 import { BudgetRow } from './ChatBudget.js';
 import { ChatMachine } from './ChatMachine.js';
 import { ChatMembers, MEMBER_ROW, PrivateMembers, type AgentMember } from './ChatMembers.js';
+import { ChatNotes } from './ChatNotes.js';
 import { SIDE_BODY_TOP, SideFilter } from './ChatSideFilter.js';
 import { SideSection } from './ChatSideSection.js';
 import { ChatTagSections, ChatTagsSkeleton } from './ChatTags.js';
 import { ModelLogo } from './ModelLogo.js';
 import { stopLabel, useStopsAll, type WorkerStop } from './WorkerView.js';
 import { useWorkerAt, type WorkerAt } from './WorkerPath.js';
-import { tagSectionsShown, useSideView } from '../../lib/chat-side-view.js';
+import { sideSections, tagSectionsShown, useSideView } from '../../lib/chat-side-view.js';
 import { chatModelsUsed, modelUsedKey, shownWorkers, tokenWords, usageWords, workerModelsUsed, workerSpend, type ChatWorker, type ModelUsed } from '../../lib/chat-workers.js';
 import { chatSidebarWidth } from '../../lib/pane-width.js';
 import { belowBanner, screenLess, SHRINK, webOnly } from '../../lib/style.js';
@@ -201,9 +202,9 @@ function PlainUsage({ tokens, spend, budget }: Pick<UsageProps, 'tokens' | 'spen
   );
 }
 
-function Usage({ tokens, spend, models, names, chat, budget }: UsageProps & Pick<SidebarProps, 'chat' | 'budget'>): ReactNode {
+function Usage({ tokens, spend, models, names, chat, channel }: UsageProps & Pick<SidebarProps, 'chat' | 'channel'>): ReactNode {
   const at = useWorkerAt();
-  const row = chat === null || budget === null || at.path.length > 0 ? null : <BudgetRow chat={chat} budget={budget} />;
+  const row = chat === null || channel === null || at.path.length > 0 ? null : <BudgetRow chat={chat} budget={channel.budget} />;
   const used = at.path.length === 0 ? chatModelsUsed(models) : workerModelsUsed(models, at.current?.agent ?? null);
   return used.length > 0 ? <ModelUsage used={used} names={names} budget={row} /> : <PlainUsage tokens={tokens} spend={spend} budget={row} />;
 }
@@ -220,10 +221,10 @@ export interface SidebarProps {
   spend: ChatSpend | null;
   models: readonly ChatModelUse[];
   names: ReadonlyMap<string, string>;
-  budget: ChannelBudget | null;
+  channel: Pick<Channel, 'budget' | 'notes'> | null;
 }
 
-function ChatSections({ chat, people, agents }: Pick<SidebarProps, 'chat' | 'people' | 'agents'>): ReactNode {
+function ChatSections({ chat, people, agents, channel }: Pick<SidebarProps, 'chat' | 'people' | 'agents' | 'channel'>): ReactNode {
   const view = useSideView();
   const members = !view.hidden.has('members');
   if (chat === null) return members ? <PrivateMembers people={people} agents={agents} corner /> : null;
@@ -231,20 +232,21 @@ function ChatSections({ chat, people, agents }: Pick<SidebarProps, 'chat' | 'peo
     <>
       {members ? <ChatMembers chat={chat} people={people} agents={agents} corner /> : null}
       <ChatTagSections chat={chat} kinds={tagSectionsShown(view, chat.tags)} corner={!members} />
+      {view.hidden.has('notes') || !channel?.notes ? null : <ChatNotes chat={chat.id} notes={channel.notes} agents={agents} />}
     </>
   );
 }
 
-export function SidebarBody({ chat, people, agents, agentId, workers, current, stop, tokens, spend, models, names, budget }: SidebarProps): ReactNode {
+export function SidebarBody({ chat, people, agents, agentId, workers, current, stop, tokens, spend, models, names, channel }: SidebarProps): ReactNode {
   const view = useSideView();
   const [over, hover] = useHover();
   return (
     <View onPointerEnter={hover.onHoverIn} onPointerMove={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
-      <SideFilter over={over} isPrivate={chat === null} onClose={hover.onHoverOut} />
+      <SideFilter over={over} sections={sideSections(chat === null, channel !== null)} isPrivate={chat === null} onClose={hover.onHoverOut} />
       <Column gap={SIDE_GAP} padding={{ x: PANE_GUTTER, y: SIDE_BODY_TOP }}>
-        <ChatSections chat={chat} people={people} agents={agents} />
+        <ChatSections chat={chat} people={people} agents={agents} channel={channel} />
         {view.hidden.has('workers') ? null : <Workers chat={chat?.id ?? ''} workers={workers} current={current} stop={stop} />}
-        {view.hidden.has('usage') ? null : <Usage tokens={tokens} spend={spend} models={models} names={names} chat={chat} budget={budget} />}
+        {view.hidden.has('usage') ? null : <Usage tokens={tokens} spend={spend} models={models} names={names} chat={chat} channel={channel} />}
         {view.hidden.has('machine') ? null : <ChatMachine agent={agentId} />}
       </Column>
     </View>

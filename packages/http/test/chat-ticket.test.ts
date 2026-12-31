@@ -50,6 +50,11 @@ describe('chat tickets', () => {
     expect(await read({ guest: true, authorGuest: false })).toMatchObject({ guest: true, authorGuest: false });
   });
 
+  test('a ticket says when its chat has several agents, and one of an api of before says it has not', async () => {
+    expect(await verifyChatTicket(signChatTicket(signer, claims({ room: true }), NOW), keys, NOW)).toMatchObject({ room: true });
+    expect(await verifyChatTicket(signChatTicket(signer, claims(), NOW), keys, NOW)).toMatchObject({ room: false });
+  });
+
   test('a ticket that lends a file lives 2 minutes and names exactly one file, and no message', async () => {
     const file = { id: 'file0000001', name: 'plan.pdf', type: 'application/pdf', size: 12 };
     const lent = (files: ChatTicketClaims['files']): string => signChatTicket(signer, claims({ act: 'file', message: 'msg00000001', digest: textDigest('hello'), files }), NOW);

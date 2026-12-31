@@ -97,6 +97,14 @@ export const chats = pgTable(
   (t) => [index('chats_owner_updated_idx').on(t.owner, t.updatedAt.desc(), t.id), index('chats_agent_idx').on(t.agent)],
 );
 
+export const chatNotes = pgTable('chat_notes', {
+  chat: text('chat').primaryKey().references(() => chats.id, { onDelete: 'cascade' }),
+  body: text('body').notNull(),
+  revision: integer('revision').notNull(),
+  agent: text('agent').notNull(),
+  at: bigint('at', { mode: 'number' }).notNull(),
+});
+
 export const chatAgents = pgTable(
   'chat_agents',
   {

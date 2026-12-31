@@ -33,6 +33,7 @@ export interface ChatTicketClaims {
   digest: string | null;
   files: ChatFile[];
   group: boolean;
+  room?: boolean;
   context?: string | null;
   guest?: boolean;
   authorGuest?: boolean;
@@ -92,6 +93,7 @@ export function signChatTicket(signer: ChatSigner, claims: ChatTicketClaims, now
     act: claims.act,
     ...messageClaims(claims),
     group: claims.group,
+    ...(claims.room === true ? { room: true } : {}),
     iat,
     exp: iat + ttl,
   });
@@ -155,6 +157,7 @@ function actorOf(claims: Record<string, unknown>, user: string) {
     email: emailOf(claims.email),
     admin: claims.admin === true && !guest,
     group,
+    room: claims.room === true,
     guest,
     authorGuest: claims.aguest === true,
   };

@@ -11,6 +11,7 @@ export interface TicketFacts {
   owner: () => string | null;
   server: () => string | null;
   now: () => number;
+  rooms?: Set<string>;
   outsider?: (req: IncomingMessage) => Promise<string | null>;
 }
 
@@ -93,7 +94,13 @@ export class ChatGate {
     }
     const message = ticket.message;
     if (!isMessageAct(ticket.act) || message === null || ticket.digest !== textDigest(text)) throw refused('This ticket does not send this message.');
+    this.note(ticket);
     return { ...ticket, message };
+  }
+
+  private note({ chat, room }: ChatTicket): void {
+    if (room === true) this.facts.rooms?.add(chat);
+    else this.facts.rooms?.delete(chat);
   }
 
   async fileOf(token: unknown, caller: ChatCaller, message: string, id: string, ephemeralFile?: () => ChatFile): Promise<{ ticket: ChatTicket; file: ChatFile }> {

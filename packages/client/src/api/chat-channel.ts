@@ -15,9 +15,16 @@ export interface ChannelBudget {
   own: boolean;
 }
 
+export interface ChannelNotes {
+  revision: number;
+  agent: string;
+  at: number;
+}
+
 export interface Channel {
   agents: ChannelAgent[];
   budget: ChannelBudget;
+  notes: ChannelNotes | null;
 }
 
 export type AskedAgents = Record<string, string | null>;
@@ -41,7 +48,9 @@ function toBudget(value: unknown): ChannelBudget {
   return { limit: nonNegative(budget.limit), spent: nonNegative(budget.spent), estimated: budget.estimated === true, own: budget.own === true };
 }
 
-export const toChannel = (value: unknown): Channel | null => (isRecord(value) ? { agents: kept(value.agents, toChannelAgent), budget: toBudget(value.budget) } : null);
+const toNotes = (value: unknown): ChannelNotes | null => (isRecord(value) ? { revision: nonNegative(value.revision), agent: str(value.agent), at: nonNegative(value.at) } : null);
+
+export const toChannel = (value: unknown): Channel | null => (isRecord(value) ? { agents: kept(value.agents, toChannelAgent), budget: toBudget(value.budget), notes: toNotes(value.notes) } : null);
 
 export function agentsOf(value: Record<string, unknown>): string[] {
   const agents = strings(value.agents);

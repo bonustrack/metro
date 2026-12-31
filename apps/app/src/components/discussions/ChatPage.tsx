@@ -114,7 +114,7 @@ function PageDock({ page, channel, directory, gate, mentions, answers, notice }:
 function sidebarOf(page: Page, { face, ...rest }: Pick<Directory, 'face'> & Pick<SidebarProps, 'workers' | 'current' | 'stop'>): SidebarProps {
   const { chat, people, messages, spend, models, channel } = page;
   const agents = chat.agents.map((id) => ({ id, face: face(id) }));
-  return { chat, people, agents, agentId: chat.agent, tokens: chatTokens(messages, rest.workers), spend, models, names: modelNames(messages), budget: channel?.budget ?? null, ...rest };
+  return { chat, people, agents, agentId: chat.agent, tokens: chatTokens(messages, rest.workers), spend, models, names: modelNames(messages), channel, ...rest };
 }
 
 function Conversation({ page, directory, worker: asked, message, fetching }: ConversationProps): ReactNode {

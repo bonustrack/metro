@@ -27,7 +27,7 @@ const CHAT = { id: 'chat0000001', agent: 'nova0000001', title: 'Plan' };
 const ASKED = { nova0000001: 'reply000001', iris0000001: null };
 const QUESTION = { id: 'msg00000001', seq: 1, role: 'user', author: 'user_1', text: '@Nova and @Iris', files: [], asked: ASKED };
 const REPLY = { id: 'reply000001', seq: 2, role: 'assistant', author: null, agent: 'nova0000001', replyTo: 'msg00000001', reply: { parts: [], state: 'done' } };
-const CHANNEL = { agents: [{ id: 'nova0000001', read: 2, working: false }, { id: 'iris0000001', read: 0, working: true }], budget: { limit: 5, spent: 0.25, estimated: true, own: false } };
+const CHANNEL = { agents: [{ id: 'nova0000001', read: 2, working: false }, { id: 'iris0000001', read: 0, working: true }], budget: { limit: 5, spent: 0.25, estimated: true, own: false }, notes: { revision: 2, agent: 'iris0000001', at: 5 } };
 const PAGE = { chat: { ...CHAT, agents: ['nova0000001', 'iris0000001'] }, messages: [QUESTION, REPLY], people: [], ticket: 'view.one', rev: 'r'.repeat(43), base: null, channel: CHANNEL };
 
 test('a chat names its agents, who was asked, who wrote each answer and how the channel stands', async () => {
@@ -42,8 +42,8 @@ test('a chat names its agents, who was asked, who wrote each answer and how the 
 test('a partial read brings the channel as it is now', async () => {
   serve(PAGE);
   const known = await fetchChat(CHAT.id);
-  serve({ partial: true, rev: 'n'.repeat(43), base: null, from: 1, after: 2, total: 2, chat: PAGE.chat, messages: [], ticket: 'view.two', channel: { ...CHANNEL, agents: [] } });
-  expect((await fetchChat(CHAT.id, true, known)).channel?.agents).toEqual([]);
+  serve({ partial: true, rev: 'n'.repeat(43), base: null, from: 1, after: 2, total: 2, chat: PAGE.chat, messages: [], ticket: 'view.two', channel: { ...CHANNEL, agents: [], notes: null } });
+  expect((await fetchChat(CHAT.id, true, known)).channel).toEqual({ ...CHANNEL, agents: [], notes: null });
 });
 
 test('an api of the release before knows one agent, asks nobody by name and has no channel', async () => {

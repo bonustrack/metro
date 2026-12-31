@@ -64,3 +64,12 @@ DROP INDEX IF EXISTS "chat_messages_reply_idx";
 ALTER TABLE "chats" ADD COLUMN IF NOT EXISTS "budget" bigint;
 --> statement-breakpoint
 ALTER TABLE "chats" ADD COLUMN IF NOT EXISTS "stopped_seq" integer DEFAULT 0 NOT NULL;
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "chat_notes" (
+	"chat" text PRIMARY KEY NOT NULL,
+	"body" text NOT NULL,
+	"revision" integer NOT NULL,
+	"agent" text NOT NULL,
+	"at" bigint NOT NULL,
+	CONSTRAINT "chat_notes_chat_chats_id_fk" FOREIGN KEY ("chat") REFERENCES "chats"("id") ON DELETE cascade
+);

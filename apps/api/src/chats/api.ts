@@ -6,6 +6,7 @@ import { handleTable, ID, type TableRoute } from '../server-route.js';
 import { ephemeralTicket } from './ephemeral.js';
 import { readEarlier } from './history.js';
 import { createChat, listChats, listChatTitles, readChatWindow, type ChatsDeps } from './read.js';
+import { readNotes } from './notes.js';
 import { reportReply } from './report.js';
 import { answerRead, readAskOf } from './since.js';
 import { addOrgTag, changeChatTags, listChatTags, listTagUsage, removeOrgTag, renameOrgTag } from './tags.js';
@@ -127,6 +128,10 @@ const ROUTES: TableRoute<ChatsApiDeps>[] = [
   {
     path: new RegExp(`^/api/chats/${ID}/messages/${ID}/report$`),
     methods: { POST: async (deps, caller, [id = '', message = ''], req) => reportReply(deps, caller, id, message, await body(req)) },
+  },
+  {
+    path: new RegExp(`^/api/chats/${ID}/notes$`),
+    methods: { GET: (deps, caller, [id = '']) => readNotes(deps, caller, id) },
   },
   {
     path: new RegExp(`^/api/chats/${ID}/ticket$`),
