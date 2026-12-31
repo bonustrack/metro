@@ -2,7 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mcpServerTools, skillSaveTool } from '@metro-labs/http/mcp-server-tools';
+import { mcpServerTools } from '@metro-labs/http/mcp-server-tools';
+import { skillSaveTool } from '@metro-labs/http/skill-save-tool';
 import { connectorTools, onConnectorToolsChanged, refreshConnectorTools } from '../src/mcp-server/connector-tools.ts';
 import { declaredGroup, ungated } from '../src/mcp/tool-catalog.ts';
 import { toolSchemaSignature } from '../src/mcp/tool-dispatch.ts';

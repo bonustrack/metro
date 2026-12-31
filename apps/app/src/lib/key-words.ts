@@ -28,7 +28,7 @@ export const AGENT_KEY_WORDS: KeyWords = {
 
 export const OWN_KEY_WORDS: KeyWords = {
   scopes: {
-    connectors: { title: 'Connectors', note: 'The connectors and skills shared with you, through mcp.metro.box' },
+    connectors: { title: 'Connectors', note: 'The connectors and skills shared with you, through mcp.metro.box. An admin can also make and change skills with it.' },
     memory: { title: 'Memory', note: 'The memory collections shared with you, through mcp.metro.box' },
     gateway: { title: 'Gateway', note: 'The organization\'s models, through gateway.metro.box' },
   },

@@ -107,7 +107,8 @@ describe('the checks of a page save', () => {
   });
 
   test('the input is checked at the edge: known keys only, text files only, something to do', async () => {
-    expect(await refusal({ name: 'weekly', files: [], mode: 'force' })).toBe('skill_save takes only name, files, remove, not mode.');
+    expect(await refusal({ name: 'weekly', files: [], mode: 'force' })).toBe('skill_save takes only name, files, remove, revision, not mode.');
+    expect(await refusal({ name: 'weekly', files: [{ path: 'notes.md', text: 'x' }], revision: 0 })).toBe('revision must be the revision number the skill tool answered.');
     expect(await refusal({ name: 'weekly', files: [{ path: 'SKILL.md', base64: 'AA==' }] })).toBe('A file takes only path, text, not base64.');
     expect(await refusal({ name: 'weekly', files: [{ path: 'a.bin', text: 'a\u0000b' }] })).toBe('a.bin needs "text", its whole contents, with no NUL character: skill_save saves text files only.');
     expect(await refusal({ name: 'Weekly Report', files: [{ path: 'SKILL.md', text: 'x' }] })).toStartWith('skill_save needs "name", the skill\'s name');

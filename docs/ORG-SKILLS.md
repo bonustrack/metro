@@ -19,6 +19,8 @@ Postgres and given to agents like connectors. This is the "Skills" part of
   into the organization, given to that agent only, then the box copies are removed.
 - **Agents did not write skills in this refactor.** Since 2026-12-13 an agent saves its own skills
   with the `skill_save` tool (see Agents save their own skills).
+- **An admin changes skills from their own tools too** (2026-12-31): the same tool with their own key, with the
+  rights of the Skills page (`docs/SKILLS-OVER-MCP.md`, Admins save with their own key).
 - **Metro's own skills (`metro`, `stage`, `memory`) keep shipping with Metro**, read-only on the
   page; those three names are reserved.
 

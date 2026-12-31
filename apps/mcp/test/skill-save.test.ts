@@ -5,7 +5,7 @@ import { createAgentToken } from '@metro-labs/connectors/db/agent-tokens';
 import { skillAgents, skillBlobs, skillRevisions, skills } from '@metro-labs/connectors/db/skill-schema';
 import { openSkillBlob, revisionFiles } from '@metro-labs/connectors/db/skills';
 import { callTool, enrollAgent, MASTER, OWNER, PGLITE_START_MS, rpc, startApp, testDb, texts, type TestAgent, type TestApp, type TestDb } from './helpers.ts';
-import { memberKey, seedPeople, BOSS } from './member-fixture.ts';
+import { memberKey, seedPeople, PLAIN } from './member-fixture.ts';
 import { addOrganizations, addRemote, addSkill, callSkill, listTools, manifest, textOf } from './skills-fixture.ts';
 
 const BOX = 'agent000001';
@@ -143,9 +143,9 @@ describe('who may save', () => {
     expect(refused.error?.message).toBe('Unknown tool: skill_save. This access key may use only the memory tool.');
   });
 
-  test("a member's own key, even an admin's, never lists or runs it", async () => {
+  test("the own key of a member who is not an admin never lists or runs it", async () => {
     await seedPeople(held.db);
-    const { key } = await memberKey(held.db, BOSS);
+    const { key } = await memberKey(held.db, PLAIN);
     expect((await listTools(app, key)).map((tool) => tool.name)).not.toContain('skill_save');
     const answer = (await (await rpc(app, key, { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'skill_save', arguments: { name: 'mine', files: [{ path: 'SKILL.md', text: manifest('mine').toString('utf8') }] } } })).json()) as { error?: { code: number; message: string } };
     expect(answer.error?.code).toBe(-32602);

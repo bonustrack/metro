@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { MCP_DESCRIPTION_MAX, skillUseOf } from '@metro-labs/core/skill-use';
 import { skillFileRequestOf, skillRequestOf } from '../src/mcp-server-protocol.ts';
-import { SKILL_LISTING_MAX, skillListing, skillSaveTool, skillTools } from '../src/mcp-server-tools.ts';
+import { SKILL_LISTING_MAX, skillListing, skillTools } from '../src/mcp-server-tools.ts';
+import { skillSaveTool } from '../src/skill-save-tool.ts';
 
 const skill = (i: number, description: string): { name: string; description: string } => ({ name: `skill-number-${String(i).padStart(2, '0')}`, description });
 
@@ -42,9 +43,17 @@ describe('skill_save', () => {
     expect(tool.inputSchema).toMatchObject({ required: ['name'], additionalProperties: false, properties: { files: { items: { required: ['path', 'text'], additionalProperties: false } } } });
   });
 
-  test("the skill tool points an agent to it, never a person's key", () => {
+  test("the skill tool points an agent and an admin to it, never another person's key", () => {
     expect(skillTools([])[0]?.description).toContain('To make or change a skill of this agent, save it with skill_save.');
     expect(skillTools([], [], true)[0]?.description).not.toContain('skill_save');
+    expect(skillTools([], [], true, true)[0]?.description).toContain('To make a skill of your organization, or change one, save it with skill_save.');
+  });
+
+  test("an admin's description fits too, and never speaks of this agent", () => {
+    const tool = skillSaveTool('admin');
+    expect(tool.description.length).toBeLessThan(2048);
+    expect(tool.description).not.toContain('this agent');
+    expect(tool.inputSchema).toEqual(skillSaveTool().inputSchema);
   });
 });
 

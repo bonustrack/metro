@@ -464,19 +464,22 @@ mcp.metro.box:
 - **Who gets it**: every agent identity that may use connectors: a box's own token and an access key
   with `connectors`, of an agent with or without a server, listed after `skill` and `skill_file` (or
   after `list_connectors` when those are not listed) and before `memory`, even for an agent with no
-  skill yet. Never a member's own key (not listed, and a call is the JSON-RPC unknown tool error), and
-  never a key with `memory` only.
+  skill yet, and, since 2026-12-31, the own key of an organization admin (see Admins save with their
+  own key). Never the own key of another member (not listed, and a call is the JSON-RPC unknown tool
+  error), and never a key with `memory` only.
 - **The definition** (`skillSaveTool` in `@metro-labs/http/mcp-server-tools`): a write that is not
   destructive (`readOnlyHint: false`, `destructiveHint: false`), `_meta: {"box.metro/forward": true}`,
   a fixed description of about 1,300 characters (under Claude Code's default 2,048 cut) saying that a
   saved skill is in the `skill` tool's list in every session and in the chats' "/" list right away,
   and never to write a skill to `~/.claude/skills`. Not always loaded: tool search finds it, and the
   `skill` tool's description (always loaded) ends its first paragraph with "To make or change a skill
-  of this agent, save it with skill_save." for an agent (never for a member's key).
+  of this agent, save it with skill_save." for an agent. It lives in
+  `@metro-labs/http/skill-save-tool` since 2026-12-31.
 - **The input** (`skillSaveRequestOf` in `@metro-labs/http/mcp-server-protocol`, checked before
   anything is read): `name` (the `SKILL_NAME` shape), `files` (at most 512 `{path, text}`, path 1 to
   240 characters, text with no NUL), `remove` (at most 512 paths); no other key, at the top or in a
-  file; something to write or remove; a path never in both; at most 3 MiB of text in one call
+  file (but `revision`, optional, since 2026-12-31: a save on an older revision than the current one is
+  refused); something to write or remove; a path never in both; at most 3 MiB of text in one call
   (`SKILL_SAVE_TEXT_MAX`, below mcp.metro.box's 4 MiB body), since files not listed are kept and a big
   skill can be saved in several calls. Text only: a file is stored as its UTF-8 bytes.
 - **The save** (`own-skills.ts`, through `SkillStore.save`): the name is checked (`checkSkillName`,
@@ -515,7 +518,23 @@ mcp.metro.box:
 - **Not done**: a chat's askers do not restrict a save (decision 1: whoever asked). The page still
   labels an agent's skill "Moved from an agent" (the `import` origin's words).
 
-Tests: `apps/mcp/test/skill-save.test.ts`, `skill-save-refusals.test.ts`,
+### Admins save with their own key (2026-12-31)
+
+Less is moving every local skill of his computer to Metro, and a person's own key could only read. An
+organization admin connected as themselves (a member key with `connectors`, Sign in with Metro as
+Yourself) now gets `skill_save` too, with the rights of the Skills page:
+
+- **A new skill** has `origin = 'page'` and the admin in `created_by`, on the skill and its revision. It
+  is given to no agent and shared with admins only.
+- **Any skill but a GitHub one can change**, an agent's own included, which stays that agent's
+  (`origin` and `created_by` do not move). The revision names the admin.
+- **`revision` is required to change a skill**, as on the page: without it, or with an older one,
+  nothing is saved and the answer says to load the skill first. For an agent it stays optional.
+- **The role is read at each request**, so a person who is no longer an admin loses the tool at once.
+- **Every admin key made before this release gains it.** The consent page and the key page say so.
+- Agents keep their rule: they change only the skills they made.
+
+Tests: `apps/mcp/test/skill-save-admin.test.ts`, `skill-save.test.ts`, `skill-save-refusals.test.ts`,
 `apps/daemon/test/mcp-server-skill-save.test.ts`, `packages/http/test/mcp-server-skills.test.ts`.
 
 ## api.metro.box

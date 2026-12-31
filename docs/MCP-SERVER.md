@@ -137,7 +137,8 @@ itself (Claude Code, claude.ai, OpenCode) shows the same skills natively, for ex
 A box's own token and an access key with `connectors` also get `skill_save`: the agent makes a skill
 given to itself only, or changes one it made, with the checks and limits of a page save
 (`docs/ORG-SKILLS.md`, Agents save their own skills). Marked `box.metro/forward`, so boxes forward it;
-a box reads the tool list again after a save that worked. Never for a member's own key.
+a box reads the tool list again after a save that worked. An organization admin's own key gets it too
+(2026-12-31), for every skill that does not come from GitHub; never another member's.
 
 ## Permissions and approvals
 

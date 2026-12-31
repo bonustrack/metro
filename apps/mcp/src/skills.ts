@@ -12,6 +12,7 @@ import type { BuiltinSkill } from './builtin-skills.js';
 import type { McpDeps } from './deps.js';
 import { callerTag, type McpIdentity } from './identity.js';
 import { errorResult, textBlock, type ToolResult } from './tool-result.js';
+import { maySaveSkills } from './tools.js';
 
 export const SKILL_TOOLS: ReadonlySet<string> = new Set([SKILL_TOOL, SKILL_FILE_TOOL]);
 
@@ -48,7 +49,7 @@ export async function heldSkills(deps: SkillDeps, identity: McpIdentity, builtin
 export async function agentSkillTools(deps: SkillDeps, identity: McpIdentity, builtins: readonly BuiltinSkill[], read?: readonly AgentSkill[]): Promise<McpServerTool[]> {
   const held = await heldSkills(deps, identity, builtins, null, read);
   if (held === null) return [];
-  return skillTools((await listedSkills(deps, identity.owner, held.own)).map(labelOf), held.builtins.map(labelOf), isMemberIdentity(identity));
+  return skillTools((await listedSkills(deps, identity.owner, held.own)).map(labelOf), held.builtins.map(labelOf), isMemberIdentity(identity), maySaveSkills(identity));
 }
 
 async function unknownSkill(deps: SkillDeps, identity: McpIdentity, held: HeldSkills, name: string): Promise<ToolResult> {

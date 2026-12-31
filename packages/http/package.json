@@ -16,6 +16,7 @@
     "./agent-signature": "./src/agent-signature.ts",
     "./mcp-revision": "./src/mcp-revision.ts",
     "./skill-answers": "./src/skill-answers.ts",
+    "./skill-save-tool": "./src/skill-save-tool.ts",
     "./connector-url": "./src/connector-url.ts",
     "./connector-public-url": "./src/connector-public-url.ts",
     "./connector-resource": "./src/connector-resource.ts",
