@@ -150,6 +150,8 @@ describe.skipIf(!hasChromium)('the phone browser on real pages', () => {
     expect(stale.ok).toBe(false);
     expect(stale.text).toContain('2. click failed: e999 is not on this page');
     expect(stale.text).toEndWith('Not run: read.');
+    const seen = await run({ action: 'batch', steps: [{ action: 'screenshot' }, { action: 'click', ref: 'e999' }] });
+    expect(seen).toEqual({ ok: false, text: expect.stringMatching(/2\. click failed: [^]*The picture was left out because the batch did not finish/), image: undefined });
     await rig.see('document.querySelectorAll("a")[1].href = "http://bank.example.net/form"');
     const moved = await run({ action: 'batch', steps: [{ action: 'click', ref: other }, { action: 'read' }] });
     expect(moved.text).toContain('now on another site');

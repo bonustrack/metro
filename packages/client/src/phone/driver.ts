@@ -362,6 +362,9 @@ export class Driver {
     }
     const left = steps.slice(done.length).map(({ action }) => action);
     if (left.length > 0) done.push({ text: `Not run: ${left.join(', ')}.` });
-    return { ...said, text: done.map(({ text }) => text).join('\n'), image: done.map(({ image }) => image).filter(Boolean).at(-1) };
+    const image = done.map((one) => one.image).filter(Boolean).at(-1);
+    const lost = said.failed === true && image !== undefined;
+    if (lost) done.push({ text: 'The picture was left out because the batch did not finish. Take it again if you need it.' });
+    return { ...said, text: done.map(({ text }) => text).join('\n'), image: lost ? undefined : image };
   }
 }
