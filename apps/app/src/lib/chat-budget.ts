@@ -5,7 +5,7 @@ const MICROS = 1_000_000;
 const BUDGET_MAX = 10_000;
 const PRESETS = [0, 1, 5, 20, 100];
 
-export const BUDGET_NOTE = 'What agents may spend in 24 hours on messages addressed to none of them. A message addressed to an agent is always answered.';
+export const BUDGET_NOTE = 'Once this chat has cost this much in 24 hours, agents answer only messages addressed to them.';
 
 const words = (dollars: number): string => (Number.isInteger(dollars) ? `$${dollars.toLocaleString('en-US')}` : dollarsWords(Math.round(dollars * MICROS)));
 
