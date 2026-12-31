@@ -24,7 +24,6 @@ import type { RunnerConfig } from './config.js';
 import { PrivateHome } from './private-home.js';
 
 const NUDGE = "Metro: your last turn ended without an answer to the person's chat message above. Answer them now, here.";
-const STEERED = 'Metro: the agent answers this message together with the next one, below.';
 
 export interface CodexChatDeps {
   start: (bin: string, places: CodexPlaces, env: NodeJS.ProcessEnv) => CodexChild;
@@ -270,9 +269,7 @@ export class CodexChat {
       reply.finish(DONE);
       return;
     }
-    const old = turn.reply;
-    if (!old.spoke) old.parts.note(STEERED);
-    old.finish(DONE);
+    turn.reply.finish(DONE);
     turn.reply = reply;
     turn.owners.push(...reply.owners);
     this.lastOwners = [...turn.owners];

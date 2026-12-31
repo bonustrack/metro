@@ -210,6 +210,17 @@ describe('a Codex chat process', () => {
     await ended(run);
   });
 
+  test('a reply that had said nothing when the next message joined its turn ends without any words of its own', async () => {
+    const run = startChat(turn('msg00000017', 'MUTE'));
+    await until(() => requests(run, 'turn/start').length === 1, 'the turn');
+    run.send(turn('msg00000018', 'and this too', { resume: undefined }));
+    await until(() => doneOf(run, 'msg00000018') !== undefined, 'the steered reply');
+    expect(doneOf(run, 'msg00000017')).toMatchObject({ state: 'done', error: null });
+    expect(run.lines.filter((line) => line.r === 'msg00000017' && (line.t === 'part' || line.t === 'delta'))).toEqual([]);
+    expect(textOf(run, 'msg00000018')).toBe('Steered answer');
+    await ended(run);
+  });
+
   for (const queued of [false, true]) {
     test(`a rejected start lets ${queued ? 'an already queued' : 'a later'} message run without replay or a retired turn's events`, async () => {
       const run = startChat(turn('msg00000014', 'REJECT'));

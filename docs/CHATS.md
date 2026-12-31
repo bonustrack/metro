@@ -604,6 +604,11 @@ guest who writes, below).
   above the running step, so it reads as what the agent is doing now. Once the reply ends, notes
   show only in an opened run. A note with no call beside it is a line of its own, live or not.
   Copy and every other use of the reply's words leave notes out (`replyText`).
+- **A message that joins a running turn prints no notice** (Less, 2026-12-31): the earlier reply keeps
+  only its steps, and one with nothing to show has no row (`joinedNext` in `lib/chat-order.ts`), so
+  the answer reads below the last message. `chatReplyOf` drops the sentence older runners stored.
+- **Metro's own sentences in a reply are quiet lines** (Less, 2026-12-31): the runner flags them
+  `notice: true` (`ChatParts.note`), the page draws them like a note, in gray, and Copy leaves them out.
 - **A worker's row is a line too, with no box** (Less, 2026-12-17: "We should have consistent style
   for tool calls", then "Lines everywhere"; `ToolRow` in `ChatParts.tsx`): the worker icon where a
   run has its chevron, its name and, while it works, its

@@ -22,7 +22,7 @@ import { ReplyParts, type Answer } from './ChatParts.js';
 import { MessageMenu } from './MessageMenu.js';
 import type { AnsweredBy } from '../../lib/chat-answered.js';
 import { isOutgoing } from '../../lib/chat-outbox.js';
-import { answeredIds, dayBreaks, modelSwitches, replyWaits } from '../../lib/chat-order.js';
+import { answeredIds, dayBreaks, joinedNext, modelSwitches, replyWaits } from '../../lib/chat-order.js';
 import { shownText } from '../../lib/chat-link-text.js';
 import { isOwn } from '../../lib/chat-recall.js';
 import { mentionMarkdown } from '../../lib/mention-menu.js';
@@ -164,7 +164,7 @@ export const PARTS_GAP = 12;
 
 const leadsWithCard = (parts: readonly ChatPart[]): boolean => {
   const first = parts.find((part) => part.type !== 'text' || part.text.trim() !== '');
-  return first !== undefined && (first.type !== 'text' || first.note === true);
+  return first !== undefined && (first.type !== 'text' || first.note === true || first.notice === true);
 };
 
 function ReplyHead({ agent, at, label }: Pick<ReplyProps, 'agent' | 'at' | 'label'>): ReactNode {
@@ -279,12 +279,13 @@ const withNow = (row: ReactElement, now: ThreadProps['now'], id: string, key: st
 
 export function threadRows({ messages, keyOf, people, me, agent, live, liveAfter, now, onAnswer, providers, answeredBy }: ThreadProps): ReactElement[] {
   const answered = answeredIds(messages);
-  const breaks = dayBreaks(messages);
+  const shown = messages.filter((message) => !joinedNext(message));
+  const breaks = dayBreaks(shown);
   const switches = modelSwitches(messages);
   const waits = replyWaits(messages);
-  const after = placedAfter(messages, liveAfter);
+  const after = placedAfter(shown, liveAfter);
   const rows: ReactElement[] = [];
-  for (const message of messages) {
+  for (const message of shown) {
     const key = keyOf(message.id);
     if (breaks.has(message.id)) rows.push(<DayLine key={`day:${key}`} at={message.at} />);
     const model = switches.get(message.id);

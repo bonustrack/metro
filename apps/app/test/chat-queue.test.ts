@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import type { ChatFile } from '@metro-labs/core/chat';
+import type { ChatFile, ChatPart, ReplyState } from '@metro-labs/core/chat';
 import { HttpError, NotFoundError } from '@metro-labs/client/api/client';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { handQueued, inOrder } from '../src/lib/chat-handover.ts';
-import { composerAction, dayBreaks, firstAnchor, liveAnchor, modelSwitches, pendingRun, queueAllowed, replyWaits, retryList, threadOrder } from '../src/lib/chat-order.ts';
+import { composerAction, dayBreaks, firstAnchor, joinedNext, liveAnchor, modelSwitches, pendingRun, queueAllowed, replyWaits, retryList, threadOrder } from '../src/lib/chat-order.ts';
 import { outboxView, outgoingMessage, outgoingOf, sendOutgoing } from '../src/lib/chat-outbox.ts';
 import { hasSend, leftForWatch, rememberSend, takeSend } from '../src/lib/chat-sends.ts';
 import { dockState, noteKind, replyEnded, TurnWatch, type LiveTurn, type TurnApi } from '../src/lib/chat-turn.ts';
@@ -32,6 +32,19 @@ describe('which boxes take a message while the agent answers', () => {
     expect(queueAllowed(status({ version: '0.1.0-beta.348' }))).toBe(false);
     expect(queueAllowed(status({ state: 'offline' }))).toBe(false);
     expect(queueAllowed(undefined)).toBe(false);
+  });
+});
+
+describe('a reply whose message joined the next one', () => {
+  test('has no row when it shows nothing, and keeps its row with steps, words, an error or a stop', () => {
+    const of = (parts: ChatPart[], state: ReplyState = 'done'): ChatMessage => reply('r', 'a', { reply: { parts, state, error: null } });
+    expect(joinedNext(of([]))).toBe(true);
+    expect(joinedNext(of([{ type: 'text', text: ' ' }]))).toBe(true);
+    expect(joinedNext(of([{ type: 'text', text: 'Hi' }]))).toBe(false);
+    expect(joinedNext(of([{ type: 'tool', id: 't', name: 'Bash', input: '', result: '', ok: true }]))).toBe(false);
+    expect(joinedNext(of([], 'error'))).toBe(false);
+    expect(joinedNext(of([], 'stopped'))).toBe(false);
+    expect(joinedNext(asked('a'))).toBe(false);
   });
 });
 

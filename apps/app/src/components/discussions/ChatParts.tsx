@@ -263,7 +263,7 @@ function NoteLine({ text }: { text: string }): ReactNode {
 const PartView = memo(function PartView({ part, live, settled, onAnswer, linkWorkers = true }: { part: ChatPart; onAnswer: Answer; linkWorkers?: boolean } & PartState): ReactNode {
   const palette = useKitPalette();
   if (part.type === 'text' && part.text.trim() === '') return null;
-  if (part.type === 'text') return part.note === true ? <NoteLine text={part.text} /> : <MarkdownBlock text={part.text} size={FONT_SIZE.lg} lineHeight={MESSAGE_LINE} color={palette.link} linkImages />;
+  if (part.type === 'text') return part.note === true || part.notice === true ? <NoteLine text={part.text} /> : <MarkdownBlock text={part.text} size={FONT_SIZE.lg} lineHeight={MESSAGE_LINE} color={palette.link} linkImages />;
   if (part.type === 'tool') return <WorkerToolRow part={part} live={live} settled={settled} linkWorkers={linkWorkers} />;
   if (part.type === 'file') return <FileView file={part.file} />;
   if (isAsked(part)) return <QuestionAsked part={part} live={live} settled={settled} />;

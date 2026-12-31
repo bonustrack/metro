@@ -31,6 +31,9 @@ export function pendingRun(messages: readonly ChatMessage[]): ChatMessage[] {
   return asked.slice(last + 1);
 }
 
+export const joinedNext = ({ role, reply }: ChatMessage): boolean =>
+  role === 'assistant' && reply?.state === 'done' && reply.parts.every((part) => part.type === 'text' && part.text.trim() === '');
+
 function anchorsOf(messages: readonly ChatMessage[]): Map<string, string> {
   const repliesTo = new Map<string, string[]>();
   for (const message of messages) {

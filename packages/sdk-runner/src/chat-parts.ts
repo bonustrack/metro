@@ -179,7 +179,7 @@ export class ChatParts {
   }
 
   note(text: string): void {
-    this.add({ type: 'text', text: clip(text, PART_TEXT_MAX) });
+    this.add({ type: 'text', text: clip(text, PART_TEXT_MAX), notice: true });
   }
 
   reserve(): number | null {

@@ -22,6 +22,9 @@ describe('chat shapes', () => {
 
   test('a reply is read strictly: an unknown part or state makes it unreadable', () => {
     expect(chatReplyOf({ parts: [{ type: 'text', text: 'hi' }], state: 'done', error: null })).toEqual({ parts: [{ type: 'text', text: 'hi' }], state: 'done', error: null });
+    const notice = { type: 'text', text: 'Metro denied Bash.', notice: true };
+    const joined = { type: 'text', text: 'Metro: the agent answers this message together with the next one, below.' };
+    expect(chatReplyOf({ parts: [notice, joined], state: 'done', error: null })?.parts).toEqual([notice as ChatPart]);
     expect(chatReplyOf({ parts: [{ type: 'html', text: 'hi' }], state: 'done' })).toBeNull();
     expect(chatReplyOf({ parts: [], state: 'maybe' })).toBeNull();
     expect(chatReplyOf({ parts: [{ type: 'tool', id: 'a b', name: 'Bash', input: '' }], state: 'done' })).toBeNull();

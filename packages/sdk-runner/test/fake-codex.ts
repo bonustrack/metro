@@ -74,6 +74,10 @@ function play(thread: string, turn: string, text: string): void {
     waiting = { thread, turn };
     return;
   }
+  if (text.includes('MUTE')) {
+    waiting = { thread, turn };
+    return;
+  }
   if (text.includes('FAIL')) return finish(thread, turn, 'failed', { message: GATEWAY_ERROR, codexErrorInfo: null });
   if (text.includes('SILENT') && !text.includes('Metro: your last turn')) return finish(thread, turn);
   if (text.includes('TOOL')) tool(thread, turn, 'call_1', 'bash');

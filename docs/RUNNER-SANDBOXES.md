@@ -1017,8 +1017,8 @@ Checked on a Mac with the real Codex 0.177.1 against a fake Responses server and
   cannot open the computer's files) go in `developerInstructions`.
 - **Turns** (`codex-chat.ts`): `turn/start` with the text and inline images, the effort mapped
   `low`, `medium`, `high`, `max` to `xhigh`. A message that arrives during a turn of the same choice
-  goes in with `turn/steer`; its reply waits for the turn's end, and a reply that had not spoken yet
-  says `Metro: the agent answers this message together with the next one, below.`. Another choice
+  goes in with `turn/steer`; its reply waits for the turn's end, and the reply before it
+  ends with what it already shows, with no notice (see `joinedNext` in `docs/CHATS.md`). Another choice
   waits for the next turn. `stop` drops waiting messages and sends `turn/interrupt`; a background
   job's end is one more turn whose answer is a post. A turn that ends without text gets one nudge
   turn. Tool calls become `part` lines (`mcp__metro__<tool>`, `WebSearch`, `spawn_agent`,

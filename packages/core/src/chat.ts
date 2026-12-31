@@ -1,3 +1,4 @@
+import { isJoinedNotice, type TextPart } from './chat-text-part.js';
 import { isRecord } from './is-record.js';
 import { isBrowserTool } from './browser.js';
 import { askedFieldsOf, reasonOf, type AskReason, type ChatAnswers, type ChatQuestion } from './chat-question.js';
@@ -26,12 +27,6 @@ export interface ChatSender {
   email: string | null;
   admin?: boolean;
   guest?: boolean;
-}
-
-interface TextPart {
-  type: 'text';
-  text: string;
-  note?: true;
 }
 
 export interface ToolPart {
@@ -180,7 +175,7 @@ const matching = (value: unknown, re: RegExp): string | null => (typeof value ==
 
 function textPartOf(raw: Record<string, unknown>): TextPart | null {
   const text = str(raw.text, PART_TEXT_MAX);
-  return text === null ? null : { type: 'text', text, ...(raw.note === true ? { note: true as const } : {}) };
+  return text === null ? null : { type: 'text', text, ...(raw.note === true ? { note: true as const } : {}), ...(raw.notice === true ? { notice: true as const } : {}) };
 }
 
 export const TOKENS_MAX = 1_000_000_000_000;
@@ -274,7 +269,7 @@ export function chatReplyOf(raw: unknown): ChatReply | null {
   const parts = raw.parts.map(chatPartOf);
   if (state === null || parts.some((part) => part === null)) return null;
   const ms = typeof raw.ms === 'number' && Number.isInteger(raw.ms) && raw.ms >= 0 ? { ms: raw.ms } : {};
-  return { parts: parts.filter((part): part is ChatPart => part !== null), state, error: str(raw.error, CHAT_ERROR_MAX), ...ms, ...tokensOf(raw.tokens) };
+  return { parts: parts.filter((part): part is ChatPart => part !== null && !isJoinedNotice(part)), state, error: str(raw.error, CHAT_ERROR_MAX), ...ms, ...tokensOf(raw.tokens) };
 }
 
 function withDelta(part: ChatPart | undefined, d: string): ChatPart | null {
