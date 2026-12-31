@@ -9,6 +9,7 @@ import type { OrgRole } from '@metro-labs/client/api/roles';
 import { routeHash } from '@metro-labs/client/route';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { MemberKeys } from './access/MemberKeys.js';
+import { ACCESS_TABLE_TITLE } from './people/AccessTable.js';
 import { AgentAvatar } from './AgentAvatar.js';
 import { Choice } from './Choice.js';
 import type { MenuItem } from './Dropdown.js';
@@ -87,6 +88,7 @@ function MemberRowsSkeleton(): ReactNode {
 export function MembersGroups(): ReactNode {
   const { data, error, refetch } = useOrganizationQuery();
   const roles = useRolesQuery();
+  const palette = useKitPalette();
   if (data === undefined || (roles.data === undefined && roles.error === null))
     return error === null ? (
       <Group label="Members" note={ADD_ROLES_NOTE}>
@@ -100,6 +102,7 @@ export function MembersGroups(): ReactNode {
   return (
     <Group label="Members" note={ADD_ROLES_NOTE}>
       {data.members.map((m) => <MemberRow key={m.membershipId} member={m} org={data} roles={roles.data ?? []} />)}
+      {data.role === 'admin' ? <Item title={ACCESS_TABLE_TITLE} leading={<Icon name="eye" size={AVATAR_SIZE.row} color={palette.sub} />} href={routeHash({ kind: 'org-access' })} /> : null}
     </Group>
   );
 }

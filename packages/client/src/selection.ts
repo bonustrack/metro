@@ -36,6 +36,7 @@ export type Selection =
   | { kind: 'org-model-sign-in'; id: string }
   | { kind: 'org-role'; id: string }
   | { kind: 'org-member'; id: string }
+  | { kind: 'org-access' }
   | { kind: 'org-skills' }
   | { kind: 'org-skill'; id: string }
   | { kind: 'org-skill-revision'; id: string; revision: number }

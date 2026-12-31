@@ -47,6 +47,7 @@ import { NewSkillSourcePage } from './skills/NewSkillSource.js';
 import { OrgMemoryPage } from './memory/OrgMemory.js';
 import { NewStoreNote } from './memory/NewStoreNote.js';
 import { StorePage } from './memory/StorePage.js';
+import { AccessTable } from './people/AccessTable.js';
 import { MemberPage } from './people/MemberPage.js';
 import { RolePage } from './people/RolePage.js';
 import { AccessPage } from './access/AccessPage.js';
@@ -122,6 +123,7 @@ function newsPage({ kind }: PageProps['selection']): ReactNode {
 
 function organizationHome({ selection, narrow, onLock }: PageProps): ReactNode {
   if (selection.kind === 'org-role') return <RolePage id={selection.id} />;
+  if (selection.kind === 'org-access') return <AccessTable />;
   if (selection.kind === 'org-member') return <MemberPage id={selection.id} />;
   if (selection.kind === 'settings') return <Settings onLock={onLock} />;
   if (selection.kind === 'about') return <About />;

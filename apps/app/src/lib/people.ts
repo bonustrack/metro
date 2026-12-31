@@ -1,6 +1,6 @@
 import type { Member } from '@metro-labs/client/api/organization';
 import { isEveryone, ROLE_NAME_MAX, type OrgRole } from '@metro-labs/client/api/roles';
-import type { Grant, GrantKind, MemberItem } from '@metro-labs/client/api/grants';
+import type { Grant, GrantKind, ItemAccess, MemberItem } from '@metro-labs/client/api/grants';
 import { groupAccess, withGroup, type ToolGroup, type ToolPolicy } from '@metro-labs/client/api/policy';
 import { accessOfChoice, choiceOfAccess, type PermissionChoice, type PermissionGroup } from './permission-words.js';
 import { storeChoice, withStoreChoice } from './memory-stores.js';
@@ -33,15 +33,15 @@ export interface PeopleSplit {
   without: PeopleSubject[];
 }
 
-const byText = (a: string, b: string): number => a.localeCompare(b, undefined, { sensitivity: 'base' }) || a.localeCompare(b);
+export const byLabel = (a: string, b: string): number => a.localeCompare(b, undefined, { sensitivity: 'base' }) || a.localeCompare(b);
 
 export const memberLabel = (member: Pick<Member, 'name' | 'email' | 'userId'>): string => member.name ?? member.email ?? member.userId;
 
 export const memberSubtitle = (member: Pick<Member, 'name' | 'email'>): string | undefined => (member.name === null ? undefined : (member.email ?? undefined));
 
-export const byMember = (a: Member, b: Member): number => byText(memberLabel(a), memberLabel(b));
+export const byMember = (a: Member, b: Member): number => byLabel(memberLabel(a), memberLabel(b));
 
-export const sortRoles = (roles: readonly OrgRole[]): OrgRole[] => [...roles].sort((a, b) => Number(isEveryone(b)) - Number(isEveryone(a)) || byText(a.name, b.name));
+export const sortRoles = (roles: readonly OrgRole[]): OrgRole[] => [...roles].sort((a, b) => Number(isEveryone(b)) - Number(isEveryone(a)) || byLabel(a.name, b.name));
 
 export function membersWords(count: number): string {
   if (count === 0) return 'No member yet';
@@ -53,7 +53,7 @@ export const roleLine = (role: OrgRole): string => (isEveryone(role) ? EVERYONE_
 const listWords = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`);
 
 export const memberRoles = (roles: readonly OrgRole[], membership: string): string[] =>
-  roles.filter((role) => !isEveryone(role) && role.members.includes(membership)).map((role) => role.name).sort(byText);
+  roles.filter((role) => !isEveryone(role) && role.members.includes(membership)).map((role) => role.name).sort(byLabel);
 
 export const memberRolesLine = (names: readonly string[]): string | undefined => (names.length === 0 ? undefined : `In ${listWords(names)}`);
 
@@ -93,7 +93,7 @@ function grantedSubject(grant: Grant, roles: readonly OrgRole[], members: readon
 
 const KIND_ORDER: Record<SubjectKind, number> = { everyone: 0, role: 1, member: 2 };
 
-const bySubject = (a: PeopleSubject, b: PeopleSubject): number => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || byText(a.title, b.title);
+const bySubject = (a: PeopleSubject, b: PeopleSubject): number => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || byLabel(a.title, b.title);
 
 export function splitPeople(grants: readonly Grant[], roles: readonly OrgRole[], members: readonly Member[], blocked: readonly string[] = []): PeopleSplit {
   const held = new Set(grants.map((grant) => grant.subject.id));
@@ -125,6 +125,14 @@ export function removeGrantLines(subject: PeopleSubject, item: string): string[]
 }
 
 export const itemWords = (kind: GrantKind, name: string): string => (kind === 'gateway' ? 'the gateway' : `“${name}”`);
+
+export const inTableOrder = (members: readonly Member[]): Member[] => [...members].sort((a, b) => Number(a.role === 'admin') - Number(b.role === 'admin') || byMember(a, b));
+
+export function memberReaches(access: ItemAccess, roles: readonly OrgRole[], member: Member): boolean {
+  if (member.role === 'admin') return true;
+  const mine = new Set([member.membershipId, ...roles.filter((role) => isEveryone(role) || role.members.includes(member.membershipId)).map((role) => role.id)]);
+  return !access.blocked.includes(member.membershipId) && access.grants.some((grant) => mine.has(grant.subject.id));
+}
 
 export const memberHas = (row: MemberItem | undefined): boolean => row !== undefined && !row.blocked && (row.own || row.roles.length > 0);
 

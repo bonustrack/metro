@@ -45,11 +45,11 @@ function TagMenu({ group, row }: { group: TagGroup; row: ChatTagCount }): ReactN
   );
 }
 
-function NewTagRow({ group }: { group: TagGroup }): ReactNode {
+function NewTagRow({ group, onMade }: { group: TagGroup; onMade: () => void }): ReactNode {
   const client = useQueryClient();
   const palette = useKitPalette();
   const [open, setOpen] = useState(false);
-  const create = async (name: string): Promise<void> => { keepTagUsage(client, await createOrgTag(group.kind, name)); };
+  const create = async (name: string): Promise<void> => { keepTagUsage(client, await createOrgTag(group.kind, name)); onMade(); };
   return (
     <>
       <Item title={`New ${group.noun}`} leading={<Icon name="plus" size={AVATAR_SIZE.row} color={palette.link} />} chevron={false} onPress={() => { setOpen(true); }} />
@@ -66,7 +66,7 @@ function TagRows({ group, rows, admin }: { group: TagGroup; rows: readonly ChatT
       {shown.map((row) => <Item key={row.name} title={row.name} value={chatCountWords(row.chats)} valueTone="secondary" leading={<Mark group={group} />} trailing={admin ? <TagMenu group={group} row={row} /> : undefined} />)}
       {shown.length < rows.length ? <Item title={`Show all ${String(rows.length)}`} chevron={false} onPress={() => { setOpen(true); }} /> : null}
       {rows.length === 0 && !admin ? <Item title={group.empty} leading={<Mark group={group} />} /> : null}
-      {admin ? <NewTagRow group={group} /> : null}
+      {admin ? <NewTagRow group={group} onMade={() => { setOpen(true); }} /> : null}
     </>
   );
 }
