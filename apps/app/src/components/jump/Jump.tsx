@@ -93,24 +93,26 @@ export function usePicker(): { running: string | null; error: string | null; pic
 interface FieldProps {
   query: string;
   sheet: boolean;
+  placeholder: string;
+  onClose: () => void;
   onQuery: (query: string) => void;
   onMove: (by: number) => void;
   onEnter: () => void;
 }
 
-function SearchField({ query, sheet, onQuery, onMove, onEnter }: FieldProps): ReactNode {
+export function SearchField({ query, sheet, placeholder, onClose, onQuery, onMove, onEnter }: FieldProps): ReactNode {
   const palette = useKitPalette();
   const onKeyPress = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): void => {
     const key = event.nativeEvent.key;
     if (key === 'ArrowDown' || key === 'ArrowUp') {
       event.preventDefault();
       onMove(key === 'ArrowDown' ? 1 : -1);
-    } else if (key === 'Escape') closeJump();
+    } else if (key === 'Escape') onClose();
   };
   return (
     <Row align="center" gap={12} padding={{ x: 16, y: 6 }} radius={12} background={palette.bg} margin={{ bottom: 8 }}>
       <Icon name="search" size={ICON_SIZE.md} color={palette.text} />
-      <TextField name="jump" value={query} placeholder="Jump to an agent, chat, page or action" autoFocus size="lg" onChangeText={onQuery} onSubmit={onEnter} style={styles.field}
+      <TextField name="jump" value={query} placeholder={placeholder} autoFocus size="lg" onChangeText={onQuery} onSubmit={onEnter} style={styles.field}
         inputProps={{ ...SEARCH_INPUT_PROPS, onKeyPress, autoCapitalize: 'none', autoCorrect: false, returnKeyType: 'go' }} />
       {sheet ? null : <Kbd label="esc" />}
     </Row>
@@ -143,7 +145,7 @@ function JumpPanel(): ReactNode {
   };
   return (
     <Modal open onClose={closeJump} side={sheet ? 'bottom' : 'center'} title="Jump to" footer={sheet ? undefined : <Hints />}>
-      <SearchField query={query} sheet={sheet} onQuery={change} onMove={(by) => { setCursor((at) => moveCursor(at, by, items.length)); }} onEnter={() => { pick(items[cursor]); }} />
+      <SearchField query={query} sheet={sheet} placeholder="Jump to an agent, chat, page or action" onClose={closeJump} onQuery={change} onMove={(by) => { setCursor((at) => moveCursor(at, by, items.length)); }} onEnter={() => { pick(items[cursor]); }} />
       {error === null ? null : <Column padding={{ bottom: 8 }}><Text size="md" color="danger">{error}</Text></Column>}
       <List style={styles.results} keyboardShouldPersistTaps="handled">
         <JumpList items={items} query={query} cursor={cursor} running={running} hints={!sheet} onCursor={setCursor} onPick={pick} />

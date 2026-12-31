@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { clearAccount } from '../src/auth/account.ts';
+import { fetchEarlierMessages } from '../src/api/chat-history.js';
 import { fetchChat, fetchSharedChat, type ChatPage } from '../src/api/chats.js';
 import { installTestAccount } from './account-fixture.js';
 
@@ -39,6 +40,23 @@ async function held(): Promise<ChatPage> {
   serve(FULL);
   return fetchChat('chat0000001');
 }
+
+describe('earlier messages for chat search', () => {
+  const earlier = { chat: CHAT.id, messages: [user(1), user(2)], people: FULL.people };
+
+  test('asks only for one chat and the exclusive cursor', async () => {
+    serve(earlier);
+    const history = await fetchEarlierMessages(CHAT.id, 3);
+    expect(urls[0]?.endsWith('/api/chats/chat0000001/messages?before=3')).toBe(true);
+    expect(history.messages.map((m) => m.text)).toEqual(['m1', 'm2']);
+    expect(history.people[0]?.name).toBe('Ana');
+  });
+
+  test('rejects another chat and pages which cannot advance', async () => {
+    serve({ ...earlier, chat: 'chat0000002' }, { ...earlier, messages: [user(3)] }, { ...earlier, messages: [user(2), user(1)] });
+    for (let i = 0; i < 3; i += 1) await expect(fetchEarlierMessages(CHAT.id, 3)).rejects.toThrow();
+  });
+});
 
 describe('reading a chat again by asking only for what changed', () => {
   test('a full read keeps the base the api gave, and the next read names it with its revision', async () => {

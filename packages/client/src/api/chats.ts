@@ -219,7 +219,7 @@ const BASE = /^[0-9A-Za-z_.-]{1,1024}$/;
 
 const baseOf = (value: unknown): string | null => (typeof value === 'string' && BASE.test(value) ? value : null);
 
-const peopleOf = (value: unknown): ChatPerson[] => (Array.isArray(value) ? value.map(toPerson).filter((p): p is ChatPerson => p !== null) : []);
+export const peopleOf = (value: unknown): ChatPerson[] => (Array.isArray(value) ? value.map(toPerson).filter((p): p is ChatPerson => p !== null) : []);
 
 function toChatPage(body: unknown): ChatPage {
   if (!isRecord(body) || !Array.isArray(body.messages) || !Array.isArray(body.people)) throw unexpected();

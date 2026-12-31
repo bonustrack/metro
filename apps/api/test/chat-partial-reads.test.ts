@@ -309,6 +309,25 @@ async function sequence(seed: number, steps: number, setup: (run: Run) => Promis
 
 const partialShare = (before: Stats): number => (stats.partial - before.partial) / Math.max(1, stats.partial - before.partial + stats.full - before.full);
 
+test('earlier messages page back past both the row and byte cuts, with no gaps or overlap', async () => {
+  const run = await start(rng(41), 'history');
+  await bulk(run, 504);
+  for (let n = 0; n < 8; n += 1) await big(run);
+  const latest = msgs((await api('GET', chatPath(run.chat, '?events=1'))).body);
+  expect(latest.length).toBeLessThan(8);
+  const seqs = latest.map((message) => message.seq);
+  while (seqs[0] !== 1) {
+    const earlier = await api('GET', chatPath(run.chat, `/messages?before=${String(seqs[0])}`));
+    expect(earlier.status).toBe(200);
+    const page = msgs(earlier.body);
+    expect(page.length).toBeGreaterThan(0);
+    expect(page.length).toBeLessThanOrEqual(500);
+    expect(page.at(-1)?.seq).toBe(Number(seqs[0]) - 1);
+    seqs.unshift(...page.map((message) => message.seq));
+  }
+  expect(seqs).toEqual(Array.from({ length: 513 }, (_, i) => i + 1));
+}, SEQUENCE_MS);
+
 describe('the page copy after each partial read equals a fresh full read', () => {
   test('in 48 random sequences of changes to small chats', async () => {
     const before = { ...stats };

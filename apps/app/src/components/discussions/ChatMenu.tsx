@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, startTransition, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { deleteChat, pinChat, type Chat } from '@metro-labs/client/api/chats';
 import { ConfirmDialog, useConfirm } from '../DeleteMenu.js';
@@ -53,11 +53,12 @@ export function useChatActions(chat: Chat, current: boolean, onRename: () => voi
   return { items, dialogs };
 }
 
-export function ChatMenu({ chat, onRename }: { chat: Chat; onRename: () => void }): ReactNode {
+export function ChatMenu({ chat, onRename, onSearch }: { chat: Chat; onRename: () => void; onSearch?: () => void }): ReactNode {
   const { items, dialogs } = useChatActions(chat, true, onRename);
+  const actions: MenuItem[] = onSearch === undefined ? items : [{ label: 'Search', icon: 'search', onSelect: () => { startTransition(onSearch); } }, ...items];
   return (
     <>
-      <KebabMenu label="Chat menu" ghost items={items} />
+      <KebabMenu label="Chat menu" ghost items={actions} />
       {dialogs}
     </>
   );

@@ -208,15 +208,16 @@ function firstSeqWithin(sizes: readonly { seq: number; size: number }[]): number
   return first;
 }
 
-export async function messagesOf(db: Database, chat: string): Promise<MessageRow[]> {
+export async function messagesOf(db: Database, chat: string, before?: number): Promise<MessageRow[]> {
+  const scope = and(eq(chatMessages.chat, chat), before === undefined ? undefined : lt(chatMessages.seq, before));
   const sizes = await db
     .select({ seq: chatMessages.seq, size: sql<number>`length(${chatMessages.body})` })
     .from(chatMessages)
-    .where(eq(chatMessages.chat, chat))
+    .where(scope)
     .orderBy(desc(chatMessages.seq))
     .limit(CHAT_MESSAGES_MAX);
   if (sizes.length === 0) return [];
-  return db.select(messageColumns).from(chatMessages).where(and(eq(chatMessages.chat, chat), gte(chatMessages.seq, firstSeqWithin(sizes)))).orderBy(asc(chatMessages.seq));
+  return db.select(messageColumns).from(chatMessages).where(and(scope, gte(chatMessages.seq, firstSeqWithin(sizes)))).orderBy(asc(chatMessages.seq));
 }
 
 export async function chatsStartedBy(db: Database, owner: string, user: string): Promise<number> {

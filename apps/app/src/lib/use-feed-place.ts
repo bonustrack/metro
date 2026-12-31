@@ -35,7 +35,7 @@ interface Aim {
   turn: number;
 }
 
-export function useFeedPlace(chat: string, served: ChatPlace | null, messages: readonly ChatMessage[], keyOf: (id: string) => string): FeedPlace {
+export function useFeedPlace(chat: string, served: ChatPlace | null, messages: readonly ChatMessage[], keyOf: (id: string) => string): FeedPlace & { jump: (message: string) => void } {
   const client = useQueryClient();
   const sync = useRef<Sync>({ own: served, job: null, timer: undefined, saving: 0 }).current;
   const [aim, setAim] = useState<Aim>({ chat, place: served, turn: 0 });
@@ -81,5 +81,8 @@ export function useFeedPlace(chat: string, served: ChatPlace | null, messages: r
   const key = place === null || !messages.some((message) => message.id === place.message) ? null : keyOf(place.message);
   const part = place?.part ?? 0;
   const reach = useMemo(() => ({ row: key === null ? null : { key, part }, turn }), [key, part, turn]);
-  return useMemo(() => ({ reach, marks, note }), [reach, marks, note]);
+  const jump = useCallback((message: string) => {
+    setAim((now) => ({ chat, place: { message, part: 0 }, turn: now.turn + 1 }));
+  }, [chat]);
+  return useMemo(() => ({ reach, marks, note, jump }), [reach, marks, note, jump]);
 }

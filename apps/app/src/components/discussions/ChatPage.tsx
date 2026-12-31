@@ -1,4 +1,5 @@
-import { Fragment, type ReactElement, type ReactNode, useMemo } from 'react';
+import { Fragment, type ReactElement, type ReactNode, useMemo, useState } from 'react';
+import type { ChatHistory } from '@metro-labs/client/api/chat-history';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import type { ChatPart, SentModel } from '@metro-labs/core/chat';
@@ -27,6 +28,9 @@ import { ChatFeed } from './ChatFeed.js';
 import { BareTop, ChatOpening } from './ChatOpening.js';
 import { ChatScroll } from './ChatScroll.js';
 import { MarkUnread } from './ChatMenu.js';
+import { MessageSearch } from './MessageSearch.js';
+import { withHistory } from '../../lib/message-search.js';
+import { threadOrder } from '../../lib/chat-order.js';
 import { ReportReplies } from './ReportReply.js';
 import { BELOW_BAR, TopBar, faceOf, useFill, useSideOpen } from './ChatTop.js';
 import { FeedColumn } from './FeedColumn.js';
@@ -270,25 +274,44 @@ const gateOf = (chat: Chat, server: Server | undefined, status: Conversation['st
 
 const closedWhy = (gate: ChatGate): string | null => (gate.kind === 'closed' && gate !== READ_ONLY ? gate.why : null);
 
+function useSearchHistory(page: Page, talk: Conversation) {
+  const [earlier, setEarlier] = useState<ChatHistory | null>(null);
+  const history = useMemo(() => withHistory(earlier, { messages: page.messages, people: page.people }), [earlier, page.messages, page.people]);
+  const place = useFeedPlace(page.chat.id, page.place, history.messages, talk.shown.keyOf);
+  const jump = (message: string, found: ChatHistory): void => {
+    if (!history.messages.some((m) => m.id === message)) setEarlier(found);
+    place.jump(message);
+  };
+  const count = history.messages.length - page.messages.length;
+  const feed = count === 0 ? talk : { ...talk, shown: { ...talk.shown, messages: threadOrder([...history.messages.slice(0, count), ...talk.shown.messages]) } };
+  return { history, feed, place, jump };
+}
+
 function Conversation({ page, server, worker: asked }: ConversationProps): ReactNode {
   const { chat } = page;
   const stacked = useWorkerStacked();
   const worker = stacked ? undefined : asked;
   const { talk, waiting } = useTalk(page, server);
-  const { status, actions, workers, shown } = talk;
+  const { status, actions, workers } = talk;
   const agent = useMemo(() => faceOf(server, chat.agent), [server, chat.agent]);
   const mentions = useMentionPeople(page, server, agent);
   const answers = { reply: useStable(actions.answer), post: useStable(actions.answerPost) };
   const narrow = useIsNarrow();
   const [sideOpen, toggleSide] = useSideOpen(narrow, worker ?? '');
-  const place = useFeedPlace(chat.id, page.place, page.messages, shown.keyOf);
+  const [searching, setSearching] = useState(false);
+  const { history, feed, place, jump } = useSearchHistory(page, talk);
+  const pick = (message: string, found: ChatHistory): void => {
+    if (narrow && sideOpen) toggleSide();
+    setSearching(false);
+    jump(message, found);
+  };
   useStickToBottom(chatView(chat.id, worker), feedChange(talk), worker === undefined ? place : null);
-  const top = (inWorker: boolean, open: boolean, onSide: () => void): ReactNode => <TopBar chat={chat} worker={inWorker} sideOpen={open} onSide={onSide} />;
+  const top = (inWorker: boolean, open: boolean, onSide: () => void): ReactNode => <TopBar chat={chat} worker={inWorker} sideOpen={open} onSide={onSide} onSearch={inWorker ? undefined : () => { setSearching(true); }} />;
   const live = liveOf(talk);
   const stop = workerStop(talk);
   const main = worker === undefined ? null : <WorkerBody chat={chat.id} live={live} agent={agent} />;
   const answeredBy = useMemo(() => answeredReplies(page.messages, page.replyModels), [page.messages, page.replyModels]);
-  const rows = worker === undefined ? feedRows(page, talk, agent, answers, false, answeredBy) : null;
+  const rows = worker === undefined ? feedRows({ ...page, people: history.people }, feed, agent, answers, false, answeredBy) : null;
   const gate = useReachableGate(gateOf(chat, server, status));
   const question = <QuestionDock talk={talk} people={page.people} guests={page.chat.guests.map((guest) => guest.id)} onReply={answers.reply} onPost={answers.post} />;
   const dock = worker === undefined ? <Dock chat={chat.id} project={chat.tags.project} agentId={chat.agent} agent={agent} talk={talk} gate={gate} people={mentions} above={question} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={stop} />;
@@ -296,6 +319,7 @@ function Conversation({ page, server, worker: asked }: ConversationProps): React
   const layout = (
     <WorkerScope workers={workers} worker={worker}>
       <ChatLayout narrow={narrow} sideOpen={sideOpen} top={top(worker !== undefined, sideOpen, toggleSide)} main={main} rows={rows} place={place} dock={dock} sidebar={sidebar} />
+      {searching && asked === undefined ? <MessageSearch chat={chat.id} agent={agent.name} current={history} onPick={pick} onClose={() => { setSearching(false); }} /> : null}
     </WorkerScope>
   );
   return (

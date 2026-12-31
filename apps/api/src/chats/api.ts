@@ -4,6 +4,7 @@ import type { ChatTagKind } from '@metro-labs/core/chat-tags';
 import type { KeySource } from '@metro-labs/http/user-token';
 import { handleTable, ID, type TableRoute } from '../server-route.js';
 import { ephemeralTicket } from './ephemeral.js';
+import { readEarlier } from './history.js';
 import { createChat, listChats, listChatTitles, readChatWindow, type ChatsDeps } from './read.js';
 import { reportReply } from './report.js';
 import { answerRead, readAskOf } from './since.js';
@@ -112,7 +113,10 @@ const ROUTES: TableRoute<ChatsApiDeps>[] = [
   },
   {
     path: new RegExp(`^/api/chats/${ID}/messages$`),
-    methods: { POST: async (deps, caller, [id = ''], req) => postMessage(deps, caller, id, await body(req)) },
+    methods: {
+      GET: (deps, caller, [id = ''], req) => readEarlier(deps, caller, id, req.url ?? ''),
+      POST: async (deps, caller, [id = ''], req) => postMessage(deps, caller, id, await body(req)),
+    },
   },
   {
     path: new RegExp(`^/api/chats/${ID}/messages/${ID}/ticket$`),

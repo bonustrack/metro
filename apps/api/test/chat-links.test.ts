@@ -103,6 +103,26 @@ const shared = async (chat: string, who?: string): Promise<string[]> => {
   return (((await (await request(`${base}/api/shared/chats/${chat}`, 'GET', token)).json()) as { messages: Row[] }).messages).map((row) => row.text ?? row.reply?.parts[0]?.text ?? '');
 };
 
+describe('earlier messages of one chat', () => {
+  test('checks the reader and linked titles again, and reads strictly before the cursor without issuing tickets', async () => {
+    const { chat: named } = await start('Secret plan', []);
+    const { chat, message } = await start(`ask ${linkTo(named, 'Secret plan')} now`);
+    await reply(chat, message, 'Only in this chat');
+    await write(chat, 'Newer');
+    const path = `/api/chats/${chat}/messages?before=3`;
+    const earlier = await api('GET', path, undefined, BOB);
+    expect(earlier.status).toBe(200);
+    expect(earlier.body.chat).toBe(chat);
+    expect((earlier.body.messages as Row[]).map((row) => row.text ?? row.reply?.parts[0]?.text)).toEqual([`ask ${CLOSED} now`, 'Only in this chat']);
+    expect(earlier.body.ticket).toBeUndefined();
+    expect((await api('GET', path, undefined, CAROL)).status).toBe(404);
+    await api('PATCH', `/api/chats/${chat}`, { members: [] });
+    expect((await api('GET', path, undefined, BOB)).status).toBe(404);
+    expect((await api('GET', `/api/chats/${chat}/messages?before=1`)).body.messages).toEqual([]);
+    for (const cursor of ['', '-1', '0', '1.2', '99999999999']) expect((await api('GET', `/api/chats/${chat}/messages?before=${cursor}`)).status).toBe(400);
+  });
+});
+
 describe('a chat named with # in another chat', () => {
   test('shows the title it has now, in a message and in a reply', async () => {
     const { chat: named } = await start('Landing page', []);

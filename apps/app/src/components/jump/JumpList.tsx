@@ -64,19 +64,32 @@ interface RowProps {
   onPick: () => void;
 }
 
-function JumpRow({ item, query, active, busy, hints, onHover, onPick }: RowProps): ReactNode {
+interface OptionProps extends Omit<RowProps, 'item' | 'query'> {
+  label: string;
+  children: ReactNode;
+}
+
+export function JumpOption({ label, active, busy, hints, onHover, onPick, children }: OptionProps): ReactNode {
   const palette = useKitPalette();
   const frame = StyleSheet.flatten([styles.row, active ? { backgroundColor: hoverColor(palette) } : null]);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={item.crumbs.join(', ')} accessibilityState={{ selected: active }} onHoverIn={onHover} onPress={onPick} style={frame}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: active }} onHoverIn={onHover} onPress={onPick} style={frame}>
+      {children}
+      {busy ? <Spinner /> : active && hints ? <Kbd label="↵" /> : null}
+    </Pressable>
+  );
+}
+
+function JumpRow({ item, query, ...option }: RowProps): ReactNode {
+  return (
+    <JumpOption label={item.crumbs.join(', ')} {...option}>
       <View style={styles.lead}><Lead item={item} /></View>
       <Row weight={1} minWidth={0} align="center" gap={8}>
         <Crumbs crumbs={item.crumbs} query={query} />
         {item.payload.sub === null ? null : <Text size="md" color="secondary" numberOfLines={1} style={SHRINK}><Marked text={item.payload.sub} query={query} /></Text>}
       </Row>
       {item.payload.at === undefined ? null : <Ago at={item.payload.at} />}
-      {busy ? <Spinner /> : active && hints ? <Kbd label="↵" /> : null}
-    </Pressable>
+    </JumpOption>
   );
 }
 
