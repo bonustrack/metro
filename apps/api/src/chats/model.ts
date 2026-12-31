@@ -175,7 +175,7 @@ export function lastMessagePreview(keys: ChatKeys, row: ChatRow, raw: LastMessag
   try {
     const body = openSecret(keys.seal, row.owner, `${row.id}/${raw.id}`, raw.body, 'chat');
     const text = previewTextOf(raw.role, body, (words) => withChatLinks(words, ({ id }) => linkWords(titleOf(id))));
-    return text === null ? null : { role: raw.role, author: isRecord(body) && 'via' in viaOf(body) ? null : raw.author, text };
+    return text === null ? null : { role: raw.role, author: isRecord(body) && 'via' in viaOf(body) ? null : raw.author, text, ...(raw.agent === null || raw.agent === row.agent ? {} : { agent: raw.agent }) };
   } catch {
     log.warn({ chat: row.id, message: raw.id }, 'chats: a last message preview could not be opened');
     return null;

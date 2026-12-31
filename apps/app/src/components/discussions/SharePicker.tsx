@@ -8,8 +8,9 @@ import type { MenuSide } from '../Dropdown.js';
 import { Icon, type IconName } from '../Icon.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import { PickerFrame, PickLoading, PickNote, PickRow, RowText } from './PickerParts.js';
+import { useAgentChoices } from '../../lib/agent-choices.js';
 import { saveChat } from '../../lib/chat-queries.js';
-import { draftChange, draftOf, shareMatches, toggledShare, type ShareDraft, type ShareMatch } from '../../lib/chat-share.js';
+import { draftChange, draftOf, shareMatches, toggledShare, type AgentChoice, type ShareDraft, type ShareMatch } from '../../lib/chat-share.js';
 import { useRolesQuery } from '../../lib/people-queries.js';
 import { queryError, useOrganizationQuery } from '../../lib/queries.js';
 import { NO_SHRINK } from '../../lib/style.js';
@@ -53,10 +54,16 @@ export function ShareGlyph({ name }: { name: IconName }): ReactNode {
   );
 }
 
+function MatchFace({ match }: { match: ShareMatch }): ReactNode {
+  if (match.kind === 'agent') return <AgentAvatar seed={match.seed} src={match.picture} size={AVATAR_SIZE.row} />;
+  if (match.kind === 'member') return <AgentAvatar seed={match.id} src={match.picture} size={AVATAR_SIZE.row} />;
+  return <ShareGlyph name={KIND_ICON[match.kind]} />;
+}
+
 function Match({ match, onPress }: { match: ShareMatch; onPress: () => void }): ReactNode {
   return (
     <PickRow label={match.kind === 'member' ? match.label : `${match.label}, ${match.note}`} checked={match.checked} role="checkbox" onPress={onPress}>
-      {match.kind === 'member' ? <AgentAvatar seed={match.id} src={match.picture} size={AVATAR_SIZE.row} /> : <ShareGlyph name={KIND_ICON[match.kind]} />}
+      <MatchFace match={match} />
       <RowText text={match.label} />
     </PickRow>
   );
@@ -72,20 +79,26 @@ function State({ chat, loaded, error, empty, typed }: { chat: Chat; loaded: bool
   return error === null ? <PickLoading /> : <PickNote danger text={`Could not read the members. ${queryError(error, 'metro.box did not answer.')}`} />;
 }
 
+const NO_AGENTS: readonly AgentChoice[] = [];
+
 interface SharePickerProps {
   chat: Chat;
   edit: ShareEdit;
+  agents?: readonly AgentChoice[];
   side: MenuSide;
   room: number;
   width: number;
 }
 
-export function SharePicker({ chat, edit, side, room, width }: SharePickerProps): ReactNode {
+const placeholderOf = (chat: Chat, agents: number): string =>
+  chat.share ? 'Search, or type an email address' : `Search ${agents > 0 ? 'agents, ' : ''}members and roles`;
+
+export function SharePicker({ chat, edit, agents = NO_AGENTS, side, room, width }: SharePickerProps): ReactNode {
   const { data, error } = useOrganizationQuery();
   const roles = useRolesQuery().data ?? [];
   const [query, setQuery] = useState('');
   const [lead] = useState(() => edit.draft);
-  const shown = shareMatches(chat, { members: data?.members ?? [], roles }, edit.draft, lead, query);
+  const shown = shareMatches(chat, { agents, members: data?.members ?? [], roles }, edit.draft, lead, query);
   const submit = (): void => {
     const [only, more] = shown;
     if (only === undefined || more !== undefined || query.trim() === '') return;
@@ -93,9 +106,13 @@ export function SharePicker({ chat, edit, side, room, width }: SharePickerProps)
     setQuery('');
   };
   return (
-    <PickerFrame name="chat-share-search" placeholder={chat.share ? 'Search, or type an email address' : 'Search members and roles'} query={query} onQuery={setQuery} onSubmit={submit} side={side} room={room} width={width}>
+    <PickerFrame name="chat-share-search" placeholder={placeholderOf(chat, agents.length)} query={query} onQuery={setQuery} onSubmit={submit} side={side} room={room} width={width}>
       {shown.map((match) => <Match key={`${match.kind}:${match.id}`} match={match} onPress={() => { edit.toggle(match); }} />)}
       <State chat={chat} loaded={data !== undefined} error={error} empty={shown.length === 0} typed={query.trim() !== ''} />
     </PickerFrame>
   );
+}
+
+export function MembersPicker(props: Omit<SharePickerProps, 'agents'>): ReactNode {
+  return <SharePicker {...props} agents={useAgentChoices(props.chat)} />;
 }

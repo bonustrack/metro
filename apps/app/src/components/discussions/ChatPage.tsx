@@ -42,6 +42,7 @@ import { ChannelDock } from './ChannelDock.js';
 import { channelRows } from './ChannelRows.js';
 import { ChatDock } from './ChatDock.js';
 import { ChatLayout } from './ChatLayout.js';
+import type { SidebarProps } from './ChatSidebar.js';
 import { feedChange, feedRows, liveOf, workerStop, type Answers } from './FeedRows.js';
 
 interface ConversationProps {
@@ -55,12 +56,12 @@ interface ConversationProps {
 function useMentionPeople(page: Page, { serverOf, face }: Directory): MentionChoice[] {
   const { data } = useOrganizationQuery();
   const { chat, people } = page;
-  const agent = face(chat.agent);
   const name = serverOf(chat.agent)?.name ?? null;
   return useMemo(() => {
     const organization = data === undefined ? null : data.members.map((member) => ({ id: member.userId, name: member.name, email: member.email, picture: member.picture }));
-    return mentionChoices({ chat, people, organization, agent: { name, seed: agent.seed, avatar: agent.avatar }, me: activeAccount()?.user.id ?? null });
-  }, [chat, people, data, name, agent]);
+    const agents = chat.agents.filter((id) => id !== chat.agent).map((id) => ({ id, ...face(id) }));
+    return mentionChoices({ chat, people, organization, agent: { ...face(chat.agent), name }, agents, me: activeAccount()?.user.id ?? null });
+  }, [chat, people, data, name, face]);
 }
 
 function useSearchHistory(page: Page, talk: Conversation) {
@@ -110,6 +111,12 @@ function PageDock({ page, channel, directory, gate, mentions, answers, notice }:
   return <ChatDock chat={chat.id} project={chat.tags.project} agentId={chat.agent} agent={directory.face(chat.agent)} talk={talk} gate={gate} people={mentions} above={above} onSend={talk.actions.send} />;
 }
 
+function sidebarOf(page: Page, { face, ...rest }: Pick<Directory, 'face'> & Pick<SidebarProps, 'workers' | 'current' | 'stop'>): SidebarProps {
+  const { chat, people, messages, spend, models, channel } = page;
+  const agents = chat.agents.map((id) => ({ id, face: face(id) }));
+  return { chat, people, agents, agentId: chat.agent, tokens: chatTokens(messages, rest.workers), spend, models, names: modelNames(messages), budget: channel?.budget ?? null, ...rest };
+}
+
 function Conversation({ page, directory, worker: asked, message, fetching }: ConversationProps): ReactNode {
   const { chat } = page;
   const { face, serverOf } = directory;
@@ -140,8 +147,7 @@ function Conversation({ page, directory, worker: asked, message, fetching }: Con
   const rows = worker === undefined ? rowsOf({ page, people: history.people, feed, channel, directory, answers }) : null;
   const gate = useReachableGate(gateOf(chat, serverOf(chat.agent), status));
   const dock = worker === undefined ? <PageDock page={page} channel={channel} directory={directory} gate={gate} mentions={mentions} answers={answers} notice={<LinkNotice state={linkState} />} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={stop} />;
-  const agents = chat.agents.map((id) => ({ id, face: face(id) }));
-  const sidebar = { chat, people: page.people, agents, agentId: chat.agent, workers, current: worker ?? null, stop, tokens: chatTokens(page.messages, workers), spend: page.spend, models: page.models, names: modelNames(page.messages) };
+  const sidebar = sidebarOf(page, { face, workers, current: worker ?? null, stop });
   const layout = (
     <WorkerScope workers={workers} worker={worker}>
       <ChatLayout narrow={narrow} sideOpen={sideOpen} top={top(worker !== undefined, sideOpen, toggleSide)} main={main} rows={rows} place={place} dock={dock} sidebar={sidebar} />

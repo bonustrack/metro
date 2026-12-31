@@ -53,6 +53,7 @@ const litStyle = (color: string): ViewStyle => ({ backgroundColor: color, border
 
 export const MarkUnreadContext = createContext<(() => void) | null>(null);
 export const ReportContext = createContext<((message: string) => void) | null>(null);
+export const ReplyToContext = createContext<((message: string) => void) | null>(null);
 export const MessageLinkContext = createContext<{ chat: string; lit: string | null } | null>(null);
 
 function useMessageLink(message: string): { link: MenuItem[]; lit: ViewStyle | null } {
@@ -60,6 +61,11 @@ function useMessageLink(message: string): { link: MenuItem[]; lit: ViewStyle | n
   const palette = useKitPalette();
   const link: MenuItem[] = links === null || isOutgoing(message) ? [] : [{ label: 'Copy message link', icon: 'link', onSelect: () => { copyText(messageLink(links.chat, message)).catch(logError('copy')); } }];
   return { link, lit: links?.lit === message ? litStyle(hoverColor(palette)) : null };
+}
+
+function useReplyTo(message: string, reply: boolean): MenuItem[] {
+  const to = useContext(ReplyToContext);
+  return to === null || !reply ? [] : [{ label: 'Reply', icon: 'chat', onSelect: () => { to(message); } }];
 }
 
 interface MessageMenuProps {
@@ -74,12 +80,13 @@ export function MessageMenu({ message, text, reply, style, children }: MessageMe
   const [at, setAt] = useState<ContextMenuPoint | null>(null);
   const unread = useContext(MarkUnreadContext);
   const report = useContext(ReportContext);
+  const answer = useReplyTo(message, reply === true);
   const { link, lit } = useMessageLink(message);
   const words = text?.trim() ?? '';
   const copy: MenuItem[] = words === '' ? [] : [{ label: 'Copy', icon: 'copy', onSelect: () => { copyText(words).catch(logError('copy')); } }];
   const mark: MenuItem[] = unread === null ? [] : [{ label: 'Mark as unread', icon: 'mail', onSelect: unread }];
   const flag: MenuItem[] = report === null || reply !== true || words === '' ? [] : [{ label: 'Report', icon: 'flag', onSelect: () => { report(message); } }];
-  const items = [...copy, ...link, ...mark, ...flag];
+  const items = [...answer, ...copy, ...link, ...mark, ...flag];
   return (
     <>
       <Frame open={items.length === 0 ? undefined : setAt} style={[style, lit]}>{children}</Frame>

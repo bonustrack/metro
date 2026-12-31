@@ -7,6 +7,7 @@ import type { StoredTalk } from '../../lib/chat-channel-view.js';
 import { useStable } from '../../lib/use-stable.js';
 import { AgentClosedContext } from './AgentClosed.js';
 import { ChatFileContext } from './ChatFiles.js';
+import { ReplyToContext } from './MessageMenu.js';
 import { ChatBoxContext } from './ServerApproval.js';
 
 interface BoxProps {
@@ -15,16 +16,19 @@ interface BoxProps {
 }
 
 function Boxed({ room, agent, children }: BoxProps & { room: AgentRoom }): ReactNode {
-  const { chat, serverOf, decide } = room;
+  const { chat, serverOf, decide, reply } = room;
   const server = serverOf(agent);
   const host = boxOf(server);
   const status = useBoxStatus(host);
   const reads = chat.access === 'read';
   const live = status === undefined ? undefined : status.state === 'live';
   const box = useMemo(() => ({ host: reads ? null : host, agent, live, decide: (approval: string, allow: boolean, quote?: string) => decide(agent, approval, allow, quote) }), [reads, host, agent, live, decide]);
+  const replyTo = useMemo(() => (reads ? null : (message: string) => { reply({ message, agent }); }), [reads, reply, agent]);
   return (
     <ChatBoxContext.Provider value={box}>
-      <AgentClosedContext.Provider value={closedWhy(gateOf(chat, server, status))}>{children}</AgentClosedContext.Provider>
+      <AgentClosedContext.Provider value={closedWhy(gateOf(chat, server, status))}>
+        <ReplyToContext.Provider value={replyTo}>{children}</ReplyToContext.Provider>
+      </AgentClosedContext.Provider>
     </ChatBoxContext.Provider>
   );
 }

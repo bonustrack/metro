@@ -15,9 +15,10 @@ import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import type { AgentFace } from './ChatMessages.js';
 import { SideSection } from './ChatSideSection.js';
 import { EditPen } from './PickerParts.js';
-import { ShareGlyph, SharePicker, useShareEdit } from './SharePicker.js';
+import { MembersPicker, ShareGlyph, useShareEdit } from './SharePicker.js';
 import { orgChoiceOf } from '../../lib/chat-share.js';
-import { useOrganizationQuery } from '../../lib/queries.js';
+import { useOrganizationQuery, useServersQuery } from '../../lib/queries.js';
+import { faceOf } from '../../lib/chat-room.js';
 import { SHRINK } from '../../lib/style.js';
 
 export const MEMBER_ROW = 36;
@@ -79,18 +80,20 @@ export function ChatMembers({ chat, people, agents, corner }: { chat: Chat; peop
   const edit = useShareEdit(chat);
   const organization = useOrganizationQuery().data;
   const [width, setWidth] = useState(0);
+  const servers = useServersQuery().data;
   const { members, roles, guests } = edit.draft;
+  const inChat = edit.draft.agents.map((id) => agents.find((one) => one.id === id) ?? { id, face: faceOf(servers?.find((one) => one.id === id), id) });
   const personOf = (id: string): ChatPerson | undefined => people.find((one) => one.id === id) ?? organization?.members.filter((one) => one.userId === id).map((one) => ({ id, name: one.name, email: one.email, picture: one.picture }))[0];
-  const menu = (_close: () => void, room: number, side: MenuSide): ReactNode => <SharePicker chat={chat} edit={edit} side={side} room={room} width={width} />;
+  const menu = (_close: () => void, room: number, side: MenuSide): ReactNode => <MembersPicker chat={chat} edit={edit} side={side} room={room} width={width} />;
   const pen = (over: boolean, left: () => void): ReactNode => <EditPen label="Edit members" over={over} menu={menu} onClose={() => { left(); edit.closed(); }} />;
   const org = orgChoiceOf(chat);
   const reads = (access: ChatAccess | undefined): MemberMark | null => (access === 'read' && org !== 'write' ? READS : null);
   return (
     <View onLayout={(event) => { setWidth(event.nativeEvent.layout.width); }}>
       <Column gap={10}>
-        <SideSection id="members" icon="users" label="Members" count={members.length + 1 + agents.length + guests.length} action={chat.manage ? pen : undefined} corner={corner}>
+        <SideSection id="members" icon="users" label="Members" count={members.length + 1 + inChat.length + guests.length} action={chat.manage ? pen : undefined} corner={corner}>
           <Column>
-            {agents.map(agentRow)}
+            {inChat.map(agentRow)}
             {ownerRow(chat.createdBy, personOf(chat.createdBy))}
             {members.map((id) => <Member key={id} face={face(id, personOf(id)?.picture)} name={personName(personOf(id))} marks={[reads(chat.readers.includes(id) ? 'read' : 'write')]} />)}
             {guests.map((email) => {

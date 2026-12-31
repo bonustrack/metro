@@ -10,14 +10,23 @@ interface Picked {
   checked: boolean;
 }
 
-export type ShareMatch = (Picked & { kind: 'member'; picture: string | null }) | (Picked & { kind: 'role' | 'guest' });
+export type ShareMatch = (Picked & { kind: 'agent'; seed: string; picture: string | null }) | (Picked & { kind: 'member'; picture: string | null }) | (Picked & { kind: 'role' | 'guest' });
+
+export interface AgentChoice {
+  id: string;
+  name: string;
+  seed: string;
+  avatar: string | null;
+}
 
 export interface ShareChoices {
+  agents?: readonly AgentChoice[];
   members: readonly Member[];
   roles: readonly OrgRole[];
 }
 
 export interface ShareDraft {
+  agents: string[];
   members: string[];
   roles: string[];
   guests: string[];
@@ -34,6 +43,7 @@ const peopleCount = (count: number): string => (count === 1 ? '1 person' : `${St
 export const roleNote = (role: Pick<OrgRole, 'members'> | undefined): string => (role === undefined ? 'Role' : `Role · ${peopleCount(role.members.length)}`);
 
 export const draftOf = (chat: Chat): ShareDraft => ({
+  agents: chat.agents,
   members: chat.members.filter((id) => id !== chat.createdBy),
   roles: chat.roles.map((role) => role.id),
   guests: chat.guests.map((guest) => guest.email),
@@ -52,24 +62,31 @@ function guestMatches(chat: Chat, members: readonly Member[], draft: ShareDraft,
 
 const leadFirst = <T extends ShareMatch>(matches: T[], lead: readonly string[]): [T[], T[]] => [matches.filter((match) => lead.includes(match.id)), matches.filter((match) => !lead.includes(match.id))];
 
-export function shareMatches(chat: Chat, { members, roles }: ShareChoices, draft: ShareDraft, lead: ShareDraft, typed: string): ShareMatch[] {
+export function shareMatches(chat: Chat, { agents = [], members, roles }: ShareChoices, draft: ShareDraft, lead: ShareDraft, typed: string): ShareMatch[] {
   const query = typed.trim().toLowerCase();
   const has = (text: string | null): boolean => text !== null && text.toLowerCase().includes(query);
+  const bots: ShareMatch[] = agents
+    .filter((agent) => has(agent.name))
+    .map((agent) => ({ kind: 'agent', id: agent.id, label: agent.name, note: 'Agent', seed: agent.seed, picture: agent.avatar, checked: draft.agents.includes(agent.id) }));
   const groups: ShareMatch[] = (chat.roleSharing ? roles : [])
     .filter((role) => role.builtin === null && has(role.name))
     .map((role) => ({ kind: 'role', id: role.id, label: role.name, note: roleNote(role), checked: draft.roles.includes(role.id) }));
   const people: ShareMatch[] = members
     .filter((member) => member.userId !== chat.createdBy && (has(member.name) || has(member.email)))
     .map((member) => ({ kind: 'member', id: member.userId, label: memberLabel(member), note: member.name === null ? 'Member' : (member.email ?? 'Member'), picture: member.picture, checked: draft.members.includes(member.userId) }));
+  const [inBots, otherBots] = leadFirst(bots, lead.agents);
   const [inGroups, otherGroups] = leadFirst(groups, lead.roles);
   const [inPeople, otherPeople] = leadFirst(people, lead.members);
   const [inGuests, otherGuests] = leadFirst(guestMatches(chat, members, draft, lead, query), lead.guests);
-  return [...inPeople, ...inGroups, ...inGuests, ...otherGroups, ...otherPeople, ...otherGuests];
+  return [...inBots, ...inPeople, ...inGroups, ...inGuests, ...otherBots, ...otherGroups, ...otherPeople, ...otherGuests];
 }
 
 const flipped = (list: readonly string[], id: string): string[] => (list.includes(id) ? list.filter((one) => one !== id) : [...list, id]);
 
+const oneLeft = (next: string[], now: string[]): string[] => (next.length === 0 ? now : next);
+
 export const toggledShare = (draft: ShareDraft, match: Pick<ShareMatch, 'kind' | 'id'>): ShareDraft => ({
+  agents: match.kind === 'agent' ? oneLeft(flipped(draft.agents, match.id), draft.agents) : draft.agents,
   members: match.kind === 'member' ? flipped(draft.members, match.id) : draft.members,
   roles: match.kind === 'role' ? flipped(draft.roles, match.id) : draft.roles,
   guests: match.kind === 'guest' ? flipped(draft.guests, match.id) : draft.guests,
@@ -80,6 +97,7 @@ const same = (a: readonly string[], b: readonly string[]): boolean => a.length =
 export function draftChange(chat: Chat, draft: ShareDraft): ChatChange | null {
   const now = draftOf(chat);
   const change: ChatChange = {
+    ...(same(now.agents, draft.agents) ? {} : { agents: draft.agents }),
     ...(same(now.members, draft.members) ? {} : { members: draft.members }),
     ...(same(now.roles, draft.roles) ? {} : { roles: draft.roles.map((id) => ({ id, access: chat.roles.find((role) => role.id === id)?.access ?? 'write' })) }),
     ...(same(now.guests, draft.guests) ? {} : { guests: draft.guests.map((email) => ({ email, access: chat.guests.find((guest) => guest.email === email)?.access ?? 'read' })) }),

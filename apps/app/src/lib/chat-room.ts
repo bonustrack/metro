@@ -25,6 +25,7 @@ export interface AgentRoom {
   chat: Chat;
   serverOf: (agent: string) => Server | undefined;
   decide: DecideAs;
+  reply: (to: Replying) => void;
 }
 
 export const AgentRoomContext = createContext<AgentRoom | null>(null);

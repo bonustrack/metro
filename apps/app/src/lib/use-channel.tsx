@@ -68,7 +68,7 @@ export function useChannel(page: ChatPage, directory: Directory): Channel {
   const reads = chat.access === 'read';
   const client = useQueryClient();
   const sender = useChannelSender(chat.id, directory);
-  const { say, send } = sender;
+  const { say, send, reply } = sender;
   const seat = useMemo(() => (several ? { agent: chat.agent, say: (text: string) => say(chat.agent, text) } : NO_SEAT), [several, chat.agent, say]);
   const host = directory.hostOf(chat.agent);
   const watching = useWatching(reads ? host : null, page.watch);
@@ -89,7 +89,7 @@ export function useChannel(page: ChatPage, directory: Directory): Channel {
     const talk = talks.find((one) => one.agent === agent)?.talk;
     return talk === undefined ? decideOn(client, directory.hostOf(agent), { approval, allow, quote }, (goOn) => say(agent, goOn)) : talk.actions.decide(approval, allow, quote);
   });
-  const room = useMemo(() => (several ? { chat, serverOf: directory.serverOf, decide } : null), [several, chat, directory, decide]);
+  const room = useMemo(() => (several ? { chat, serverOf: directory.serverOf, decide, reply } : null), [several, chat, directory, decide, reply]);
   const talk = useMemo(() => (several ? joinTalks(base, talks, outboxView(page.messages, outgoing), send) : base), [several, base, talks, page.messages, outgoing, send]);
   const followed = [...busy].filter((agent) => agent !== chat.agent).slice(0, TALKS_MAX).map((agent) => <FollowedAgent key={agent} page={page} agent={agent} host={directory.hostOf(agent)} say={say} onTalk={onTalk} />);
   return { talk, talks, waiting: watching.waiting, sender, room, followed };

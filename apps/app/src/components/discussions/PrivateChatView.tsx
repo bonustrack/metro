@@ -204,7 +204,7 @@ export function PrivateChatView({ session, onClose }: { session: PrivateChatSess
   const main = worker === undefined ? null : <WorkerBody chat="" live={live} agent={agent} />;
   const questions = <QuestionDock talk={talk} people={people} guests={NO_GUESTS} onReply={actions.answer} onPost={actions.answerPost} />;
   const dock = worker === undefined ? <PrivateDock agentId={session.server.id} agent={agent} state={state} gate={gate} above={questions} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={stop} />;
-  const sidebar: SidebarProps = { chat: null, people, agents: [{ id: session.server.id, face: agent }], agentId: session.server.id, workers, current: worker ?? null, stop, tokens: chatTokens(messages, workers), spend: null, models: modelsOf(talk), names: modelNames(messages) };
+  const sidebar: SidebarProps = { chat: null, people, agents: [{ id: session.server.id, face: agent }], agentId: session.server.id, workers, current: worker ?? null, stop, tokens: chatTokens(messages, workers), spend: null, models: modelsOf(talk), names: modelNames(messages), budget: null };
   return (
     <PrivateContexts session={session} state={state} closed={gate.kind === 'closed' ? gate.why : null} onWorker={setAsked}>
       <WorkerStack on={stacked} worker={asked} chat="" top={(open, onSide) => top(true, open, onSide)} agent={agent} live={live} stop={stop} sidebar={sidebar}>
