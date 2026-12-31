@@ -5,7 +5,7 @@ import { failureText, isNotMigrated } from '@metro-labs/connectors/db/errors';
 import type { McpDeps } from './deps.js';
 import { settleEvents, waitingEvents } from './events.js';
 
-type InboxDeps = Pick<McpDeps, 'key' | 'store' | 'events' | 'calls' | 'inboxWatch' | 'now' | 'inboxHoldMs'>;
+type InboxDeps = Pick<McpDeps, 'key' | 'store' | 'toolLists' | 'events' | 'calls' | 'inboxWatch' | 'now' | 'inboxHoldMs'>;
 
 let quiet = false;
 
@@ -33,8 +33,17 @@ async function held(deps: InboxDeps, identity: AgentKeyRow, hold: AbortSignal, w
   return [];
 }
 
+async function settle(deps: InboxDeps, identity: AgentKeyRow, settled: McpSettled[]): Promise<void> {
+  if (settled.length === 0) return;
+  try {
+    await settleEvents(deps, identity, settled);
+  } catch (err) {
+    if (!isNotMigrated(err)) throw new Error(failureText(err));
+  }
+}
+
 export async function inboxFor(deps: InboxDeps, identity: AgentKeyRow, settled: McpSettled[], signal: AbortSignal): Promise<McpConnectorEvent[]> {
-  if (settled.length > 0) await quietly(() => settleEvents(deps, identity, settled));
+  await settle(deps, identity, settled);
   const hold = AbortSignal.any([signal, AbortSignal.timeout(deps.inboxHoldMs)]);
   const first = await quietly(() => waitingEvents(deps, identity));
   if (first !== null && first.length > 0) return first;

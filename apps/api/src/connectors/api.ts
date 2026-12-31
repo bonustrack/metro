@@ -17,7 +17,7 @@ import type { CatalogueDeps } from '@metro-labs/connectors/catalogue-auth';
 import { callbackLocation } from './sign-in.js';
 import { copyConnector, type CopyDeps } from './copy.js';
 import { callerOf } from '../server-route.js';
-import { mayConnector, type Access, type AccessReader } from '../roles/access.js';
+import { mayAgent, mayConnector, type Access, type AccessReader } from '../roles/access.js';
 
 const PREFIX = '/api/connectors';
 const BODY_MAX = 1024 * 1024;
@@ -130,7 +130,11 @@ const ROUTES: Record<string, (c: Context) => Promise<unknown>> = {
   'PUT agent': (c) => assignConnector(c.deps, c.caller, c.id, c.agent, c.body),
   'PUT agent-policy': (c) => updateConnectorAgentPolicy(c.deps, c.caller, c.id, c.agent, c.body),
   'PUT agent-events': (c) => updateConnectorAgentEvents(c.deps, c.caller, c.id, c.agent, c.body),
-  'GET agent-people': (c) => connectorPeople(c.deps, c.caller.owner, shown(c), c.agent),
+  'GET agent-people': (c) => {
+    const id = shown(c);
+    if (!mayAgent(c.access, c.agent)) throw new ApiError('no such agent', 404);
+    return connectorPeople(c.deps, c.caller.owner, id, c.agent);
+  },
   'DELETE agent': (c) => unassignConnector(c.deps, c.caller, c.id, c.agent),
 };
 

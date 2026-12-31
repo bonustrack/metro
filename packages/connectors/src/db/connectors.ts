@@ -126,11 +126,12 @@ function checkEvents(offered: RemoteEvent[], boxed: boolean, held: string[], wan
 }
 
 function sendersFor(offered: RemoteEvent[], held: AssignmentRow, wanted: string[]): string {
-  const before = offered.filter((event) => eventNamesOf(held.events).includes(event.name));
+  const names = eventNamesOf(held.events);
+  const before = offered.filter((event) => names.includes(event.name));
   const after = offered.filter((event) => wanted.includes(event.name));
   const named = (event: RemoteEvent): boolean => event.sender !== undefined;
-  if (held.senders === NOBODY_LIST && after.length > 0 && !after.some(named)) return ANYONE_LIST;
-  if (held.senders === ANYONE_LIST && before.length > 0 && !before.some(named) && (after.length === 0 || after.some(named))) return NOBODY_LIST;
+  if (held.senders === NOBODY_LIST && after.length > 0 && after.length === new Set(wanted).size && !after.some(named)) return ANYONE_LIST;
+  if (held.senders === ANYONE_LIST && names.length > 0 && !before.some(named) && (after.length === 0 || after.some(named))) return NOBODY_LIST;
   return held.senders;
 }
 

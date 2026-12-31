@@ -2,7 +2,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { and, eq } from 'drizzle-orm';
 import { MCP_PATHS, mcpInboxOf } from '@metro-labs/http/mcp-server-protocol';
 import { connectorAgents } from '@metro-labs/connectors/db/schema';
+import { saveToolListing } from '@metro-labs/connectors/db/connector-tools';
 import { reconcileSubscriptions } from '../src/subscriptions.ts';
+import { ToolLists } from '../src/tool-lists.ts';
 import { CHAT_EVENT, startEventsServer, type FakeEventsServer } from './events-server.ts';
 import { addConnector, assign, enrollAgent, headerSecret, PGLITE_START_MS, rewrite, signed, startApp, testDb, type TestAgent, type TestApp, type TestDb } from './helpers.ts';
 
@@ -59,6 +61,22 @@ describe('the chat of a connector event', () => {
     await vendor.deliver(vendor.only(), { eventId: 'm2', data: { ...data, chat: { id: 'bad\nid' } } });
     const got = mcpInboxOf(await (await ask(agent, MCP_PATHS.inbox, {})).json());
     expect(got.map((event) => [event.eventId, event.chat])).toEqual([['m1', '-100777'], ['m2', undefined]]);
+  });
+
+  test('is not given for a connector that cannot write there, so an approval link goes to another chat', async () => {
+    const data = { chat: { id: '-100777' }, from: { id: '42' }, message: { id: '7' }, text: 'hello', senderVerified: true };
+    const chatsOf = async (eventId: string): Promise<unknown[]> => {
+      await vendor.deliver(vendor.only(), { eventId, data });
+      return mcpInboxOf(await (await ask(agent, MCP_PATHS.inbox, {})).json()).map((event) => [event.eventId, event.chat]);
+    };
+    await reconcileSubscriptions(app.deps);
+    await held.db.update(connectorAgents).set({ policy: JSON.stringify({ write: 'deny' }) }).where(eq(connectorAgents.agent, agent.row.agent));
+    expect(await chatsOf('m1')).toEqual([['m1', undefined]]);
+    await held.db.update(connectorAgents).set({ policy: null }).where(eq(connectorAgents.agent, agent.row.agent));
+    expect(await chatsOf('m2')).toEqual([['m2', '-100777']]);
+    await saveToolListing(held.db, CONNECTOR, { tools: [{ name: 'read', title: 'Read', description: '', readOnly: true }], icons: [], events: null, listedAt: START, failure: null, failedAt: 0 });
+    app.deps.toolLists = new ToolLists(() => held.db, () => START);
+    expect(await chatsOf('m3')).toEqual([['m3', undefined]]);
   });
 });
 

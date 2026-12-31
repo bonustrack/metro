@@ -107,6 +107,19 @@ describe('POST /v1/inbox', () => {
     expect(await recorded(1)).toHaveLength(1);
   });
 
+  test('an outcome Metro could not write is a failure, so the box keeps it, sends it again and hears the event once', async () => {
+    await vendor.deliver(vendor.only(), { eventId: 'm1', data: mail() });
+    const settled = [{ id: (await poll())[0]?.id ?? '', outcome: 'delivered' }];
+    const { settle } = app.deps.events;
+    app.deps.events.settle = () => Promise.reject(new Error('the database is away'));
+    clock += EVENT_REDELIVER_MS + 1;
+    expect((await post(app, agent, { settled })).status).toBe(503);
+    app.deps.events.settle = settle;
+    clock += 1;
+    expect(await poll(agent, settled)).toEqual([]);
+    expect((await recorded(1)).map((call) => call.outcome)).toEqual(['delivered']);
+  });
+
   test('an event the box took while messages are paused is recorded as dropped, and never sent again', async () => {
     await vendor.deliver(vendor.only(), { eventId: 'm1', data: mail() });
     const first = await poll();
@@ -140,12 +153,24 @@ describe('POST /v1/inbox', () => {
     expect((await recorded(1))[0]).toMatchObject({ kind: 'event', outcome: 'dropped_unassigned', connectorKey: CONNECTOR, connectorName: null });
   });
 
+  test('an event is judged again when it is handed over: who can write and which events are on may have changed since', async () => {
+    const set = (values: { events?: string; senders?: string }) => held.db.update(connectorAgents).set(values).where(eq(connectorAgents.agent, agent.row.agent));
+    for (const eventId of ['m1', 'm2']) await vendor.deliver(vendor.only(), { eventId, data: mail(eventId === 'm1' ? 'gone@example.com' : 'boss@example.com') });
+    await set({ senders: JSON.stringify(['boss@example.com']) });
+    expect((await poll()).map((event) => event.eventId)).toEqual(['m2']);
+    expect((await recorded(1)).map((call) => call.outcome)).toEqual(['dropped_sender']);
+    await set({ events: '[]' });
+    clock += EVENT_REDELIVER_MS + 1;
+    expect(await poll()).toEqual([]);
+    expect((await recorded(2)).map((call) => call.outcome).sort()).toEqual(['dropped_sender', 'dropped_unassigned']);
+    expect((await events()).map((row) => row.body)).toEqual([null, null]);
+  });
+
   test('two requests for one agent at once hand each event over, and settling twice records it once', async () => {
     await vendor.deliver(vendor.only(), { eventId: 'm1', data: mail() });
     const [a, b] = await Promise.all([poll(), poll()]);
     const got = [...a, ...b];
-    expect(got.length).toBeGreaterThanOrEqual(1);
-    expect(new Set(got.map((event) => event.id)).size).toBe(1);
+    expect(got).toHaveLength(1);
     const settled = [{ id: got[0]?.id ?? '', outcome: 'delivered' }];
     await Promise.all([poll(agent, settled), poll(agent, settled)]);
     expect(await recorded(1)).toHaveLength(1);

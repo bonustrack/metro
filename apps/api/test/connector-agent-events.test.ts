@@ -186,6 +186,23 @@ describe('turning event types on and off for one agent', () => {
     expect(await stored(TRACKER, SECOND)).toMatchObject({ senders: '["*"]' });
   });
 
+  test('a list that names nobody stays closed while an event the connector stopped offering is still on', async () => {
+    await view(await call('PUT', `/${TRACKER}/agents/${SECOND}`, {}));
+    await view(await put(TRACKER, SECOND, { events: ['item.created'] }));
+    await offer(TRACKER, [UPDATED]);
+    await view(await put(TRACKER, SECOND, { events: ['item.created', 'item.updated'] }));
+    expect((await stored(TRACKER, SECOND))?.senders).toBe('[]');
+  });
+
+  test('a list opened for an event without a sender closes when one with a sender joins, even if the first is no longer offered', async () => {
+    await view(await call('PUT', `/${TRACKER}/agents/${SECOND}`, {}));
+    await view(await put(TRACKER, SECOND, { events: ['item.updated'] }));
+    expect((await stored(TRACKER, SECOND))?.senders).toBe('["*"]');
+    await offer(TRACKER, [CREATED]);
+    await view(await put(TRACKER, SECOND, { events: ['item.created'] }));
+    expect((await stored(TRACKER, SECOND))?.senders).toBe('[]');
+  });
+
   test('a name the connector does not offer cannot be turned on, but one that is on can be kept or turned off', async () => {
     expect(await refused(await put(TRACKER, OURS, { events: ['item.deleted'] }), 400)).toBe('This connector does not offer "item.deleted".');
     expect(await refused(await put(TRACKER, OURS, { events: ['item.created', 'item.polled'] }), 400)).toBe('This connector does not offer "item.polled".');
