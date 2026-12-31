@@ -10,4 +10,5 @@ export const SECTION_ICONS: Record<ShellSectionId, IconName> = {
   memory: 'documentText',
   models: 'brain',
   organization: 'officeBuilding',
+  about: 'infoCircle',
 };

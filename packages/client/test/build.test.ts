@@ -4,7 +4,7 @@ import { buildInfo, localStamp } from '../src/build.js';
 const NOW = Date.parse('2026-09-17T10:00:00.000Z');
 const SHA = '22590e5b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f';
 
-describe('the build dot', () => {
+describe('build details in About', () => {
   test('a commit under half an hour old is fresh, and links to itself on GitHub', () => {
     const info = buildInfo(SHA, '2026-09-17T09:31:00.000Z', NOW);
     expect(info.sha).toBe('22590e5');

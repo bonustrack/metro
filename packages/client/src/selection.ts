@@ -20,6 +20,7 @@ export type Selection =
   | { kind: 'members' }
   | { kind: 'organization' }
   | { kind: 'menu' }
+  | { kind: 'about' }
   | { kind: 'machines' }
   | { kind: 'machine'; id: string; tab?: MachineTab; path?: string }
   | { kind: 'org-connectors' }

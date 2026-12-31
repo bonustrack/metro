@@ -9,7 +9,6 @@ import { location } from '@metro-labs/client/platform';
 import { type Selection } from '@metro-labs/client/selection';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { BootLoading } from './BootLoading.js';
-import { BuildDot } from './BuildDot.js';
 import { Login } from './Login.js';
 import { LegalPage } from './legal/LegalPage.js';
 import { OrganizationSetup } from './OrganizationSetup.js';
@@ -29,7 +28,6 @@ import { useSelection } from '../lib/route-hash.js';
 import { forgetPhonePush } from '../lib/phone-push.js';
 import { forgetLastScreen } from '../lib/last-screen.js';
 import { reopenLastScreen } from '../lib/reopen-screen.js';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type Phase = 'loading' | 'login' | 'organization' | 'reopening' | 'unlocked';
 
@@ -142,14 +140,12 @@ function MetroApp({ selection }: { selection: Selection }): ReactNode {
 export function Screen(): ReactNode {
   const palette = useKitPalette();
   const selection = useSelection();
-  const insets = useSafeAreaInsets();
   useEffect(followConnection, []);
   const legal = selection.kind === 'terms-of-use' || selection.kind === 'privacy-policy' || selection.kind === 'delete-account';
   const root = [styles.root, { backgroundColor: palette.bg }];
   return (
     <View style={root}>
       <BannerFrame>{legal ? <LegalPage kind={selection.kind} /> : <MetroApp selection={selection} />}</BannerFrame>
-      <BuildDot bottom={insets.bottom} />
     </View>
   );
 }

@@ -11,9 +11,17 @@ interface Follow {
   leftAt: number | null;
 }
 
+export async function appUpdateAvailable(): Promise<boolean> {
+  return (await checkForUpdateAsync()).isAvailable;
+}
+
+export async function applyAppUpdate(pending: boolean): Promise<void> {
+  if (!pending && !(await fetchUpdateAsync()).isNew) throw new Error('No new app update was downloaded.');
+  await reloadAsync();
+}
+
 async function download(follow: Follow): Promise<void> {
-  const found = await checkForUpdateAsync();
-  if (!found.isAvailable) return;
+  if (!(await appUpdateAvailable())) return;
   const fetched = await fetchUpdateAsync();
   if (fetched.isNew) follow.ready = true;
 }

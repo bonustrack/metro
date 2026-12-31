@@ -23,7 +23,15 @@ globalThis.fetch = (url) => {
   return Promise.resolve(new Response(JSON.stringify(scene.published), { status: scene.status }));
 };
 
-const { checkDevClient, APP_APK, DEV_CLIENT_APK, MAIN_RUNTIME_URL, OLD_DEV_CLIENT_TITLE, OLD_DEV_CLIENT_TEXT } = await import('./src/lib/dev-client.js');
+const { apkUpdateAvailable, canCheckApk, checkDevClient, installApk, APP_APK, DEV_CLIENT_APK, MAIN_RUNTIME_URL, OLD_DEV_CLIENT_TITLE, OLD_DEV_CLIENT_TEXT } = await import('./src/lib/dev-client.js');
+assert.equal(canCheckApk(), scene.reads);
+if (scene.failure !== null || !scene.published.runtime) await assert.rejects(apkUpdateAvailable());
+else assert.equal(await apkUpdateAvailable(), scene.alerts);
+assert.deepEqual(fetched, scene.reads ? [MAIN_RUNTIME_URL] : []);
+assert.deepEqual(alerts, []);
+if (!scene.reads) await installApk();
+assert.deepEqual(opened, []);
+fetched.length = 0;
 const failure = await checkDevClient().then(() => null, (err) => err.message);
 
 assert.equal(failure, scene.failure);
