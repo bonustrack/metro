@@ -37,7 +37,7 @@ function nowRow(page: FeedPage, talk: Conversation, me: string | null): { after:
   return { after: message.id, row: <SendNowRow key="now" ask={ask} own={isOwn(message, me)} /> };
 }
 
-function browserRow(chat: string, { host, status, reads, live }: Conversation): ReactElement | null {
+export function browserRow(chat: string, { host, status, reads, live }: Conversation): ReactElement | null {
   const id = live.view?.browser;
   if (host === null || !browserAllowed(status) || (!id && !live.browserEnded)) return null;
   return <BrowserRow key={`browser-${chat}`} host={host} reads={reads} chat={chat} id={id} />;

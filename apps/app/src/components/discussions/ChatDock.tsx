@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react';
 import type { SentModel } from '@metro-labs/core/chat';
-import type { Chat } from '@metro-labs/client/api/chats';
-import type { Server } from '@metro-labs/client/api/servers';
 import type { AgentFace } from './ChatMessages.js';
 import { draftOf, keepDraft } from '../../lib/chat-drafts.js';
 import { ownTexts } from '../../lib/chat-recall.js';
@@ -12,15 +10,14 @@ import { useComposerModel } from './composer-model.js';
 import { useSentModel } from './ModelPicker.js';
 import { fileMaxOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import type { Conversation } from '../../lib/chat-conversation.js';
-import { chatGate, skillsSourceOf, type ChatGate } from '../../lib/chat-queries.js';
+import { READ_ONLY } from '../../lib/chat-gate.js';
+import { skillsSourceOf, type ChatGate } from '../../lib/chat-queries.js';
 import { useChatEffort } from '../../lib/chat-effort.js';
 import { dockState } from '../../lib/chat-turn.js';
 import type { MentionChoice } from '../../lib/mention-menu.js';
 import { useSiblingChats } from '../../lib/chat-link-choices.js';
 import { WEB } from '../../lib/style.js';
 import { useIsTouch } from '../../lib/media.js';
-
-export const READ_ONLY: ChatGate = { kind: 'closed', why: 'You can read this chat. Only people with write access send messages.' };
 
 interface DockProps {
   chat: string;
@@ -71,7 +68,3 @@ export function ChatDock({ chat, project, agentId, agent, talk, gate, people, ab
     />
   );
 }
-
-export const gateOf = (chat: Chat, server: Server | undefined, status: Conversation['status']): ChatGate => (chat.access === 'read' ? READ_ONLY : chatGate(server, status));
-
-export const closedWhy = (gate: ChatGate): string | null => (gate.kind === 'closed' && gate !== READ_ONLY ? gate.why : null);

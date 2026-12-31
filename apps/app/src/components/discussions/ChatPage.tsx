@@ -1,12 +1,10 @@
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactElement, type ReactNode, useMemo, useState } from 'react';
 import type { ChatHistory } from '@metro-labs/client/api/chat-history';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { NotFoundError } from '@metro-labs/client/api/client';
 import type { ChatPage as Page } from '@metro-labs/client/api/chats';
-import type { Server } from '@metro-labs/client/api/servers';
 import { ErrorState } from '../ui/ErrorState.js';
 import { StateBlock } from '../ui/StateBlock.js';
-import type { AgentFace } from './ChatMessages.js';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { WorkerDock } from './WorkerView.js';
 import { WorkerBody, WorkerStack, WorkerSwipe, useWorkerStacked } from './WorkerLayers.js';
@@ -16,11 +14,14 @@ import { MessageSearch } from './MessageSearch.js';
 import { threadOrder } from '../../lib/chat-order.js';
 import { LinkNotice } from './LinkNotice.js';
 import { MessageLinkContext } from './MessageMenu.js';
-import { TopBar, faceOf, useFill, useSideOpen } from './ChatTop.js';
+import { TopBar, useFill, useSideOpen } from './ChatTop.js';
 import { QuestionDock } from './QuestionCard.js';
-import { useConversation, type Conversation } from '../../lib/chat-conversation.js';
-import { useWatching } from '../../lib/chat-watch.js';
-import { useChatQuery, useReachableGate } from '../../lib/chat-queries.js';
+import { isChannel, workerAgent, writerOf } from '../../lib/chat-channel-view.js';
+import type { Conversation } from '../../lib/chat-conversation.js';
+import { closedWhy, gateOf } from '../../lib/chat-gate.js';
+import { useChatQuery, useReachableGate, type ChatGate } from '../../lib/chat-queries.js';
+import { directoryOf, type Directory } from '../../lib/chat-room.js';
+import { useChannel, type Channel } from '../../lib/use-channel.js';
 import { useStickToBottom } from '../../lib/chat-scroll.js';
 import { chatView } from '../../lib/chat-scroll-kept.js';
 import { useEarlierMessages } from '../../lib/use-earlier-messages.js';
@@ -29,7 +30,6 @@ import { useLinkedMessage } from '../../lib/use-linked-message.js';
 import { useStable } from '../../lib/use-stable.js';
 import { chatTokens, modelNames } from '../../lib/chat-workers.js';
 import { answeredReplies } from '../../lib/chat-answered.js';
-import { NO_SEAT } from '../../lib/chat-turn.js';
 import { mentionChoices, type MentionChoice } from '../../lib/mention-menu.js';
 import { go } from '../../lib/nav.js';
 import { useStartWhenGone } from '../../lib/reopen-screen.js';
@@ -38,35 +38,29 @@ import { useDocumentTitle } from '../../lib/title.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { PHONE_PAD } from '../ui/sizes.js';
 import { ChatContexts } from './ChatContexts.js';
-import { ChatDock, closedWhy, gateOf } from './ChatDock.js';
+import { ChannelDock } from './ChannelDock.js';
+import { channelRows } from './ChannelRows.js';
+import { ChatDock } from './ChatDock.js';
 import { ChatLayout } from './ChatLayout.js';
-import { feedChange, feedRows, liveOf, workerStop } from './FeedRows.js';
+import { feedChange, feedRows, liveOf, workerStop, type Answers } from './FeedRows.js';
 
 interface ConversationProps {
   page: Page;
-  server: Server | undefined;
+  directory: Directory;
   worker: string | undefined;
   message: string | undefined;
   fetching: boolean;
 }
 
-function useMentionPeople(page: Page, server: Server | undefined, agent: AgentFace): MentionChoice[] {
+function useMentionPeople(page: Page, { serverOf, face }: Directory): MentionChoice[] {
   const { data } = useOrganizationQuery();
   const { chat, people } = page;
-  const name = server?.name ?? null;
+  const agent = face(chat.agent);
+  const name = serverOf(chat.agent)?.name ?? null;
   return useMemo(() => {
     const organization = data === undefined ? null : data.members.map((member) => ({ id: member.userId, name: member.name, email: member.email, picture: member.picture }));
     return mentionChoices({ chat, people, organization, agent: { name, seed: agent.seed, avatar: agent.avatar }, me: activeAccount()?.user.id ?? null });
   }, [chat, people, data, name, agent]);
-}
-
-const boxOf = (server: Server | undefined): string | null => (server?.kind === 'box' ? server.host : null);
-
-function useTalk(page: Page, server: Server | undefined): { talk: Conversation; waiting: boolean } {
-  const reads = page.chat.access === 'read';
-  const box = boxOf(server);
-  const watching = useWatching(reads ? box : null, page.watch);
-  return { talk: useConversation(page, reads ? watching.host : box, reads, NO_SEAT), waiting: watching.waiting };
 }
 
 function useSearchHistory(page: Page, talk: Conversation) {
@@ -79,18 +73,53 @@ function useSearchHistory(page: Page, talk: Conversation) {
     place.jump(message);
   };
   const count = history.messages.length - page.messages.length;
-  const feed = count === 0 ? talk : { ...talk, shown: { ...talk.shown, messages: threadOrder([...history.messages.slice(0, count), ...talk.shown.messages]) } };
+  const all = [...history.messages.slice(0, count), ...talk.shown.messages];
+  const feed = count === 0 ? talk : { ...talk, shown: { ...talk.shown, messages: isChannel(page.chat) ? all : threadOrder(all) } };
   return { earlier, history, feed, place, jump };
 }
 
-function Conversation({ page, server, worker: asked, message, fetching }: ConversationProps): ReactNode {
+interface FeedInput {
+  page: Page;
+  people: Page['people'];
+  feed: Conversation;
+  channel: Channel;
+  directory: Directory;
+  answers: Answers;
+}
+
+function rowsOf({ page, people, feed, channel, directory, answers }: FeedInput): ReactElement[] {
+  if (channel.room !== null) return channelRows({ page, people, talk: feed, talks: channel.talks, answers, directory });
+  return feedRows({ ...page, people }, feed, directory.face(page.chat.agent), answers, false, answeredReplies(page.messages, page.replyModels));
+}
+
+interface PageDockProps {
+  page: Page;
+  channel: Channel;
+  directory: Directory;
+  gate: ChatGate;
+  mentions: readonly MentionChoice[];
+  answers: Answers;
+  notice: ReactNode;
+}
+
+function PageDock({ page, channel, directory, gate, mentions, answers, notice }: PageDockProps): ReactNode {
   const { chat } = page;
+  const { talk } = channel;
+  if (channel.room !== null) return <ChannelDock page={page} channel={channel} directory={directory} people={mentions} notice={notice} />;
+  const above = <>{notice}<QuestionDock talk={talk} people={page.people} guests={chat.guests.map((guest) => guest.id)} onReply={answers.reply} onPost={answers.post} /></>;
+  return <ChatDock chat={chat.id} project={chat.tags.project} agentId={chat.agent} agent={directory.face(chat.agent)} talk={talk} gate={gate} people={mentions} above={above} onSend={talk.actions.send} />;
+}
+
+function Conversation({ page, directory, worker: asked, message, fetching }: ConversationProps): ReactNode {
+  const { chat } = page;
+  const { face, serverOf } = directory;
   const stacked = useWorkerStacked();
   const worker = stacked ? undefined : asked;
-  const { talk, waiting } = useTalk(page, server);
+  const channel = useChannel(page, directory);
+  const { talk, talks } = channel;
   const { status, actions, workers } = talk;
-  const agent = useMemo(() => faceOf(server, chat.agent), [server, chat.agent]);
-  const mentions = useMentionPeople(page, server, agent);
+  const agent = face(workerAgent(page, talks, asked));
+  const mentions = useMentionPeople(page, directory);
   const answers = { reply: useStable(actions.answer), post: useStable(actions.answerPost) };
   const narrow = useIsNarrow();
   const [sideOpen, toggleSide] = useSideOpen(narrow, worker ?? '');
@@ -108,20 +137,20 @@ function Conversation({ page, server, worker: asked, message, fetching }: Conver
   const live = liveOf(talk);
   const stop = workerStop(talk);
   const main = worker === undefined ? null : <WorkerBody chat={chat.id} live={live} agent={agent} />;
-  const answeredBy = useMemo(() => answeredReplies(page.messages, page.replyModels), [page.messages, page.replyModels]);
-  const rows = worker === undefined ? feedRows({ ...page, people: history.people }, feed, agent, answers, false, answeredBy) : null;
-  const gate = useReachableGate(gateOf(chat, server, status));
-  const above = <><LinkNotice state={linkState} /><QuestionDock talk={talk} people={page.people} guests={page.chat.guests.map((guest) => guest.id)} onReply={answers.reply} onPost={answers.post} /></>;
-  const dock = worker === undefined ? <ChatDock chat={chat.id} project={chat.tags.project} agentId={chat.agent} agent={agent} talk={talk} gate={gate} people={mentions} above={above} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={stop} />;
-  const sidebar = { chat, people: page.people, agent, agentId: chat.agent, workers, current: worker ?? null, stop, tokens: chatTokens(page.messages, workers), spend: page.spend, models: page.models, names: modelNames(page.messages) };
+  const rows = worker === undefined ? rowsOf({ page, people: history.people, feed, channel, directory, answers }) : null;
+  const gate = useReachableGate(gateOf(chat, serverOf(chat.agent), status));
+  const dock = worker === undefined ? <PageDock page={page} channel={channel} directory={directory} gate={gate} mentions={mentions} answers={answers} notice={<LinkNotice state={linkState} />} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={stop} />;
+  const agents = chat.agents.map((id) => ({ id, face: face(id) }));
+  const sidebar = { chat, people: page.people, agents, agentId: chat.agent, workers, current: worker ?? null, stop, tokens: chatTokens(page.messages, workers), spend: page.spend, models: page.models, names: modelNames(page.messages) };
   const layout = (
     <WorkerScope workers={workers} worker={worker}>
       <ChatLayout narrow={narrow} sideOpen={sideOpen} top={top(worker !== undefined, sideOpen, toggleSide)} main={main} rows={rows} place={place} dock={dock} sidebar={sidebar} />
-      {searching && asked === undefined ? <MessageSearch chat={chat.id} agent={agent.name} current={history} onPick={pick} onClose={() => { setSearching(false); }} /> : null}
+      {searching && asked === undefined ? <MessageSearch chat={chat.id} nameOf={(one) => face(writerOf(one, chat.agent)).name} current={history} onPick={pick} onClose={() => { setSearching(false); }} /> : null}
     </WorkerScope>
   );
   return (
-    <ChatContexts page={page} talk={talk} mentions={mentions} closed={closedWhy(gate)} waiting={waiting}>
+    <ChatContexts page={page} talk={talk} mentions={mentions} closed={closedWhy(gate)} waiting={channel.waiting} room={channel.room}>
+      {channel.followed}
       <WorkerStack on={stacked} worker={asked} chat={chat.id} top={(open, onSide) => top(true, open, onSide)} agent={agent} live={live} stop={stop} sidebar={sidebar}><MessageLinkContext.Provider value={links}>{layout}</MessageLinkContext.Provider></WorkerStack>
     </ChatContexts>
   );
@@ -155,10 +184,11 @@ export function ChatPage({ id, worker, message }: { id: string; worker?: string;
   const query = useChatQuery(id);
   const { data, error, refetch } = query;
   const { data: servers, error: serversError, refetch: refetchServers } = useServersQuery();
+  const directory = useMemo(() => directoryOf(servers ?? []), [servers]);
   useDocumentTitle(data?.chat.title ?? 'Chat');
   useStartWhenGone({ kind: 'chat', id, worker }, isMissing(data, error));
   if (error instanceof NotFoundError || (error !== null && data === undefined)) return <Unopened><ChatFailure error={error} onRetry={refetch} /></Unopened>;
   if (serversError !== null && servers === undefined) return <Unopened><ChatFailure error={serversError} onRetry={refetchServers} /></Unopened>;
   if (data === undefined || servers === undefined) return <WorkerSwipe chat={id} worker={worker}><ChatOpening id={id} worker={worker} servers={servers} /></WorkerSwipe>;
-  return <Conversation page={data} server={servers.find((s) => s.id === data.chat.agent)} worker={worker} message={message} fetching={isReread(message, query)} />;
+  return <Conversation page={data} directory={directory} worker={worker} message={message} fetching={isReread(message, query)} />;
 }

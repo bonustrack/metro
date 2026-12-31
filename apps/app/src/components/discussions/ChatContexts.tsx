@@ -11,6 +11,7 @@ import { ReportReplies } from './ReportReply.js';
 import type { Conversation } from '../../lib/chat-conversation.js';
 import { postAnswerer } from '../../lib/chat-askers.js';
 import { useSkillLinks } from '../../lib/chat-queries.js';
+import { AgentRoomContext, type AgentRoom } from '../../lib/chat-room.js';
 import { useStable } from '../../lib/use-stable.js';
 import type { MentionChoice } from '../../lib/mention-menu.js';
 import { MentionPeopleContext } from '../../lib/mention-people.js';
@@ -23,10 +24,11 @@ interface ContextsProps {
   mentions: readonly MentionChoice[];
   closed: string | null;
   waiting: boolean;
+  room: AgentRoom | null;
   children: ReactNode;
 }
 
-export function ChatContexts({ page, talk, mentions, closed, waiting, children }: ContextsProps): ReactNode {
+export function ChatContexts({ page, talk, mentions, closed, waiting, room, children }: ContextsProps): ReactNode {
   const { host, reads } = talk;
   const { id, agent } = page.chat;
   const decide = useStable(talk.actions.decide);
@@ -43,7 +45,7 @@ export function ChatContexts({ page, talk, mentions, closed, waiting, children }
           <MentionPeopleContext.Provider value={mentions}>
             <SkillLinksContext.Provider value={skills}>
               <ApprovalAnswererContext.Provider value={postAnswerer(talk)}>
-                <AgentClosedContext.Provider value={closed}><MarkUnread chat={page.chat}><ReportReplies chat={id}><ChatGallery talk={talk}>{children}</ChatGallery></ReportReplies></MarkUnread></AgentClosedContext.Provider>
+                <AgentClosedContext.Provider value={closed}><MarkUnread chat={page.chat}><ReportReplies chat={id}><ChatGallery talk={talk}><AgentRoomContext.Provider value={room}>{children}</AgentRoomContext.Provider></ChatGallery></ReportReplies></MarkUnread></AgentClosedContext.Provider>
               </ApprovalAnswererContext.Provider>
             </SkillLinksContext.Provider>
           </MentionPeopleContext.Provider>

@@ -6,6 +6,7 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { personName, type Chat, type ChatAccess, type ChatPerson } from '@metro-labs/client/api/chats';
 import { AgentAvatar } from '../AgentAvatar.js';
+import { AgentBox } from './AgentBox.js';
 import { AgentMark } from './AgentClosed.js';
 import type { MenuSide } from '../Dropdown.js';
 import { Icon, type IconName } from '../Icon.js';
@@ -54,22 +55,27 @@ function Member({ face, name, marks = [] }: { face: ReactNode; name: string; mar
 
 const face = (id: string, picture: string | null | undefined): ReactNode => <AgentAvatar seed={id} src={picture ?? null} size={AVATAR_SIZE.row} />;
 
-const agentRow = (agent: AgentFace): ReactNode => <Member face={<AgentMark>{face(agent.seed, agent.avatar)}</AgentMark>} name={agent.name} />;
+export interface AgentMember {
+  id: string;
+  face: AgentFace;
+}
+
+const agentRow = ({ id, face: agent }: AgentMember): ReactNode => <AgentBox key={id} agent={id}><Member face={<AgentMark>{face(agent.seed, agent.avatar)}</AgentMark>} name={agent.name} /></AgentBox>;
 
 const ownerRow = (id: string, person: ChatPerson | undefined): ReactNode => <Member key={id} face={face(id, person?.picture)} name={personName(person)} marks={[OWNER]} />;
 
-export function PrivateMembers({ people, agent, corner }: { people: ChatPerson[]; agent: AgentFace; corner: boolean }): ReactNode {
+export function PrivateMembers({ people, agents, corner }: { people: ChatPerson[]; agents: readonly AgentMember[]; corner: boolean }): ReactNode {
   return (
-    <SideSection id="members" icon="users" label="Members" count={people.length + 1} corner={corner}>
+    <SideSection id="members" icon="users" label="Members" count={people.length + agents.length} corner={corner}>
       <Column>
-        {agentRow(agent)}
+        {agents.map(agentRow)}
         {people.map((person) => ownerRow(person.id, person))}
       </Column>
     </SideSection>
   );
 }
 
-export function ChatMembers({ chat, people, agent, corner }: { chat: Chat; people: ChatPerson[]; agent: AgentFace; corner: boolean }): ReactNode {
+export function ChatMembers({ chat, people, agents, corner }: { chat: Chat; people: ChatPerson[]; agents: readonly AgentMember[]; corner: boolean }): ReactNode {
   const edit = useShareEdit(chat);
   const organization = useOrganizationQuery().data;
   const [width, setWidth] = useState(0);
@@ -82,9 +88,9 @@ export function ChatMembers({ chat, people, agent, corner }: { chat: Chat; peopl
   return (
     <View onLayout={(event) => { setWidth(event.nativeEvent.layout.width); }}>
       <Column gap={10}>
-        <SideSection id="members" icon="users" label="Members" count={members.length + 2 + guests.length} action={chat.manage ? pen : undefined} corner={corner}>
+        <SideSection id="members" icon="users" label="Members" count={members.length + 1 + agents.length + guests.length} action={chat.manage ? pen : undefined} corner={corner}>
           <Column>
-            {agentRow(agent)}
+            {agents.map(agentRow)}
             {ownerRow(chat.createdBy, personOf(chat.createdBy))}
             {members.map((id) => <Member key={id} face={face(id, personOf(id)?.picture)} name={personName(personOf(id))} marks={[reads(chat.readers.includes(id) ? 'read' : 'write')]} />)}
             {guests.map((email) => {

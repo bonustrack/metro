@@ -2,9 +2,11 @@ import type { AskedAgents } from '@metro-labs/client/api/chat-channel';
 import type { LivePost } from '@metro-labs/client/api/chat-turns';
 import type { Chat, ChatMessage, ChatPage } from '@metro-labs/client/api/chats';
 import type { ChatActions, Conversation } from './chat-conversation.js';
+import { waitingQuestion } from './chat-question.js';
+import type { Face } from './chat-room.js';
 import { pendingRun } from './chat-order.js';
 import type { OutboxView } from './chat-outbox.js';
-import { replyHolds } from './chat-turn.js';
+import { replyGoing, replyHolds } from './chat-turn.js';
 import { chatWorkers, type ChatWorker } from './chat-workers.js';
 
 const NAMES_SHOWN = 3;
@@ -19,6 +21,22 @@ export function askedOf(message: ChatMessage, own: string): AskedAgents {
 export function writerOf(message: ChatMessage, own: string): string {
   const heard = message.via === undefined ? undefined : Object.keys(message.asked ?? {})[0];
   return message.agent ?? heard ?? own;
+}
+
+export interface ThreadRoom {
+  agentOf: (message: ChatMessage) => string;
+  face: (agent: string) => Face;
+  settled: (message: ChatMessage) => boolean;
+  to: (message: ChatMessage) => string | undefined;
+}
+
+export function threadOf(messages: readonly ChatMessage[], own: string, face: ThreadRoom['face']): ThreadRoom {
+  const agentOf = (message: ChatMessage): string => writerOf(message, own);
+  const to = ({ repliesTo }: ChatMessage): string | undefined => {
+    const answered = repliesTo === undefined ? undefined : messages.find((one) => one.id === repliesTo);
+    return answered === undefined ? undefined : face(agentOf(answered)).name;
+  };
+  return { agentOf, face, to, settled: (message) => Object.values(askedOf(message, own)).every((reply) => reply !== null) };
 }
 
 const seenBy = (message: ChatMessage, agent: string, own: string): ChatMessage[] => {
@@ -58,9 +76,16 @@ export interface AgentTalk {
   talk: Conversation;
 }
 
+export interface StoredTalk extends AgentTalk {
+  ticket: string;
+}
+
 export const showsPost = (post: LivePost | null): boolean => (post?.parts.length ?? 0) > 0;
 
 export const speaks = ({ watched, post }: Pick<Conversation, 'watched' | 'post'>): boolean => watched || showsPost(post);
+
+export const asksIn = ({ watched, reply, post }: Conversation): boolean =>
+  (watched && replyGoing(reply.live) && waitingQuestion(reply.live.parts) !== null) || (post?.done === false && waitingQuestion(post.parts) !== null);
 
 const works = ({ watched, reply, post, live }: Conversation): boolean =>
   (watched && (replyHolds(reply.live) || reply.live.phase === 'waiting')) || post?.done === false || (live.view?.workers.length ?? 0) > 0;
@@ -68,6 +93,14 @@ const works = ({ watched, reply, post, live }: Conversation): boolean =>
 export function workingAgents(page: ChatPage, talks: readonly AgentTalk[]): string[] {
   const working = new Set([...workingIn(page), ...talks.flatMap(({ agent, talk }) => (works(talk) ? [agent] : []))]);
   return page.chat.agents.filter((agent) => working.has(agent));
+}
+
+export function workerAgent(page: ChatPage, talks: readonly AgentTalk[], path: string | undefined): string {
+  if (path === undefined) return page.chat.agent;
+  const worker = path.split('/')[0];
+  const live = talks.find(({ talk }) => talk.workers.some((one) => one.id === worker));
+  const stored = page.messages.findLast((message) => message.reply?.parts.some((part) => part.type === 'tool' && part.id === worker) === true);
+  return stored === undefined ? (live?.agent ?? page.chat.agent) : writerOf(stored, page.chat.agent);
 }
 
 const liveParts = (talks: readonly AgentTalk[]): Conversation['reply']['live']['parts'] => talks.flatMap(({ talk }) => [...(talk.watched ? talk.reply.live.parts : []), ...(talk.post?.parts ?? [])]);
