@@ -2420,9 +2420,11 @@ daemon (where it sends its signed requests), plus `METRO_AUTH_BASE` for the sign
   anything from the page. The point is the one used for input: the click, the middle of the field
   that gets the text, or the wheel. Nothing is added to the web page, so sites and the agent's
   screenshots do not see it. When someone watches and the point changes, the box waits 200 ms
-  before the input so the cursor arrives first. A late viewer gets the last point as a `move`, and
-  a slow one gets only the newest. The point stays after a navigation, as a mouse does. An older
-  app ignores these frames. With an older box, which does not send them, the app shows no cursor.
+  before the input so the cursor arrives first. A late viewer gets the last point as a `move`. One
+  whose socket is backed up (`bufferedAmount`) gets only the newest once it has its picture; Bun
+  1.4.0 counts just what queues past about 20 MB, so there it gets every point, in order. The point
+  stays after a navigation, as a mouse does. An older app ignores these frames. With an older box,
+  which does not send them, the app shows no cursor.
 - A scroll turns the wheel where the cursor is, or in the middle of the viewport when there is no
   cursor or it is outside. It must scroll the main page: the document, or the largest scrolling
   area when the document cannot scroll. When something at that point would take the wheel (a
