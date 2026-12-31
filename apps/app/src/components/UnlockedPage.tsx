@@ -116,14 +116,17 @@ function machinesPage(selection: Selection): ReactNode {
   return selection.kind === 'machine' ? <MachinePage key={selection.id} id={selection.id} tab={selection.tab} path={selection.path} /> : null;
 }
 
+function newsPage({ kind }: PageProps['selection']): ReactNode {
+  return kind === 'whats-new' || kind === 'all-changes' ? <WhatsNew view={kind} /> : null;
+}
+
 function organizationHome({ selection, narrow, onLock }: PageProps): ReactNode {
   if (selection.kind === 'org-role') return <RolePage id={selection.id} />;
   if (selection.kind === 'org-member') return <MemberPage id={selection.id} />;
   if (selection.kind === 'settings') return <Settings onLock={onLock} />;
   if (selection.kind === 'about') return <About />;
-  if (selection.kind === 'whats-new' || selection.kind === 'all-changes') return <WhatsNew view={selection.kind} />;
   if (selection.kind === 'access') return <AccessPage />;
-  if (selection.kind !== 'organization' && selection.kind !== 'members') return null;
+  if (selection.kind !== 'organization' && selection.kind !== 'members') return newsPage(selection);
   return narrow ? <OrganizationRoot /> : <Organization />;
 }
 

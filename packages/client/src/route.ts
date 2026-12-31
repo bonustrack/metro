@@ -30,9 +30,6 @@ const ADMIN_ORGANIZATION_PATH = /^#?\/admin\/organizations\/([A-Za-z0-9_]{1,64})
 const LAUNCH_PATH = /^#?\/launch$/;
 const ACTIVITY_PATH = /^#?\/activity$/;
 const ACTIVITY_AGENT_PATH = new RegExp(`^#?/activity/(${ID})$`);
-const MEMBERS_PATH = /^#?\/members$/;
-const ORGANIZATION_PATH = /^#?\/organization$/;
-const ORG_CONNECTORS_PATH = /^#?\/organization\/connectors$/;
 const ORG_MODELS_PATH = /^#?\/organization\/models$/;
 const ORG_CONNECTOR_NEW_PATH = /^#?\/organization\/connectors\/new$/;
 const ORG_CONNECTOR_PATH = new RegExp(`^#?/organization/connectors/(${ID})(?:/(settings)|/(agents)(?:/(${ID}))?)?$`);
@@ -96,13 +93,13 @@ const EXACT: [RegExp, Selection][] = [
   [ADMIN_AGENTS_PATH, { kind: 'admin-agents' }],
   [LAUNCH_PATH, { kind: 'launch' }],
   [ACTIVITY_PATH, { kind: 'activity' }],
-  [MEMBERS_PATH, { kind: 'members' }],
-  [ORGANIZATION_PATH, { kind: 'organization' }],
+  [/^#?\/members$/, { kind: 'members' }],
+  [/^#?\/organization$/, { kind: 'organization' }],
   [/^#?\/organization\/menu$/, { kind: 'menu' }],
   [/^#?\/organization\/about$/, { kind: 'about' }],
   [/^#?\/organization\/whats-new$/, { kind: 'whats-new' }],
   [/^#?\/organization\/whats-new\/all$/, { kind: 'all-changes' }],
-  [ORG_CONNECTORS_PATH, { kind: 'org-connectors' }],
+  [/^#?\/organization\/connectors$/, { kind: 'org-connectors' }],
   [ORG_CONNECTOR_NEW_PATH, { kind: 'org-connector-new' }],
   [ORG_SKILLS_PATH, { kind: 'org-skills' }],
   [ORG_SKILL_SOURCES_PATH, { kind: 'org-skill-sources' }],
