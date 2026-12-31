@@ -1,5 +1,6 @@
 import { isRecord } from '@metro-labs/core/is-record';
-import { Phone, type Nav, type Prompt } from '../src/phone/phone.js';
+import type { Prompt } from '../src/phone/driven.js';
+import { Phone, type Nav } from '../src/phone/phone.js';
 import type { CaptureAsk } from '../src/phone/shots.js';
 import { Sites, type SiteChoice } from '../src/phone/sites.js';
 import type { Chromium, Page } from './chromium.js';

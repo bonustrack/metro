@@ -1,8 +1,8 @@
 import { PHONE_TEXT_MAX, type PhoneCommand, type PhoneStep, type PhoneTarget } from '@metro-labs/core/phone-browser';
 import { webPage } from '@metro-labs/core/public-host';
+import type { DrivenPhone, Prompt } from './driven.js';
 import { consequence } from './guard.js';
 import type { PageBox, PageCalls, PageSpot } from './page/calls.js';
-import type { Phone, Prompt } from './phone.js';
 import { shortUrl } from './rules.js';
 import { checked, EDGE_MAX, maskOf, pointIn, regionIn, sameBoxes, shareOf, WHOLE, type CaptureAsk } from './shots.js';
 import type { SiteChoice, SiteNeed } from './sites.js';
@@ -38,7 +38,7 @@ export class Driver {
   private brief = false;
   private at: Tab | null = null;
 
-  constructor(private readonly phone: Phone, private readonly turn: Turn) {}
+  constructor(private readonly phone: DrivenPhone, private readonly turn: Turn) {}
 
   private get tab(): Tab {
     if (this.at === null) throw new StepError('No page is open in the phone browser. Use open with a URL.');

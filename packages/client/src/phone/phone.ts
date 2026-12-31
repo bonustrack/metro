@@ -1,7 +1,8 @@
 import type { PhoneCommand } from '@metro-labs/core/phone-browser';
+import type { DrivenPhone, PhoneIo, Prompt } from './driven.js';
 import { Driver } from './driver.js';
 import { hostOf, mayLoad, shortUrl } from './rules.js';
-import { Shots, type Capture, type CaptureAsk } from './shots.js';
+import { Shots } from './shots.js';
 import type { SiteChoice, Sites } from './sites.js';
 import { Tab } from './tab.js';
 import { Moved, StepError, Turn } from './turn.js';
@@ -10,8 +11,6 @@ export const TABS_MAX = 4;
 const ANSWER_MS = 2 * 60_000;
 const POPUP_MS = 5_000;
 const TAKEN = 'The person has control of the phone browser now, and you can do and see nothing in it. Ask them in the chat to tap Give back when they are done, then wait for them.';
-
-export type Prompt = { kind: 'site'; host: string } | { kind: 'confirm'; host: string; what: string };
 
 export interface TabView {
   id: string;
@@ -33,13 +32,6 @@ export interface PhoneView {
   tap: { x: number; y: number; count: number };
 }
 
-export interface PhoneIo {
-  inject: (tab: string, code: string) => void;
-  go: (tab: string, how: 'back' | 'forward') => void;
-  capture: (tab: string, ask: CaptureAsk) => Promise<Capture | null>;
-  touch: (tab: string, path: { x: number; y: number }[], holdMs: number) => Promise<boolean>;
-}
-
 export interface PhoneResult {
   ok: boolean;
   text: string;
@@ -55,7 +47,7 @@ export interface Nav {
   canGoForward: boolean;
 }
 
-export class Phone {
+export class Phone implements DrivenPhone {
   view: PhoneView = { tabs: [], active: '', control: 'agent', step: '', prompt: null, tap: { x: 0, y: 0, count: 0 } };
   tabs: Tab[] = [];
   active: Tab | null = null;

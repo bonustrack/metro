@@ -4,7 +4,7 @@ import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import type { Prompt } from '@metro-labs/client/phone/phone';
+import type { Prompt } from '@metro-labs/client/phone/driven';
 import type { SiteChoice } from '@metro-labs/client/phone/sites';
 import { side } from '../ui/edges.js';
 import { PHONE_PAD } from '../ui/sizes.js';
