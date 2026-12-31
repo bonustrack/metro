@@ -25,6 +25,7 @@ const REST: Free = { wakeAt: null };
 interface Ready {
   person: string;
   seq: number;
+  newest: string;
   host: string;
   text: string;
   context: string;
@@ -62,11 +63,11 @@ async function readyOf(deps: BoxDeps, claimed: Claimed, now: number): Promise<Re
   const open: Open = { row, keys: keysOf(deps) };
   const { items, omitted, newest } = await batchOf(db, open, claimed.agent, { after: claimed.cursor, before: seq + 1 });
   const person = newest === null ? null : personOf(newest);
-  if (person === null) return REST;
+  if (newest === null || person === null) return REST;
   const [host, ctx] = await Promise.all([hostOf(deps, row, claimed.agent), contextFor(deps, row, claimed, person, now)]);
   if (host === null || ctx === null) return REST;
   if (await overBudget(deps, row, now)) return { wakeAt: now + BUDGET_MS };
-  return { person, seq, host, text: await runWords(db, row, claimed.agent, omitted), context: JSON.stringify(items), ctx };
+  return { person, seq, newest: newest.id, host, text: await runWords(db, row, claimed.agent, omitted), context: JSON.stringify(items), ctx };
 }
 
 const tokenFor = (deps: BoxDeps, owner: string, agent: string, user: string, sid: string, now: number): string => deps.mint({ sub: user, sid, org_id: owner, role: 'member', agents: [agent], use: RUN_TOKEN_USE }, now);
@@ -85,7 +86,7 @@ async function begin(deps: BoxDeps, claimed: Claimed): Promise<void> {
   deps.live?.chat(ctx.chat.owner, claimed.chat);
   const now = deps.now();
   const ticket = sendTicket(keysOf(deps), ctx, claimed.run, { text, files: [] }, now, context, 'run');
-  const answer = await callBox(deps, ready.host, tokenFor(deps, ctx.chat.owner, claimed.agent, ready.person, ctx.session.sessionId ?? claimed.run, now), '/api/chat/turns', { ticket, text, context });
+  const answer = await callBox(deps, ready.host, tokenFor(deps, ctx.chat.owner, claimed.agent, ready.person, ctx.session.sessionId ?? claimed.run, now), '/api/chat/turns', { ticket, text, context, message: ready.newest });
   const wait = waitAfter(answer, deps.now());
   if (wait === null) await renewRun(db, claimed.chat, claimed.agent, claimed.run, deps.now());
   else {

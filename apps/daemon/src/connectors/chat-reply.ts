@@ -8,6 +8,7 @@ import { agentCall, METRO_API, MetroApiRefusal, type MetroApi } from './metro-ap
 
 const PATH = '/api/agents/chats/reply';
 const POST_PATH = '/api/agents/chats/post';
+const RUN_PATH = '/api/agents/chats/run';
 const TITLE_PATH = '/api/agents/chats/title';
 const TAGS_PATH = '/api/agents/chats/tags';
 const WORKERS_PATH = '/api/agents/chats/workers';
@@ -26,6 +27,11 @@ export async function postChatReply({ chat, message, answers, reply }: SavedRepl
 export async function postChatFollowUp({ chat, id, after, reply }: SavedPost, api: MetroApi = METRO_API, key: AgentKey | null = readAgentKey()): Promise<void> {
   if (key === null) throw new Error('this box has no agent key yet, so metro.box cannot take the message');
   await agentCall(api, key, POST_PATH, { chat, id, after, reply }, { timeoutMs: TIMEOUT_MS });
+}
+
+export async function postChatRun(body: Record<string, unknown>, api: MetroApi = METRO_API, key: AgentKey | null = readAgentKey()): Promise<Record<string, unknown>> {
+  if (key === null) throw new Error('this box has no agent key yet, so metro.box cannot take what the agent did');
+  return agentCall(api, key, RUN_PATH, body, { timeoutMs: TIMEOUT_MS });
 }
 
 export async function postChatTitle(chat: string, title: string, api: MetroApi = METRO_API, key: AgentKey | null = readAgentKey()): Promise<void> {

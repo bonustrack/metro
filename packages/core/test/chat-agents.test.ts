@@ -40,6 +40,7 @@ describe('a pass', () => {
     expect(['', '[', '[pa', '[pass]'].every(mayBePass)).toBe(true);
     expect(mayBePass('[link')).toBe(false);
     expect(endsInPass('Nothing to add.\n\n[pass]\n')).toBe(true);
+    expect(endsInPass('[pass] Nothing to add.')).toBe(true);
     expect(endsInPass('[pass]\nBut wait, there is more.')).toBe(false);
     expect(withoutPass('[pass]\nBut wait.')).toBe('But wait.');
   });

@@ -32,7 +32,7 @@ export const isKeep = (text: string): boolean => bare(text) === KEEP;
 
 export const mayBePass = (text: string): boolean => PASS.startsWith(text.trimStart().toLowerCase());
 
-export const endsInPass = (text: string): boolean => isPass(text.trimEnd().split('\n').at(-1) ?? '');
+export const endsInPass = (text: string): boolean => bare(text.trimEnd().split('\n').at(-1) ?? '').startsWith(PASS);
 
 export const withoutPass = (text: string): string => text.split('\n').filter((line) => !isPass(line)).join('\n').trim();
 

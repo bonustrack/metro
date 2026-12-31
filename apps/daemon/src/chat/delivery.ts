@@ -23,6 +23,7 @@ export interface SavedPost {
 export interface DeliveryDeps {
   post: (saved: SavedReply) => Promise<void>;
   followUp?: (saved: SavedPost) => Promise<void>;
+  run?: (body: Record<string, unknown>) => Promise<Record<string, unknown>>;
   refused?: (err: unknown) => boolean;
   gone?: (err: unknown) => boolean;
   limited?: (err: unknown) => boolean;

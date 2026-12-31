@@ -3,7 +3,7 @@ import { chatFilesOf, type ChatFile } from '@metro-labs/core/chat';
 import { parseId } from '@metro-labs/core/ids';
 import { ApiError } from '@metro-labs/http/api-error';
 import { apiSession } from '@metro-labs/http/api-http';
-import { textDigest, verifyChatTicket, type ChatTicket } from '@metro-labs/http/chat-ticket';
+import { isMessageAct, textDigest, verifyChatTicket, type ChatTicket } from '@metro-labs/http/chat-ticket';
 import type { KeySource } from '@metro-labs/http/user-token';
 
 export interface TicketFacts {
@@ -80,7 +80,7 @@ export class ChatGate {
       return { ...ticket, message, files };
     }
     const message = ticket.message;
-    if (ticket.act !== 'send' || message === null || ticket.digest !== textDigest(text)) throw refused('This ticket does not send this message.');
+    if (!isMessageAct(ticket.act) || message === null || ticket.digest !== textDigest(text)) throw refused('This ticket does not send this message.');
     return { ...ticket, message };
   }
 

@@ -41,7 +41,7 @@ function withEarlier(input: TurnInput, start: ChatStart, stream: string, found: 
   };
 }
 
-export const beforeOf = (input: TurnInput): string => input.goOn?.after ?? input.id;
+export const beforeOf = (input: TurnInput): string => input.goOn?.after ?? input.run?.after ?? input.id;
 
 export function firstLine(history: ChatHistory | undefined, input: TurnInput, start: ChatStart, runtime: ChatRuntime, stream: string): Line | Promise<Line> {
   if (input.ephemeral === true) {

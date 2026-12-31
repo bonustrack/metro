@@ -56,7 +56,7 @@ import { setStreamEnded } from '../chat/stream-ended.js';
 import { ChatTurns } from '../chat/turns.js';
 import { WorkersReport } from '../chat/workers-report.js';
 import { signalChatTurn, spawnChatTurn } from '../claude/chat-process.js';
-import { chatGone, enrolledServer, postChatFollowUp, postChatReply, postChatTags, postChatTitle, postChatWorkers, postLimited, replyRefused } from '../connectors/chat-reply.js';
+import { chatGone, enrolledServer, postChatFollowUp, postChatReply, postChatRun, postChatTags, postChatTitle, postChatWorkers, postLimited, replyRefused } from '../connectors/chat-reply.js';
 import { ensureLocalAgent, localOwner } from '../agents/file-admin.js';
 import { ensureRunnerKey } from '../agents/runner-key.js';
 import { runnerSpawner, runtimeSetupFor } from '../chat/runner-setup.js';
@@ -111,7 +111,7 @@ const chatFiles = new ChatFiles(() => (agentUserMissing() ? null : join(claudeHo
 const chatWorkers = new WorkersReport((chat, running) => postChatWorkers(chat, running));
 let liveJobs: (stream: string) => number = () => 0;
 const runner = runnerSpawner(() => sessionPlaces.root());
-const chatTurns: ChatTurns = new ChatTurns({ pool: () => workerPool, unfinished: join(agentsDir(), 'chat-unfinished.json'), spawn: () => spawnChatTurn(), signal: signalChatTurn, runner: { spawn: (runtime) => runner.spawn({ runtime }), takes: (input) => (runner.configured() ? runtimeSetupFor(input) : null) }, history: chatSessionCalls.history, liveJobs: (stream) => liveJobs(stream), removeEphemeral: (chat) => { chatFiles.removeEphemeral(chat); }, sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), store: (input) => chatFiles.store(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, setup: viewStamp, now: () => Date.now() });
+const chatTurns: ChatTurns = new ChatTurns({ pool: () => workerPool, unfinished: join(agentsDir(), 'chat-unfinished.json'), spawn: () => spawnChatTurn(), signal: signalChatTurn, runner: { spawn: (runtime) => runner.spawn({ runtime }), takes: (input) => (runner.configured() ? runtimeSetupFor(input) : null) }, history: chatSessionCalls.history, liveJobs: (stream) => liveJobs(stream), removeEphemeral: (chat) => { chatFiles.removeEphemeral(chat); }, sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), run: (body) => postChatRun(body), share: (input) => chatFiles.share(input), store: (input) => chatFiles.store(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, setup: viewStamp, now: () => Date.now() });
 const workerPool = chatWorkerPool(() => chatTurns, runner);
 const videos = new VideoJobs({
   dir: join(STATE_DIR, 'video-jobs'), now: Date.now, current: currentVideoTarget, request: videoRequest, save: saveVideo,

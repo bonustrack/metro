@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { CHAT_TEXT_MAX, chatModelOf, isChatEffort, type ChatEffort, type ChatSender } from '@metro-labs/core/chat';
 import { asidesOfContext, type ChatAside } from '@metro-labs/core/chat-mentions';
 import { chatAnswersOf, type ChatDecision } from '@metro-labs/core/chat-question';
+import { parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
@@ -52,6 +53,12 @@ function asidesOf(body: unknown, ticket: ChatTicket): ChatAside[] {
   return [];
 }
 
+function startRun(deps: ChatApiDeps, ticket: ChatTicket & { message: string }, text: string, body: unknown): { turn: string } {
+  const run = { id: ticket.message, after: parseId(field(body, 'message')) ?? ticket.message };
+  deps.gate.spend(ticket, () => { deps.turns.run({ id: ticket.message, chat: ticket.chat, author: ticket.author, prompt: text, from: senderOf(ticket), asides: asidesOf(body, ticket), run }); });
+  return { turn: ticket.message };
+}
+
 async function start(req: IncomingMessage, deps: ChatApiDeps): Promise<{ turn: string; queued?: true }> {
   const caller = await deps.gate.caller(req);
   const body = await readJsonBody(req, BODY_MAX);
@@ -64,6 +71,7 @@ async function start(req: IncomingMessage, deps: ChatApiDeps): Promise<{ turn: s
   const { files, missing } = deps.files.ready(ticket.chat, ticket.message, ticket.files, ephemeral);
   const choice = ticket.guest ? {} : { effort: effortOf(body), model: chatModelOf(field(body, 'model')) };
   const history = ephemeral ? ephemeralHistoryOf(field(body, 'history')) : null;
+  if (ticket.act === 'run') return startRun(deps, ticket, text, body);
   const { queued } = deps.gate.spend(ticket, () => deps.turns.start({ id: ticket.message, chat: ticket.chat, author: ticket.author, prompt: text, from: senderOf(ticket), files, missing, asides: ephemeral ? [] : asidesOf(body, ticket), ...(ephemeral ? { ephemeral: true, history } : {}), ...choice }));
   return { turn: ticket.message, ...(queued ? { queued: true as const } : {}) };
 }
@@ -185,6 +193,7 @@ function serveStream(req: IncomingMessage, res: ServerResponse, deps: ChatApiDep
 
 async function liveStop(req: IncomingMessage, deps: ChatApiDeps): Promise<{ stopping: boolean }> {
   const { chat, body } = await liveChat(req, deps);
+  if (field(body, 'all') === true) return { stopping: deps.turns.stopAll(chat) };
   const worker = field(body, 'worker');
   return { stopping: deps.turns.stopWorkers(chat, typeof worker === 'string' ? worker : null) };
 }
