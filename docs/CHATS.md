@@ -2414,6 +2414,24 @@ daemon (where it sends its signed requests), plus `METRO_AUTH_BASE` for the sign
   and the last leaving stops it. No video, browser arguments or page results in chat messages.
   Ordinary model session transcripts are separate: a requested snapshot or screenshot is tool
   output for the model, not a private way to handle sensitive data.
+- JPEGs have no mouse, so the app draws one over the picture. The box sends a text frame
+  `{ cursor: { kind, x, y, width, height } }`: `kind` is `move`, `click`, `type` or `scroll`, and
+  the point is in page pixels of a `width` by `height` viewport. It never holds typed text or
+  anything from the page. The point is the one used for input: the click, the middle of the field
+  that gets the text, or the wheel. Nothing is added to the web page, so sites and the agent's
+  screenshots do not see it. When someone watches and the point changes, the box waits 200 ms
+  before the input so the cursor arrives first. A late viewer gets the last point as a `move`, and
+  a slow one gets only the newest. The point stays after a navigation, as a mouse does. An older
+  app ignores these frames. With an older box, which does not send them, the app shows no cursor.
+- A scroll turns the wheel where the cursor is, or in the middle of the viewport when there is no
+  cursor or it is outside. It must scroll the main page: the document, or the largest scrolling
+  area when the document cannot scroll. When something at that point would take the wheel (a
+  scrolling box or panel, an iframe, a number field, or a map with `touch-action: none`), the wheel
+  turns in the middle, or else at the nearest point where the main page scrolls. A widget that
+  takes the wheel without `touch-action: none` is not detected.
+- Chromium confirms a wheel or a key before the page has moved. So a click, typing or a scroll
+  first waits until its point is the same two frames apart, for one second at most in all, and a
+  click checks it again just before it presses.
 - Linux boxes need sandboxed Chromium and its system libraries. Use the image's Chromium or
   install a compatible Playwright Chromium headless shell in the agent's own cache as `agent`
   (`bunx playwright install chromium --only-shell`). No installation runs from the daemon.

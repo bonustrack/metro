@@ -12,6 +12,7 @@ interface Hooks {
 
 const MESSAGE_MAX = 16 * 1024 * 1024;
 const TIMEOUT_MS = 15_000;
+export const VIEWPORT = { width: 1280, height: 800 };
 
 export class Pipe {
   private readonly pending = new Map<number, Pending>();
@@ -82,7 +83,7 @@ export class Pipe {
     await this.send('Browser.setDownloadBehavior', { behavior: 'deny' });
     await this.send('Page.enable');
     await this.send('Page.setInterceptFileChooserDialog', { enabled: true });
-    await this.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await this.send('Emulation.setDeviceMetricsOverride', { ...VIEWPORT, deviceScaleFactor: 1, mobile: false });
     await this.send('Fetch.enable', { patterns: [{ resourceType: 'Document', requestStage: 'Request' }] });
     return page.targetId;
   }

@@ -1,5 +1,8 @@
 import type { WebSocket } from 'ws';
+import { BROWSER_CURSOR_MS, type BrowserCursor } from '@metro-labs/core/browser';
+import type { Point } from './in-page.js';
 import type { Page } from './page.js';
+import { VIEWPORT } from './pipe.js';
 
 const JPEG = { format: 'jpeg', quality: 68, maxWidth: 1280, maxHeight: 800 };
 
@@ -7,6 +10,8 @@ export class Cast {
   private readonly viewers = new Map<WebSocket, Buffer | null>();
   private latest: Buffer | null = null;
   private meta = '';
+  cursor: BrowserCursor | null = null;
+  private readonly behind = new WeakSet<WebSocket>();
   private stopped = false;
 
   constructor(private readonly send: Page['send'], private readonly failed: () => void) {}
@@ -21,6 +26,7 @@ export class Cast {
     const sent = this.viewers.get(socket);
     if (!sent) return;
     this.viewers.set(socket, null);
+    if (this.behind.delete(socket) && this.cursor) this.show(socket, this.cursor);
     if (sent !== this.latest) this.deliver(socket);
   }
 
@@ -40,6 +46,7 @@ export class Cast {
       else socket.close(1008, 'watch only');
     });
     if (this.meta) socket.send(this.meta);
+    if (this.cursor) this.show(socket, { ...this.cursor, kind: 'move' });
     if (this.viewers.size === 1) this.send('Page.startScreencast', JPEG).catch(this.failed);
     else this.deliver(socket);
   }
@@ -50,6 +57,21 @@ export class Cast {
     if (this.meta === meta) return;
     this.meta = meta;
     for (const socket of this.viewers.keys()) if (socket.readyState === socket.OPEN && socket.bufferedAmount < 8192) socket.send(this.meta);
+  }
+
+  private show(socket: WebSocket, cursor: BrowserCursor): boolean {
+    if (socket.readyState !== socket.OPEN) return false;
+    if (socket.bufferedAmount > 8192) this.behind.add(socket);
+    else socket.send(JSON.stringify({ cursor }));
+    return true;
+  }
+
+  async point(kind: BrowserCursor['kind'], { x, y }: Point): Promise<void> {
+    const moved = this.cursor?.x !== x || this.cursor.y !== y;
+    const cursor = { kind, x, y, ...VIEWPORT };
+    this.cursor = cursor;
+    const watched = [...this.viewers.keys()].filter((socket) => this.show(socket, cursor)).length > 0;
+    if (watched && moved && kind !== 'click') await new Promise((resolve) => setTimeout(resolve, BROWSER_CURSOR_MS));
   }
 
   frame({ sessionId, data }: Record<string, unknown>): void {

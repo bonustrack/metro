@@ -23,8 +23,8 @@ export class Tab {
   readonly cast: Cast;
 
   constructor(private readonly pipe: Pick<Pipe, 'attach' | 'send'>, private readonly ended: () => void) {
-    this.page = { send: pipe.send, refs: new Map() };
     this.cast = new Cast(pipe.send, ended);
+    this.page = { send: pipe.send, refs: new Map(), point: (kind, at) => this.cast.point(kind, at), cursor: () => this.cast.cursor };
   }
 
   async start(): Promise<void> {

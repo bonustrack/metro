@@ -83,6 +83,47 @@ test('only one unacknowledged frame per watcher, no backlog and no control chann
   expect(await reconnect.closed).toBe(1000);
 });
 
+const cursor = (kind: string, x: number, y: number): string => JSON.stringify({ cursor: { kind, x, y, width: 1280, height: 800 } });
+
+test('the cursor waits just long enough to be seen moving, and a late viewer gets where it is, not an old click', async () => {
+  const timed = async (kind: 'move' | 'click', x: number): Promise<number> => {
+    const start = performance.now();
+    await cast.point(kind, { x, y: 20 });
+    return performance.now() - start;
+  };
+  expect(await timed('move', 10)).toBeLessThan(100);
+  const first = connect(await issue());
+  await until(() => first.messages.length === 2);
+  expect(first.messages[1]).toBe(cursor('move', 10, 20));
+  const moved = await timed('move', 30);
+  expect(moved).toBeGreaterThan(150);
+  expect(moved).toBeLessThan(400);
+  expect(await timed('click', 30)).toBeLessThan(100);
+  await until(() => first.messages.length === 4);
+  expect(first.messages.slice(2)).toEqual([cursor('move', 30, 20), cursor('click', 30, 20)]);
+  const late = connect(await issue());
+  await until(() => late.messages.length === 2);
+  expect(late.messages[1]).toBe(cursor('move', 30, 20));
+  late.ws.close();
+  first.ws.close();
+});
+
+test('a viewer still receiving a picture gets just the newest cursor once it is ready', async () => {
+  const viewer = connect(await issue());
+  await until(() => viewer.messages.length === 1);
+  const big = 'a'.repeat(2_200_000);
+  frame(big);
+  const moves = [cast.point('move', { x: 10, y: 20 }), cast.point('click', { x: 30, y: 40 })];
+  await until(() => viewer.messages.length > 1);
+  await Promise.all(moves);
+  expect(viewer.messages.slice(1).map((text) => text === big ? 'picture' : text)).toEqual(['picture']);
+  viewer.ws.send('ok');
+  await until(() => viewer.messages.length > 2);
+  await tick();
+  expect(viewer.messages.slice(2)).toEqual([cursor('click', 30, 40)]);
+  viewer.ws.close();
+});
+
 test('a browser using the URL as the title does not expose its query or fragment', async () => {
   cast.location(new URL(command.url), command.url);
   const viewer = connect(await issue());

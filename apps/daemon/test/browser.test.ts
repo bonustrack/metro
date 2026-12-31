@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { Browsers } from '../src/browser/browsers.ts';
 import { publicAddress, webPage } from '../src/browser/egress.ts';
+import type { Point } from '../src/browser/in-page.ts';
 import { control, type Page } from '../src/browser/page.ts';
 import { Tab, type BrowserSession } from '../src/browser/session.ts';
 import { ChatLive } from '../src/chat/live.ts';
@@ -155,8 +156,9 @@ describe('public web only', () => {
 test('snapshot refs expire, input values stay out of the tree, password and file fields are not typed into', async () => {
   const calls: string[] = [];
   let type = 'password';
-  const page: Page = { refs: new Map(), send: (method) => {
+  const page: Page = { refs: new Map(), cursor: () => null, point: () => { calls.push('point'); return Promise.resolve(); }, send: (method) => {
     calls.push(method);
+    if (method === 'DOM.getBoxModel') return Promise.resolve({ model: { border: [0, 0, 8, 0, 8, 4, 0, 4] } });
     if (method === 'Accessibility.getFullAXTree') return Promise.resolve({ nodes: [{ role: { value: 'textbox' }, name: { value: 'Search' }, value: { value: 'private' }, backendDOMNodeId: 4 }] });
     if (method === 'DOM.describeNode') return Promise.resolve({ node: { attributes: ['type', type] } });
     return Promise.resolve({});
@@ -169,9 +171,97 @@ test('snapshot refs expire, input values stay out of the tree, password and file
   type = 'file';
   await expect(control(page, input)).rejects.toThrow('Protected field');
   expect(calls).not.toContain('Input.insertText');
+  expect(calls).not.toContain('point');
   type = 'search';
   await control(page, input);
   expect(calls.at(-1)).toBe('Input.insertText');
   await control(page, open);
   await expect(control(page, input)).rejects.toThrow('Unknown reference');
+});
+
+describe('the mouse', () => {
+  const box = (left: number, top = 40) => ({ model: { border: [left, top, left + 60, top, left + 60, top + 20, left, top + 20] } });
+  const press = (at: Point) => ({ ...at, button: 'left', clickCount: 1 });
+
+  function mouse(answers: Partial<Record<string, (params: Record<string, unknown>) => Record<string, unknown>>>) {
+    const shown: unknown[] = [];
+    const state: { cursor: Point | null } = { cursor: null };
+    const page: Page = {
+      refs: new Map([['a-1', 4]]),
+      cursor: () => state.cursor,
+      point: (kind, at) => { shown.push([kind, at]); state.cursor = at; return Promise.resolve(); },
+      send: (method, params = {}) => {
+        if (method === 'Input.dispatchMouseEvent') shown.push(params);
+        return Promise.resolve(answers[method]?.(params) ?? {});
+      },
+    };
+    return { page, shown, state };
+  }
+
+  test('the cursor shows the exact points the mouse uses, before it presses, and nothing of what is typed', async () => {
+    const { page, shown } = mouse({
+      'DOM.getBoxModel': () => box(shown.length ? 140 : 100),
+      'DOM.describeNode': () => ({ node: { attributes: ['value', 'private'] } }),
+    });
+    await control(page, { action: 'click', ref: 'a-1' });
+    const [first, at] = [{ x: 130, y: 50 }, { x: 170, y: 50 }];
+    expect(shown.splice(0)).toEqual([['move', first], { ...at, type: 'mouseMoved' }, ['click', at], { ...press(at), type: 'mousePressed' }, { ...press(at), type: 'mouseReleased' }]);
+    await control(page, { action: 'type', ref: 'a-1', text: 'Geneva' });
+    expect(shown.splice(0)).toEqual([['type', first]]);
+    await control(page, { action: 'key', key: 'Enter' });
+    await control(page, open);
+    expect(shown).toEqual([]);
+  });
+
+  test('a click waits for a page that still scrolls, before and after it brings the target into view', async () => {
+    const tops = [640, 240, 40, 40, 300, 340, 340];
+    const steps: string[] = [];
+    const { page, shown } = mouse({
+      'DOM.getBoxModel': () => { steps.push('read'); return box(100, tops.length > 1 ? tops.shift() : tops[0]); },
+      'DOM.scrollIntoViewIfNeeded': () => { steps.push('into view'); return {}; },
+      'Runtime.evaluate': () => { steps.push('frames'); return {}; },
+    });
+    await control(page, { action: 'click', ref: 'a-1' });
+    expect(steps.join(', ')).toBe('read, frames, read, frames, read, frames, read, into view, read, frames, read, frames, read, read, read');
+    expect(shown[0]).toEqual(['move', { x: 130, y: 350 }]);
+    expect(shown.at(-1)).toEqual({ ...press({ x: 130, y: 350 }), type: 'mouseReleased' });
+  });
+
+  test('a target that never rests is pressed at its latest place after one second', async () => {
+    let left = 0;
+    const { page, shown } = mouse({ 'DOM.getBoxModel': () => box(left += 1) });
+    page.send = ((send) => async (method, params) => {
+      if (method === 'Runtime.evaluate') await Bun.sleep(20);
+      return send(method, params);
+    })(page.send);
+    const started = Date.now();
+    await control(page, { action: 'click', ref: 'a-1' });
+    expect(Date.now() - started).toBeWithin(950, 1500);
+    expect(shown.at(-1)).toEqual({ ...press({ x: left + 30, y: 50 }), type: 'mouseReleased' });
+  });
+
+  test('the wheel turns at the cursor or the centre, or where the page says that it scrolls, and the cursor shows it', async () => {
+    const asked: string[] = [];
+    let answer: unknown;
+    const { page, shown, state } = mouse({ 'Runtime.evaluate': ({ expression }) => { asked.push(String(expression)); return { result: { value: answer } }; } });
+    const wheel = async (at: Point): Promise<void> => {
+      await control(page, { action: 'scroll', pixels: 300 });
+      expect(shown.splice(0)).toEqual([['scroll', at], { ...at, type: 'mouseWheel', deltaY: 300, deltaX: 0 }]);
+    };
+    const centre = { x: 640, y: 400 };
+    await wheel(centre);
+    state.cursor = { x: 170, y: 50 };
+    await wheel(state.cursor);
+    expect(asked.at(-1)).toEndWith('({"x":170,"y":50}, {"x":640,"y":400})');
+    for (const outside of [{ x: 1280, y: 50 }, { x: 170, y: -1 }]) {
+      state.cursor = outside;
+      await wheel(centre);
+    }
+    answer = { x: 60, y: 220 };
+    await wheel({ x: 60, y: 220 });
+    answer = { x: 'left' };
+    await wheel({ x: 60, y: 220 });
+    page.send = ((send) => (method, params) => method === 'Page.getFrameTree' ? Promise.reject(new Error('Gone')) : send(method, params))(page.send);
+    await wheel({ x: 60, y: 220 });
+  });
 });

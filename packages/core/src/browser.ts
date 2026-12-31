@@ -44,3 +44,24 @@ export function browserCommand(value: unknown): BrowserCommand | null {
   const command = commandOf(value);
   return command !== null && Object.keys(value).length === Object.keys(command).length ? command : null;
 }
+
+export const BROWSER_CURSOR_MS = 200;
+const CURSOR_KINDS = ['move', 'click', 'type', 'scroll'] as const;
+
+export interface BrowserCursor {
+  kind: typeof CURSOR_KINDS[number];
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+const finite = (raw: unknown): raw is number => Number.isFinite(raw);
+
+export function browserCursor(value: unknown): BrowserCursor | null {
+  if (!isRecord(value)) return null;
+  const { x, y, width, height } = value;
+  const kind = CURSOR_KINDS.find((one) => one === value.kind);
+  if (kind === undefined || !finite(x) || !finite(y) || !finite(width) || !finite(height)) return null;
+  return width > 0 && height > 0 ? { kind, x, y, width, height } : null;
+}

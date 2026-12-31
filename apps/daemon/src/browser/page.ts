@@ -1,10 +1,15 @@
 import { webPage } from './egress.js';
 import { isRecord } from '@metro-labs/core/is-record';
+import type { BrowserCursor } from '@metro-labs/core/browser';
 import type { BrowserCommand } from '@metro-labs/core/chat-tools';
+import { nextFrames, wheelPoint, type Point } from './in-page.js';
+import { VIEWPORT } from './pipe.js';
 
 export interface Page {
   refs: Map<string, number>;
   send: (method: string, params?: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  point: (kind: BrowserCursor['kind'], at: Point) => Promise<void>;
+  cursor: () => Point | null;
 }
 
 export interface Reply {
@@ -52,31 +57,77 @@ async function press({ send }: Page, code: keyof typeof keyCodes): Promise<void>
   await send('Input.dispatchKeyEvent', { type: 'keyUp', ...fields });
 }
 
-function center(coords: unknown): { x: number; y: number } {
+function center(coords: unknown): Point {
   if (!Array.isArray(coords) || coords.length !== 8 || !coords.every(Number.isFinite)) throw new Error('No visible box');
   const [x, y, , , right, bottom] = coords.map(Number);
   if (x === undefined || y === undefined || right === undefined || bottom === undefined) throw new Error('No center');
   return { x: (x + right) / 2, y: (y + bottom) / 2 };
 }
 
-async function interact({ refs, send }: Page, command: Extract<BrowserCommand, { ref: string }>): Promise<void> {
-  const backendNodeId = refs.get(command.ref);
+async function placeOf({ send }: Page, backendNodeId: number): Promise<Point> {
+  const { model } = await send('DOM.getBoxModel', { backendNodeId });
+  return center(isRecord(model) ? model.border : null);
+}
+
+type Read = (known?: Point) => Promise<Point>;
+
+const STILL_MS = 1000;
+
+function still({ send }: Page, read: () => Promise<Point>): Read {
+  const until = Date.now() + STILL_MS;
+  return async (known) => {
+    let last = known;
+    let at = await read();
+    while ((at.x !== last?.x || at.y !== last.y) && Date.now() < until) {
+      await nextFrames(send);
+      last = at;
+      at = await read();
+    }
+    return at;
+  };
+}
+
+async function click(page: Page, seen: Point, place: Read): Promise<void> {
+  await page.point('move', seen);
+  const over = await place(seen);
+  await page.send('Input.dispatchMouseEvent', { ...over, type: 'mouseMoved' });
+  const at = await place(over);
+  await page.point('click', at);
+  const event = { ...at, button: 'left', clickCount: 1 };
+  await page.send('Input.dispatchMouseEvent', { ...event, type: 'mousePressed' });
+  await page.send('Input.dispatchMouseEvent', { ...event, type: 'mouseReleased' });
+}
+
+async function type(page: Page, backendNodeId: number, seen: Point, text: string): Promise<void> {
+  const { node } = await page.send('DOM.describeNode', { backendNodeId });
+  if (!isRecord(node)) throw new Error('Not a text field');
+  const attrs = node.attributes;
+  if (Array.isArray(attrs) && attrs.some((attr, i) => i % 2 === 0 && attr === 'type' && !/^(text|search|email|url|tel|number)$/i.test(String(attrs[i + 1])))) throw new Error('Protected field');
+  await page.point('type', seen);
+  await page.send('DOM.focus', { backendNodeId });
+  await page.send('Input.insertText', { text });
+}
+
+async function interact(page: Page, command: Extract<BrowserCommand, { ref: string }>): Promise<void> {
+  const backendNodeId = page.refs.get(command.ref);
   if (!backendNodeId) throw new Error('Unknown reference');
-  await send('DOM.scrollIntoViewIfNeeded', { backendNodeId });
-  if (command.action === 'type') {
-    const { node } = await send('DOM.describeNode', { backendNodeId });
-    if (!isRecord(node)) throw new Error('Not a text field');
-    const attrs = node.attributes;
-    if (Array.isArray(attrs) && attrs.some((attr, i) => i % 2 === 0 && attr === 'type' && !/^(text|search|email|url|tel|number)$/i.test(String(attrs[i + 1])))) throw new Error('Protected field');
-    await send('DOM.focus', { backendNodeId });
-    await send('Input.insertText', { text: command.text });
-  } else {
-    const { model } = await send('DOM.getBoxModel', { backendNodeId });
-    const point = center(isRecord(model) ? model.border : null);
-    const event = { ...point, button: 'left', clickCount: 1 };
-    await send('Input.dispatchMouseEvent', { ...event, type: 'mousePressed' });
-    await send('Input.dispatchMouseEvent', { ...event, type: 'mouseReleased' });
-  }
+  const place = still(page, () => placeOf(page, backendNodeId));
+  const before = await place();
+  await page.send('DOM.scrollIntoViewIfNeeded', { backendNodeId });
+  const seen = await place(before);
+  await (command.action === 'type' ? type(page, backendNodeId, seen, command.text) : click(page, seen, place));
+}
+
+const CENTRE: Point = { x: VIEWPORT.width / 2, y: VIEWPORT.height / 2 };
+
+const inside = ({ x, y }: Point): boolean => x >= 0 && y >= 0 && x < VIEWPORT.width && y < VIEWPORT.height;
+
+async function scroll(page: Page, deltaY: number): Promise<void> {
+  const { x, y } = page.cursor() ?? CENTRE;
+  const natural = inside({ x, y }) ? { x, y } : CENTRE;
+  const at = await still(page, () => wheelPoint(page.send, natural, CENTRE))();
+  await page.point('scroll', at);
+  await page.send('Input.dispatchMouseEvent', { ...at, type: 'mouseWheel', deltaY, deltaX: 0 });
 }
 
 export async function control(page: Page, command: BrowserCommand): Promise<Reply> {
@@ -86,7 +137,7 @@ export async function control(page: Page, command: BrowserCommand): Promise<Repl
     case 'click':
     case 'type': await interact(page, command); break;
     case 'key': await press(page, command.key); break;
-    case 'scroll': await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 32, y: 32, deltaY: command.pixels, deltaX: 0 }); break;
+    case 'scroll': await scroll(page, command.pixels); break;
     case 'wait': await new Promise((resolve) => setTimeout(resolve, command.ms)); break;
     default: return move(page, command);
   }
