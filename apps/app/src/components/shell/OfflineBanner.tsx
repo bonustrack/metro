@@ -7,7 +7,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Icon } from '../Icon.js';
 import { AUDIO_BAR, AudioBar } from '../discussions/AudioBar.js';
 import { ICON_SIZE } from '../ui/sizes.js';
-import { useAudioAway } from '../../lib/audio-stage.js';
+import { useAudioTrack } from '../../lib/audio-stage.js';
 import { useOnline } from '../../lib/online.js';
 import { BANNER_VAR, WEB, webOnly } from '../../lib/style.js';
 
@@ -38,7 +38,7 @@ function Banner({ top }: { top: number }): ReactNode {
 export function BannerFrame({ children }: { children: ReactNode }): ReactNode {
   const offline = !useOnline();
   const insets = useSafeAreaInsets();
-  const audio = useAudioAway();
+  const audio = useAudioTrack() !== null;
   const covered = offline || audio;
   const inner = useMemo(() => (covered ? { ...insets, top: 0 } : insets), [covered, insets]);
   const space = covered ? (offline ? HEIGHT : 0) + (audio ? AUDIO_BAR : 0) + insets.top : 0;

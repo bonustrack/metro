@@ -1827,20 +1827,22 @@ networks.
   `ChatMedia.tsx`; after 4 s without a size it shows at 16:9), and the app keeps the shape of the
   last 200 videos it showed on the device (`lib/video-shape.ts`, `metro.video.shapes`), so a video
   seen before is drawn at once. An audio file is read only when Play is pressed (Play and Pause are the filled icons, `playFilled` and `pauseFilled`; Less, 2026-12-16); it is Stage's audio card (the file tile, the name, "3:12 · MP3 · 6.5
-  MB", Download, then Play or Pause, a seek bar, `SeekBar.tsx`, and the time), played with the kit's
-  `useAudioPlayback`, and starts at once when loaded. **Only one audio file is open at a time,
+  MB", Download, then Play or Pause, a seek bar, the time and the playback speed). It starts at once
+  when loaded. **Only one audio file is open at a time,
   and only from a tap** (2026-12-13, Less: opening a chat played every audio file already read, since
   the read stays in the query cache): pressing Play makes that file the open one, and the one before
   goes back to its idle card and stops. **It keeps playing across the app** (Less, 2026-12-30, "similar
   than on Whatsapp or Telegram"): the one player is `AudioStage.tsx`, mounted in `Screen.tsx`, never the
-  message, and the card only reads and drives it (`lib/audio-stage.ts`). While no card of that file is on
-  the page, a bar above every screen (`AudioBar.tsx`, in `BannerFrame` with the offline banner, so it
-  counts in `belowBanner`) has Play or Pause, the file and chat names (a link back to the chat), Close
-  and the progress. A paused audio closes with its card; one that plays or loads goes on, and one paused
-  from the bar stays there. It closes at its end when only the bar shows, from Close, at sign-out, on an
-  organization switch, and when a private chat (`leaves` on `FileSource`) is left. A video that starts
-  pauses it. A
-  video never starts by itself: it plays only from its own controls. **A video that plays keeps
+  message, and the card only reads and drives it (`lib/audio-stage.ts`). Play opens a bar above every
+  screen, including the chat with the card. It stays there while loading or paused, even across pages.
+  The bar (`AudioBar.tsx`, in `BannerFrame` with the offline banner, so it counts in `belowBanner`)
+  has the file and chat names (a link back to the chat), Close and the same `AudioControls.tsx` as
+  the card. Tap or drag `SeekBar` to move in the file, even while paused. The speed button cycles
+  through 1x, 1.25x, 1.5x, 2x and 0.75x. Both sets of controls stay in sync on one `expo-audio`
+  player without restarting it. A newly opened file starts at 1x. Close or the player's `didJustFinish`
+  closes the bar and resets the card. Seeking to zero is not a finish. Sign-out, an organization switch
+  and leaving a private chat (`leaves` on `FileSource`) also close the player. A video that starts
+  pauses it. A video never starts by itself: it plays only from its own controls. **A video that plays keeps
   playing when its message leaves the page, in a small floating frame** (Less, 2026-12-16: "like in
   Youtube", framed, dragged and resized "like on X"; web only, a phone keeps the kit player inline,
   `ChatVideo.tsx`). **It is one video element that moves, never a second player**: a first version

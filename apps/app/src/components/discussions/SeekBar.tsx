@@ -55,8 +55,11 @@ export function SeekBar({ progress, enabled, label, onScrub, onSeek }: SeekBarPr
       <View
         accessibilityRole="adjustable"
         accessibilityLabel={label}
+        accessibilityState={{ disabled: !enabled }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        onAccessibilityAction={(e) => { onSeek(Math.max(0, Math.min(1, progress + (e.nativeEvent.actionName === 'increment' ? KEY_STEP : -KEY_STEP)))); }}
+        onAccessibilityAction={(e) => {
+          if (enabled) onSeek(Math.max(0, Math.min(1, progress + (e.nativeEvent.actionName === 'increment' ? KEY_STEP : -KEY_STEP))));
+        }}
         onLayout={(e) => {
           measured.current = e.nativeEvent.layout.width;
           setWidth(e.nativeEvent.layout.width);

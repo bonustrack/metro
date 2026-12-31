@@ -15,15 +15,19 @@ export interface AudioProgress {
   duration: number;
 }
 
+const RATES = [1, 1.25, 1.5, 2, 0.75] as const;
+
 export interface AudioState extends AudioProgress {
   track: AudioTrack;
   loading: boolean;
   problem: string | null;
+  rate: (typeof RATES)[number];
 }
 
 export interface AudioControls {
   toggle: () => void;
-  seek: (fraction: number) => void;
+  seek?: (seconds: number) => void;
+  setRate?: (rate: number) => void;
 }
 
 const cards = new Map<string, number>();
@@ -50,13 +54,9 @@ export const audioNow = (): AudioState | null => state;
 
 const trackNow = (): AudioTrack | null => state?.track ?? null;
 
-export const audioAway = (): boolean => state !== null && !cards.has(state.track.file.id);
-
 export const useAudio = (): AudioState | null => useSyncExternalStore(watch, audioNow, none);
 
 export const useAudioTrack = (): AudioTrack | null => useSyncExternalStore(watch, trackNow, none);
-
-export const useAudioAway = (): boolean => useSyncExternalStore(watch, audioAway, () => false);
 
 export function useAudioOf(id: string): AudioState | null {
   const read = (): AudioState | null => (state?.track.file.id === id ? state : null);
@@ -65,7 +65,7 @@ export function useAudioOf(id: string): AudioState | null {
 
 export function openAudio(track: AudioTrack): void {
   controls = null;
-  put({ track, loading: true, problem: null, playing: false, position: 0, duration: 0 });
+  put({ track, loading: true, problem: null, playing: false, position: 0, duration: 0, rate: RATES[0] });
 }
 
 export function closeAudio(): void {
@@ -81,18 +81,25 @@ export function audioLoading(problem: string | null): void {
 }
 
 export function audioProgress(next: AudioProgress): void {
-  if (state === null) return;
-  const ended = state.playing && !next.playing && next.position === 0;
-  if (ended && audioAway()) put(null);
-  else put({ ...state, ...next, loading: false, problem: null });
+  if (state !== null) put({ ...state, ...next, loading: false, problem: null });
 }
 
 export function toggleAudio(): void {
   controls?.toggle();
 }
 
+export function cycleAudioRate(): void {
+  if (state === null || state.loading || state.problem !== null || !controls?.setRate) return;
+  const rate = RATES[RATES.indexOf(state.rate) + 1] ?? RATES[0];
+  controls.setRate(rate);
+  put({ ...state, rate });
+}
+
 export function seekAudio(fraction: number): void {
-  controls?.seek(fraction);
+  if (state === null || state.duration <= 0 || !controls?.seek || !Number.isFinite(fraction)) return;
+  const position = Math.round(Math.max(0, Math.min(1, fraction)) * state.duration);
+  controls.seek(position / 1000);
+  put({ ...state, position });
 }
 
 export function pauseAudio(): void {
@@ -101,7 +108,6 @@ export function pauseAudio(): void {
 
 export function showAudioCard(id: string): () => void {
   cards.set(id, (cards.get(id) ?? 0) + 1);
-  if (state?.track.file.id === id) put(state);
   return () => {
     const left = (cards.get(id) ?? 1) - 1;
     if (left > 0) {
@@ -110,7 +116,6 @@ export function showAudioCard(id: string): () => void {
     }
     cards.delete(id);
     if (state?.track.file.id !== id) return;
-    const stays = (state.playing || state.loading) && state.track.source.leaves !== true;
-    put(stays ? state : null);
+    if (state.track.source.leaves === true || state.problem !== null) closeAudio();
   };
 }

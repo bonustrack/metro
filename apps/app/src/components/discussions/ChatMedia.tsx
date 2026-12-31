@@ -12,10 +12,10 @@ import { Icon, type IconName } from '../Icon.js';
 import { Spinner } from '../Spinner.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { ChatFileContext, fileProblem, useFileHeld, useFileSave, type FileSave } from './chat-file-read.js';
+import { AudioControls } from './AudioControls.js';
 import { ChatVideo } from './ChatVideo.js';
 import { IconPress } from './IconPress.js';
-import { SeekBar } from './SeekBar.js';
-import { openAudio, seekAudio, showAudioCard, toggleAudio, useAudioOf, type AudioState } from '../../lib/audio-stage.js';
+import { openAudio, showAudioCard, toggleAudio, useAudioOf, type AudioState } from '../../lib/audio-stage.js';
 import { clockWords, fileLine } from '../../lib/chat-files.js';
 import { usePlayUri, type Held } from '../../lib/chat-file-view.js';
 import { logError } from '../../lib/log.js';
@@ -90,37 +90,6 @@ function Tile({ icon, busy = false }: { icon: IconName; busy?: boolean }): React
   );
 }
 
-function AudioControls({ audio, name }: { audio: AudioState; name: string }): ReactNode {
-  const palette = useKitPalette();
-  const { playing, position, duration } = audio;
-  const [scrub, setScrub] = useState<number | null>(null);
-  const shown = scrub === null ? position : scrub * duration;
-  return (
-    <Row align="center" gap={12}>
-      <IconPress icon={playing ? 'pauseFilled' : 'playFilled'} label={playing ? 'Pause' : 'Play'} color={palette.link} onPress={toggleAudio} />
-      <SeekBar progress={duration > 0 ? Math.min(1, shown / duration) : 0} enabled={duration > 0} label={`Seek ${name}`} onScrub={setScrub} onSeek={seekAudio} />
-      <Text size="2xs" color="secondary" numberOfLines={1}>{duration > 0 ? `${clockWords(shown)} / ${clockWords(duration)}` : clockWords(shown)}</Text>
-    </Row>
-  );
-}
-
-function AudioIdle({ name, loading, onPlay }: { name: string; loading: boolean; onPlay: () => void }): ReactNode {
-  const palette = useKitPalette();
-  const nothing = useCallback(() => undefined, []);
-  return (
-    <Row align="center" gap={12}>
-      <IconPress icon="playFilled" label={`Play ${name}`} color={palette.link} busy={loading} onPress={onPlay} />
-      <SeekBar progress={0} enabled={false} label={`Seek ${name}`} onScrub={nothing} onSeek={nothing} />
-      <Text size="2xs" color="secondary" numberOfLines={1}>{clockWords(0)}</Text>
-    </Row>
-  );
-}
-
-function AudioRow({ audio, name, onPlay }: { audio: AudioState | null; name: string; onPlay: () => void }): ReactNode {
-  if (audio === null || audio.loading || audio.problem !== null) return <AudioIdle name={name} loading={audio?.loading ?? false} onPlay={onPlay} />;
-  return <AudioControls audio={audio} name={name} />;
-}
-
 function useAudioLength(audio: AudioState | null): number {
   const [length, setLength] = useState(0);
   const duration = audio?.duration ?? 0;
@@ -148,7 +117,9 @@ export function AudioFile({ file, settled }: { file: ChatFile; settled: boolean 
       <Card dark={scheme === 'dark'} background={palette.bg} padding={12}>
         <Column gap={8}>
           <Caption file={file} line={line} problem={saving.problem ?? audio?.problem ?? null} saving={saving} leading={<Tile icon="audio" />} />
-          <AudioRow audio={audio} name={file.name} onPlay={play} />
+          <Row align="center" gap={8}>
+            <AudioControls audio={audio} name={file.name} onPlay={play} />
+          </Row>
         </Column>
       </Card>
     </View>
