@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CHAT_BROWSER_SINCE, CHAT_STREAM_SINCE, pollLive, stopLiveWorkers, streamLive, streamRefused, type LivePost, type LiveView, type StreamHandlers } from '@metro-labs/client/api/chat-turns';
 import { ForbiddenError } from '@metro-labs/client/api/client';
-import { watchTicket, type ChatMessage } from '@metro-labs/client/api/chats';
+import { viewTicket, watchTicket, type ChatMessage } from '@metro-labs/client/api/chats';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
 import { refreshChat, refreshChats } from './chat-queries.js';
@@ -103,7 +103,12 @@ export interface ChatLive {
 
 export interface LiveWatch {
   renew: () => Promise<string>;
-  refused: () => void;
+  refused?: () => void;
+}
+
+export function liveWatch(host: string, chat: string, reads: boolean): LiveWatch {
+  if (reads) return { renew: () => watchTicket(chat), refused: () => { refuseWatch(host); } };
+  return { renew: () => viewTicket(chat) };
 }
 
 export interface LiveReader {
@@ -114,34 +119,38 @@ export interface LiveReader {
   streams: () => boolean;
   signal: AbortSignal;
   apply: (last: LiveView | null, next: LiveView) => LiveView;
-  watch?: LiveWatch;
+  watch: LiveWatch;
 }
 
 export class LiveFollow {
   private last: LiveView | null = null;
   private noStream = false;
-  private renewed: string | null = null;
+  private renewed: { previous: string; ticket: string } | null = null;
   private renewedAt = 0;
 
   constructor(private readonly reader: LiveReader) {}
 
   private ticket(): string {
-    return this.renewed ?? this.reader.ticket();
+    const current = this.reader.ticket();
+    return this.renewed?.previous === current ? this.renewed.ticket : current;
   }
 
   private async afterFailure(err: unknown): Promise<'stop' | 'again' | 'wait'> {
     const { watch, signal } = this.reader;
-    if (watch === undefined || !(err instanceof ForbiddenError) || signal.aborted) return 'wait';
+    if (!(err instanceof ForbiddenError) || signal.aborted) return 'wait';
     if (Date.now() - this.renewedAt <= RENEW_GAP_MS) {
+      if (watch.refused === undefined) return 'wait';
       watch.refused();
       return 'stop';
     }
     this.renewedAt = Date.now();
-    this.renewed = await watch.renew().catch((failed: unknown) => {
+    try {
+      this.renewed = { previous: this.reader.ticket(), ticket: await watch.renew() };
+      return 'again';
+    } catch (failed) {
       logError('chat live')(failed);
-      return this.renewed;
-    });
-    return 'again';
+      return 'wait';
+    }
   }
 
   private take(next: LiveView): boolean {
@@ -202,11 +211,9 @@ export function useChatLive(host: string | null, chat: string, ticket: string, e
       return kept;
     };
     const watch = isEphemeral
-      ? { watch: { renew: () => renewRef.current?.() ?? Promise.resolve(current.current), refused: () => undefined } }
-      : reads
-        ? { watch: { renew: () => watchTicket(chat), refused: () => { refuseWatch(host); } } }
-        : {};
-    new LiveFollow({ poll: pollLive, stream: streamLive, host, ticket: () => current.current, streams: () => streaming.current, signal: control.signal, apply, ...watch }).run().catch(logError('chat live'));
+      ? { renew: () => renewRef.current?.() ?? Promise.resolve(current.current), refused: () => undefined }
+      : liveWatch(host, chat, reads);
+    new LiveFollow({ poll: pollLive, stream: streamLive, host, ticket: () => current.current, streams: () => streaming.current, signal: control.signal, apply, watch }).run().catch(logError('chat live'));
     return () => { control.abort(); };
   }, [client, host, chat, enabled, reads, isEphemeral]);
   const stopWorker = (worker: string, all: boolean): void => {
