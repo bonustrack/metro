@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import type { Chat } from '@metro-labs/client/api/chats';
 import { NO_CHAT_LIST_VIEW, NO_CHAT_TAGS, type ChatListView, type ChatTagOptions, type ChatTags } from '@metro-labs/core/chat-tags';
 import { chatsAfter, deleteColumnLines, editableKind, optionsAfter, titleEdit, titleNote } from '../src/lib/board-edits.ts';
 import { boardColumns } from '../src/lib/chat-board.ts';
 import { editTag } from '../src/lib/chat-queries.ts';
-import { followedPreset } from '../src/lib/new-chat-preset.ts';
+import { followedPreset, setNewChatPreset, useChosenPreset } from '../src/lib/new-chat-preset.ts';
 import { orgKey } from '../src/lib/queries.ts';
 
 const chat = (id: string, tags: Partial<ChatTags>): Chat => ({ id, pinned: false, tags: { ...NO_CHAT_TAGS, ...tags } }) as Chat;
@@ -62,10 +64,22 @@ test('a refused edit puts the chats, the names and the view back', async () => {
   expect([client.getQueryData<Chat[]>(orgKey('chats')), client.getQueryData<ChatTagOptions>(orgKey('chat-tags')), client.getQueryData<ChatListView>(orgKey('chat-view'))]).toEqual([chats, OPTIONS, view]);
 });
 
+test('the chip of the new chat page keeps its name when the edit is refused, and follows a saved one', async () => {
+  const chip = (): string => renderToStaticMarkup(createElement(() => useChosenPreset()?.name ?? 'none'));
+  const edit = { kind: 'status', from: 'Done', to: 'Shipped' } as const;
+  setNewChatPreset({ kind: 'status', name: 'Done' });
+  await editTag(new QueryClient(), edit, () => Promise.reject(new Error('no'))).catch(() => undefined);
+  expect(chip()).toBe('Done');
+  await editTag(new QueryClient(), edit, () => Promise.resolve({ projects: [], statuses: [], labels: [] }));
+  expect(chip()).toBe('Shipped');
+  setNewChatPreset(null);
+});
+
 test('the new chat page follows the column it was opened from', () => {
   const picked = { kind: 'status', name: 'Done' } as const;
-  expect(followedPreset(picked, 'label', 'Done', null)).toBe(picked);
-  expect(followedPreset(picked, 'status', 'done', 'Shipped')).toEqual({ kind: 'status', name: 'Shipped' });
-  expect(followedPreset(picked, 'status', 'Done', null)).toBeNull();
-  expect(followedPreset(null, 'status', 'Done', 'Shipped')).toBeNull();
+  expect(followedPreset(picked, { kind: 'label', from: 'Done', to: null })).toBe(picked);
+  expect(followedPreset(picked, { kind: 'status', from: null, to: 'New' })).toBe(picked);
+  expect(followedPreset(picked, { kind: 'status', from: 'done', to: 'Shipped' })).toEqual({ kind: 'status', name: 'Shipped' });
+  expect(followedPreset(picked, { kind: 'status', from: 'Done', to: null })).toBeNull();
+  expect(followedPreset(null, { kind: 'status', from: 'Done', to: 'Shipped' })).toBeNull();
 });

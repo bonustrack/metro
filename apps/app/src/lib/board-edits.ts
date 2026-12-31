@@ -30,7 +30,7 @@ function tagsAfter(tags: ChatTags, edit: TagEdit): ChatTags {
 
 export const chatsAfter = (chats: readonly Chat[], edit: TagEdit): Chat[] => chats.map((chat) => ({ ...chat, tags: tagsAfter(chat.tags, edit) }));
 
-export const typedName = (name: string): string => name.trim().replace(/\s+/g, ' ');
+const typedName = (name: string): string => name.trim().replace(/\s+/g, ' ');
 
 function titleProblem(columns: readonly BoardColumn[], from: string | null, name: string): string | null {
   const typed = typedName(name);

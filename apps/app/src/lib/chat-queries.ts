@@ -23,6 +23,7 @@ import { keepUnread, keptUnread, releaseUnread } from './kept-unread.js';
 import { useLivePoll } from './live-state.js';
 import { logError } from './log.js';
 import { useOnline } from './online.js';
+import { followPreset } from './new-chat-preset.js';
 import { orgKey, sharedChatKeys, useServerStatuses } from './queries.js';
 import { pollDelay } from './shared-poll.js';
 import { mayLinkSkills, skillLinksOf, type SkillLinks } from './skill-links.js';
@@ -197,6 +198,7 @@ export async function editTag(client: QueryClient, edit: TagEdit, save: () => Pr
   });
   try {
     keepTagUsage(client, await save());
+    followPreset(edit);
   } catch (err) {
     notifyManager.batch(() => {
       client.setQueryData(chatsAt, before.chats);
