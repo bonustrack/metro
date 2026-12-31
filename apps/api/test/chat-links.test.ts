@@ -121,6 +121,33 @@ describe('earlier messages of one chat', () => {
     expect((await api('GET', `/api/chats/${chat}/messages?before=1`)).body.messages).toEqual([]);
     for (const cursor of ['', '-1', '0', '1.2', '99999999999']) expect((await api('GET', `/api/chats/${chat}/messages?before=${cursor}`)).status).toBe(400);
   });
+
+  test('a message link opens for who may open the chat only, and the message of another chat is in no read', async () => {
+    const { chat: hidden, message: secret } = await start('Secret plan', []);
+    const { chat, message: first } = await start('Hello there');
+    await write(chat, 'Newer');
+    const guest = 'user_01GUEST';
+    await held.db.execute(sql`INSERT INTO users (id, name, email, updated_at) VALUES (${guest}, 'Gus', 'gus@example.com', 'now')`);
+    await held.db.execute(sql`INSERT INTO chat_members (chat, user_id, added_by, added_at, guest) VALUES (${chat}, ${guest}, ${ALICE}, ${now}, true)`);
+    const reads = (id: string): string[] => [`/api/chats/${id}`, `/api/chats/${id}/messages?before=2`];
+    for (const who of [ALICE, BOB])
+      for (const path of reads(chat)) {
+        const page = await api('GET', path, undefined, who);
+        expect(page.status).toBe(200);
+        const ids = (page.body.messages as Row[]).map((row) => row.id);
+        expect(ids).toContain(first);
+        expect(ids).not.toContain(secret);
+      }
+    const closed = [...reads(chat).flatMap((path) => [[path, CAROL], [path, guest]]), ...reads(hidden).flatMap((path) => [[path, BOB], [path, CAROL], [path, guest]])];
+    for (const [path = '', who] of closed) {
+      const page = await api('GET', path, undefined, who);
+      expect([path, who, page.status, page.body]).toEqual([path, who, 404, { error: 'no such chat' }]);
+    }
+    expect(await shared(chat, guest)).toEqual(['Hello there', 'Newer']);
+    const elsewhere = await bearer({ sub: guest, org_id: 'org_01ELSEWHERE0000', role: 'member' });
+    expect((await request(`${base}/api/shared/chats/${hidden}`, 'GET', elsewhere)).status).toBe(404);
+    for (const path of reads(chat)) expect((await request(`${base}${path}`, 'GET')).status).toBe(401);
+  });
 });
 
 describe('a chat named with # in another chat', () => {

@@ -16,7 +16,7 @@ export interface SessionToolsHost {
   deliver: (sent: Record<string, unknown>, by: string, text: string) => Promise<boolean>;
 }
 
-const CHAT_ID = { type: 'string', description: 'The id of the other chat, as session_list gives it or as it stands at the end of its #link.' };
+const CHAT_ID = { type: 'string', description: 'The id of the other chat, as session_list gives it or as it stands after /chat/ in its #link.' };
 
 export const SESSION_TOOL_DEFS: ToolDef[] = [
   {

@@ -4,14 +4,14 @@ import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { List } from '@stage-labs/kit/react-native/list';
 import { Text } from '@stage-labs/kit/react-native/text';
-import { fetchEarlierMessages, type ChatHistory } from '@metro-labs/client/api/chat-history';
+import type { ChatHistory } from '@metro-labs/client/api/chat-history';
 import { personName, type ChatMessage } from '@metro-labs/client/api/chats';
-import { currentOrganization, forOrganization } from '@metro-labs/client/auth/org-route';
 import { dayTimeOf, personOf } from '../../lib/chat-words.js';
 import { moveCursor, tokensOf } from '../../lib/jump.js';
 import { useIsNarrow } from '../../lib/media.js';
-import { messageMatches, withHistory, type MessageMatch } from '../../lib/message-search.js';
+import { messageMatches, type MessageMatch } from '../../lib/message-search.js';
 import { queryError } from '../../lib/queries.js';
+import { useEarlierMessages } from '../../lib/use-earlier-messages.js';
 import { Modal } from '../Modal.js';
 import { SearchField } from '../jump/Jump.js';
 import { JumpOption } from '../jump/JumpList.js';
@@ -31,33 +31,15 @@ interface Props {
 }
 
 function useResults(chat: string, current: ChatHistory, query: string, limit: number) {
-  const [earlier, setEarlier] = useState<ChatHistory | null>(null);
-  const [error, setError] = useState<Error | null>(null);
-  const history = useMemo(() => withHistory(earlier, current), [earlier, current]);
+  const { history, more: earlier, error, read, retry } = useEarlierMessages(chat, current);
   const matches = useMemo(() => messageMatches(history.messages, query, limit + 1), [history.messages, query, limit]);
-  const before = history.messages[0]?.seq ?? 1;
   const active = tokensOf(query).length > 0;
   const more = matches.length > limit;
-  const pending = active && !more && before > 1;
+  const pending = active && !more && earlier;
   const loading = pending && error === null;
-  const organization = currentOrganization();
-  useEffect(() => {
-    if (!loading) return undefined;
-    const controller = new AbortController();
-    const { signal } = controller;
-    forOrganization(organization, () => fetchEarlierMessages(chat, before, signal))
-      .then((page) => {
-        if (signal.aborted) return;
-        if (page.messages.length === 0) throw new Error('Earlier messages are not available.');
-        setEarlier((held) => held === null ? page : withHistory(page, held));
-      })
-      .catch((err: unknown) => {
-        if (!signal.aborted) setError(err instanceof Error ? err : new Error('Could not read earlier messages.'));
-      });
-    return () => { controller.abort(); };
-  }, [chat, organization, before, loading]);
+  useEffect(() => (loading ? read() : undefined), [loading, read]);
   const empty = active && !pending && matches.length === 0;
-  return { history, items: matches.slice(0, limit), more, loading, empty, error: pending ? error : null, retry: () => { setError(null); } };
+  return { history, items: matches.slice(0, limit), more, loading, empty, error: pending ? error : null, retry };
 }
 
 function author(message: ChatMessage, people: ChatHistory['people'], agent: string): string {

@@ -72,7 +72,7 @@ function OwnMessage({ message, answered }: Omit<UserMessageProps, 'author'>): Re
   const palette = useKitPalette();
   const sending = isOutgoing(message.id);
   return (
-    <MessageMenu text={message.text} style={styles.own}>
+    <MessageMenu message={message.id} text={message.text} style={styles.own}>
       <Column radius="lg" gap={8} padding={{ x: 16, y: 10 }} background={palette.border} style={sending ? styles.sending : undefined}>
         <Column gap={2}>
           <Text size="3xs" color="secondary">{sending ? 'Sending' : timeOf(message.at)}</Text>
@@ -87,7 +87,7 @@ function OwnMessage({ message, answered }: Omit<UserMessageProps, 'author'>): Re
 function UserMessage({ message, author, answered }: UserMessageProps): ReactNode {
   const sending = isOutgoing(message.id);
   return (
-    <MessageMenu text={message.text}>
+    <MessageMenu message={message.id} text={message.text}>
       <Row align="start" gap={10}>
         <AgentAvatar seed={author?.id ?? 'member'} src={author?.picture ?? null} size={AVATAR_SIZE.row} />
         <Column weight={1} minWidth={0} gap={2} style={sending ? styles.sending : undefined}>
@@ -221,7 +221,7 @@ function LinkWords({ text }: { text: string }): ReactNode {
 
 function ViaMessage({ message, via, agent }: { message: ChatMessage; via: string; agent: AgentFace }): ReactNode {
   return (
-    <MessageMenu text={message.text}>
+    <MessageMenu message={message.id} text={message.text}>
       <EventLine {...agentFace(agent)} time={timeOf(message.at)} words={`From ${shownText(via)}: ${message.text ?? ''}`}>
         <Column gap={4}>
           <LinkWords text={`From ${via}`} />
@@ -308,7 +308,7 @@ function StoredReply({ message, agent, answeredBy, waited, onAnswer }: Pick<RowP
   const footer = <ReplyFooter text={text} took={waited ?? ms} />;
   const note = answeredBy === undefined ? undefined : <AnsweredLine answered={answeredBy} />;
   return (
-    <MessageMenu text={text} reply={message.id}>
+    <MessageMenu message={message.id} text={text} reply>
       <AgentReply agent={agent} at={message.at} parts={parts} live={false} settled state={state} error={error} note={note} footer={footer} onAnswer={onAnswer} />
     </MessageMenu>
   );

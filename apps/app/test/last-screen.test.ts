@@ -56,6 +56,12 @@ describe('the phone app reopens on the screen it was left on', () => {
     }
   });
 
+  test('without the message a link opened it on, so a start does not jump there again', () => {
+    keepLastScreen({ kind: 'chat', id: ID, message: 'message0001' });
+    expect(takeLaunchScreens('#/')).toEqual([CHAT]);
+    expect(leavesReopened(CHAT)).toBe(true);
+  });
+
   test('once: a start uses the kept screen up, so one that breaks the app is not opened again', () => {
     keepLastScreen(CHAT);
     expect(takeLaunchScreens('#/')).toEqual([CHAT]);

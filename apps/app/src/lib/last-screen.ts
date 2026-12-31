@@ -19,7 +19,7 @@ let reopened: string | null = null;
 
 const keeps = (selection: Selection): boolean => !NOT_KEPT.has(selection.kind) && !isFocusPage(selection) && !('project' in selection && looksLikeHost(selection.project));
 
-const pathIn = (selection: Selection): string => splitOrganization(routeHash(selection)).rest;
+const pathIn = (selection: Selection): string => splitOrganization(routeHash(selection.kind === 'chat' ? { ...selection, message: undefined } : selection)).rest;
 
 export function keepLastScreen(selection: Selection): void {
   const account = activeAccount();

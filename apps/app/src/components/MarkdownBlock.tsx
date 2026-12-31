@@ -4,11 +4,13 @@ import RNMarkdown, { type ASTNode, type RenderRules } from 'react-native-markdow
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { markdownStyles } from '@stage-labs/kit/markdown-styles';
 import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
+import { messageOfUrl } from '@metro-labs/core/chat-links';
 import { routeHash } from '@metro-labs/client/route';
 import { linkedChat } from '../lib/chat-link-text.js';
 import { imageLink } from '../lib/chat-words.js';
 import { outLinkProps, pageLinkProps } from '../lib/link-props.js';
 import { linkingMarkdown } from '../lib/markdown-links.js';
+import { linkedMessage } from '../lib/message-link.js';
 import { MENTION_HREF } from '../lib/mention-menu.js';
 import { useMentionColor } from '../lib/theme.js';
 import { WEB } from '../lib/style.js';
@@ -137,9 +139,9 @@ function linkRules(resolveLink: ResolveLink | undefined, plainLink: PlainLink | 
       if (href.startsWith(MENTION_HREF)) return <Text key={node.key} style={[aroundStyle(parent, styles), mention]}>{plainText(node)}</Text>;
       const words = allText(node);
       const chat = linkedChat(href, words);
-      if (chat !== null) return <Text key={node.key} style={[aroundStyle(parent, styles), mention]} accessibilityRole="link" {...pageLinkProps(routeHash({ kind: 'chat', id: chat }))}>{words}</Text>;
+      if (chat !== null) return <Text key={node.key} style={[aroundStyle(parent, styles), mention]} accessibilityRole="link" {...pageLinkProps(routeHash({ kind: 'chat', id: chat, message: messageOfUrl(href) ?? undefined }))}>{words}</Text>;
       if (plainLink?.(href) === true) return <Text key={node.key} style={aroundStyle(parent, styles)}>{words}</Text>;
-      const inApp = resolveLink?.(href) ?? null;
+      const inApp = resolveLink?.(href) ?? linkedMessage(href);
       return (
         <Text key={node.key} style={styles.link} accessibilityRole="link" {...(inApp === null ? outLinkProps(href) : pageLinkProps(inApp))}>
           {children}

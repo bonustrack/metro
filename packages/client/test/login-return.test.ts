@@ -41,6 +41,13 @@ describe('a signed-out visitor comes back to the page they opened', () => {
     expect(address.hash()).toBe('#/auth/handoff-code-0123456789');
   });
 
+  test('a message link comes back whole, with the message', () => {
+    address.replace('#/stage-labs/chat/aB3-_xYz9Qw/message/mS9-_kLm2Np');
+    goToLogin();
+    expect(address.hash()).toBe('#/login?redirect=%2Fstage-labs%2Fchat%2FaB3-_xYz9Qw%2Fmessage%2FmS9-_kLm2Np');
+    expect(takeLoginReturn()).toBe('#/stage-labs/chat/aB3-_xYz9Qw/message/mS9-_kLm2Np');
+  });
+
   test('a sign-in started from the bare login page lands on the root', () => {
     address.replace('#/login');
     goToLogin();

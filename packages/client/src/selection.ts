@@ -54,7 +54,7 @@ export type Selection =
   | { kind: 'org-routine-new'; agent?: string }
   | { kind: 'org-routine'; id: string; edit?: true }
   | { kind: 'chat-new'; agent?: string }
-  | { kind: 'chat'; id: string; worker?: string }
+  | { kind: 'chat'; id: string; worker?: string; message?: string }
   | { kind: 'shared-chat'; id: string }
   | { kind: 'home'; project: string }
   | { kind: 'approval'; project: string; id: string }

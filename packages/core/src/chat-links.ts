@@ -13,7 +13,7 @@ export const CLOSED_CHAT = 'a chat you cannot open';
 export const SOME_CHAT = 'another chat';
 
 const SITE = 'https://metro.box/';
-const HASH = '#\\/[A-Za-z0-9_-]{1,64}\\/chat\\/([A-Za-z0-9_-]{11})';
+const HASH = '#\\/[A-Za-z0-9_-]{1,64}\\/chat\\/([A-Za-z0-9_-]{11})(?:\\/message\\/([A-Za-z0-9_-]{11}))?';
 const URL = `https:\\/\\/metro\\.box\\/${HASH}`;
 const TOKEN = new RegExp(`\\[#([^[\\]\\n]{1,200})\\]\\((${URL})\\)`, 'g');
 const ONLY_URL = new RegExp(`^${URL}$`);
@@ -26,6 +26,8 @@ const token = (title: string, url: string): string => `[#${chatLinkLabel(title)}
 export const chatLink = (hash: string, title: string): string => token(title, `${SITE}${hash}`);
 
 export const chatOfUrl = (url: string): string | null => ONLY_URL.exec(url)?.[1] ?? null;
+
+export const messageOfUrl = (url: string): string | null => ONLY_URL.exec(url)?.[2] ?? null;
 
 export function chatLinkSpans(text: string): ChatLinkSpan[] {
   if (!text.includes('](https://metro.box/')) return [];

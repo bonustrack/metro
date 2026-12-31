@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { routeHash } from '@metro-labs/client/route';
 import type { Selection } from '@metro-labs/client/selection';
 import { pathOfHash } from './location.js';
+import { askMessage } from './message-link.js';
 
 export const pathOf = (target: Selection): string => pathOfHash(routeHash(target));
 
@@ -14,5 +15,5 @@ export function goInstead(target: Selection): void {
 }
 
 export function goHash(hash: string): void {
-  router.push(pathOfHash(hash));
+  if (!askMessage(hash)) router.push(pathOfHash(hash));
 }

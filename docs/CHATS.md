@@ -1586,7 +1586,7 @@ networks.
   not on the page; older replies show none), 6 px under the reply, and a reply leaves 8 px more
   room before the next message (`FOOTER_TOP`, `FOOTER_BELOW`; Less, 2026-12-16). **A right click on a
   message opens a menu with Copy** (its text; `MessageMenu.tsx`, the chat list's `PointMenu`; Less,
-  2026-12-16) and, on the members' chat page, Mark as unread (2026-12-18), on a person's message and on a saved reply; the browser keeps its own menu on a link,
+  2026-12-16) and, on the members' chat page, Copy message link (see "A link to one message") and Mark as unread (2026-12-18), on a person's message and on a saved reply; the browser keeps its own menu on a link,
   a picture, a video, a field or when text was selected before the press (`browserMenuWins` in
   `lib/message-menu.ts`; the selection is read at the pointer press, since a Mac selects the word
   under a right click before the menu event).
@@ -2204,6 +2204,31 @@ list". Step 2 of `docs/METRO-WORKERS.md`. It needs no update of the agents.
   signed for that text) and the asides signed into a message's `context`. The page sends them to the
   box and never shows them.
 - A name inside a chat's title mentions nobody and never makes an aside (`wordsOnly`).
+
+## A link to one message (2026-12-31)
+
+Less: "There should be a way to share a message from a chat, so it load that message, similar than
+sharing a msg in Discord. That option should appear when right click on a message".
+
+- **The link** is the chat's address with the message after it,
+  `https://metro.box/#/<org>/chat/<id>/message/<message id>` (`lib/message-link.ts`), and
+  `metro://<org>/chat/<id>/message/<message id>` on the phone. The id is the stored one, the same for
+  every member. A message still on its way and a reply still being written have none, so their menu
+  has no **Copy message link**. A guest, a reader of a public link and a private chat have none either.
+- **It opens the chat, reads earlier pages until the message is there, goes to it and lights it for
+  2.5 s** (`lib/use-linked-message.ts`), with the paging and the jump of Search in the chat
+  (`lib/use-earlier-messages.ts`, `useFeedPlace`). A line above the composer says while it looks, when
+  a read failed, and when the message is not in this chat (`LinkNotice.tsx`); the chat stays usable.
+- **The address keeps the message**, so a reload, a sign-in and going back to it from the plain chat
+  land on it again; coming back from a worker does not move the chat. The same link opened again on
+  its own page jumps again and adds nothing to the history (`askMessage`). The kept screen of
+  the phone drops the message.
+- **It gives no access.** The page asks for the chat and its earlier messages only
+  (`GET /api/chats/<id>`, `GET /api/chats/<id>/messages`), both behind the check of opening the chat,
+  and looks for the message in what they return: the message id is never sent. Who cannot open the
+  chat gets the page of a chat they cannot open.
+- In a message, a bare link of that shape opens in the app, and `[#Title](<message link>)` counts as
+  the chat's `#` link and keeps the message.
 
 ## Routines made on metro.box (2026-12-18)
 

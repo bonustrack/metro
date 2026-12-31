@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { chatLink, chatLinkLabel, chatLinkSpans, chatOfUrl, CLOSED_CHAT, retitled, withChatLinks } from '../src/chat-links.ts';
+import { chatLink, chatLinkLabel, chatLinkSpans, chatOfUrl, CLOSED_CHAT, messageOfUrl, retitled, withChatLinks } from '../src/chat-links.ts';
 
 const LAND = '5nX40Nw2kvo';
 const OTHER = 'aB-_5678901';
@@ -23,6 +23,16 @@ describe('a link to a chat in a message', () => {
     }
     expect(chatOfUrl(`https://metro.box/#/o/chat/${LAND}`)).toBe(LAND);
     expect(chatOfUrl(`https://metro.box/#/o/chat/${LAND}?x`)).toBeNull();
+  });
+
+  test('may point at one message of the chat, and keeps it under a new title', () => {
+    const url = `https://metro.box/#/stage/chat/${LAND}/message/${OTHER}`;
+    expect(chatLinkSpans(`[#x](${url})`)).toEqual([{ id: LAND, title: 'x', url, start: 0, end: url.length + 6 }]);
+    expect(retitled(`[#x](${url})`, new Map([[LAND, 'Home']]))).toBe(`[#Home](${url})`);
+    expect(retitled(`[#x](${url})`, new Map([[OTHER, 'Home']]))).toBe(CLOSED_CHAT);
+    expect([chatOfUrl(url), messageOfUrl(url)]).toEqual([LAND, OTHER]);
+    expect(messageOfUrl(`https://metro.box/#/stage/chat/${LAND}`)).toBeNull();
+    for (const bad of [`${url}x`, `${url}/more`, url.replace(OTHER, 'short'), url.replace('metro.box', 'evil.example')]) expect([chatOfUrl(bad), messageOfUrl(bad)]).toEqual([null, null]);
   });
 
   test('shows the title of now to who may open the chat, and no title at all to anyone else', () => {
