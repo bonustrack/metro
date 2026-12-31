@@ -3,7 +3,7 @@ import { AuthError, ForbiddenError, NotFoundError } from '@metro-labs/client/api
 import { makeQueryClient } from '../src/lib/queries.js';
 
 const BASE = 'https://run-test.invalid';
-const SOURCES = ['run-events', 'claude-session', 'claude-account', 'model', 'stations'];
+const SOURCES = ['claude-session', 'claude-account', 'model', 'agent'];
 
 describe('Run authorization revocation', () => {
   for (const refusal of [new AuthError('refused', true), new ForbiddenError('wrong owner'), new NotFoundError('agent missing')]) {
@@ -12,21 +12,21 @@ describe('Run authorization revocation', () => {
       const client = makeQueryClient(() => { signedOut = true; });
       try {
         for (const source of SOURCES) client.setQueryData([source, BASE], 'private retained data');
-        client.setQueryData(['run-events', 'https://other-box.invalid'], 'other box');
+        client.setQueryData(['agent', 'https://other-box.invalid'], 'other box');
         client.setQueryData(['servers', BASE], 'unrelated');
-        await expect(client.fetchQuery({ queryKey: ['run-events', BASE], staleTime: 0, queryFn: () => Promise.reject(refusal) })).rejects.toBe(refusal);
+        await expect(client.fetchQuery({ queryKey: ['agent', BASE], staleTime: 0, queryFn: () => Promise.reject(refusal) })).rejects.toBe(refusal);
         for (const source of SOURCES) {
           expect(client.getQueryData([source, BASE])).toBeUndefined();
           expect(client.getQueryState([source, BASE])?.error).toBe(refusal);
         }
         const offline = new Error('network unavailable');
-        await expect(client.fetchQuery({ queryKey: ['run-events', BASE], retry: false, queryFn: () => Promise.reject(offline) })).rejects.toBe(offline);
+        await expect(client.fetchQuery({ queryKey: ['agent', BASE], retry: false, queryFn: () => Promise.reject(offline) })).rejects.toBe(offline);
         for (const source of SOURCES) expect(client.getQueryData([source, BASE])).toBeUndefined();
-        expect(client.getQueryData(['run-events', 'https://other-box.invalid'])).toBe('other box');
+        expect(client.getQueryData(['agent', 'https://other-box.invalid'])).toBe('other box');
         expect(client.getQueryData(['servers', BASE])).toBe('unrelated');
         expect(signedOut).toBe(false);
-        await client.fetchQuery({ queryKey: ['run-events', BASE], queryFn: () => Promise.resolve('fresh authorized data') });
-        expect(client.getQueryData(['run-events', BASE])).toBe('fresh authorized data');
+        await client.fetchQuery({ queryKey: ['agent', BASE], queryFn: () => Promise.resolve('fresh authorized data') });
+        expect(client.getQueryData(['agent', BASE])).toBe('fresh authorized data');
       } finally {
         client.clear();
       }
@@ -40,7 +40,7 @@ describe('Run authorization revocation', () => {
       client.setQueryData(['claude-session', BASE], 'previous snapshot');
       const inFlight = client.fetchQuery({ queryKey: ['claude-session', BASE], staleTime: 0, queryFn: () => pending.promise }).catch(() => 'cancelled');
       const refusal = new ForbiddenError('wrong owner');
-      await expect(client.fetchQuery({ queryKey: ['run-events', BASE], queryFn: () => Promise.reject(refusal) })).rejects.toBe(refusal);
+      await expect(client.fetchQuery({ queryKey: ['agent', BASE], queryFn: () => Promise.reject(refusal) })).rejects.toBe(refusal);
       pending.resolve('late private snapshot');
       await inFlight;
       expect(client.getQueryData(['claude-session', BASE])).toBeUndefined();

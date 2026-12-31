@@ -3,17 +3,15 @@ import {
   effectiveAccess,
   groupAccess,
   policyOf,
-  toolGroupsOf,
   withGroup,
   withTool,
 } from '../src/api/policy.ts';
 import { approvalOf } from '../src/api/approvals.ts';
-import { groupAccounts } from '../src/api/accounts.ts';
 
 const SEND = { name: 'send', group: 'write' } as const;
 const READ = { name: 'read', group: 'read' } as const;
 
-describe('a channel tool policy on the page', () => {
+describe('a tool policy on the page', () => {
   test('nothing set means allow, and a tool override beats its group', () => {
     expect(effectiveAccess({}, SEND)).toBe('allow');
     expect(effectiveAccess({ write: 'ask' }, SEND)).toBe('ask');
@@ -32,14 +30,6 @@ describe('a channel tool policy on the page', () => {
   test('what the daemon sends is read tolerantly', () => {
     expect(policyOf({ read: 'nope', write: 'ask', tools: { send: 'deny', react: 3 } })).toEqual({ write: 'ask', tools: { send: 'deny' } });
     expect(policyOf(null)).toEqual({});
-    const groups = toolGroupsOf({ xmtp: [SEND, READ, { name: 'x', group: 'other' }], bad: 'no' });
-    expect(groups).toEqual({ xmtp: [SEND, READ], bad: [] });
-  });
-
-  test('an account row carries its policy and never shows it as a detail', () => {
-    const [group] = groupAccounts({ xmtp: [{ id: 'x1', policy: { write: 'ask' }, handle: 'x' }] });
-    expect(group?.rows[0]?.policy).toEqual({ write: 'ask' });
-    expect(group?.rows[0]?.fields.map((f) => f.label)).toEqual(['id', 'handle']);
   });
 });
 
@@ -61,15 +51,13 @@ describe('Claude Code permission prompts on the page', () => {
       preview: '"hi"',
       request: '{ "line": "metro://telegram-bot/tb1/-100", "text": "hi" }',
       input: { line: 'metro://telegram-bot/tb1/-100', text: 'hi' },
-      line: 'metro://discord-bot/d1/42',
       requestedAt: '2026-09-24T10:00:00.000Z',
-      inChat: true,
       fileBytes: [],
       requestedBy: null,
     });
   });
 
-  test('another tool keeps its name and raw input, and a prompt held for the page only says so', () => {
+  test('another tool keeps its name and raw input', () => {
     expect(approvalOf({ id: 'bcdef', tool: 'Bash', preview: '{ "command": "ls" }', line: null, requestedAt: '' })).toEqual({
       id: 'bcdef',
       name: 'Bash',
@@ -77,9 +65,7 @@ describe('Claude Code permission prompts on the page', () => {
       preview: '{ "command": "ls" }',
       request: '{ "command": "ls" }',
       input: { command: 'ls' },
-      line: '',
       requestedAt: '',
-      inChat: false,
       fileBytes: [],
       requestedBy: null,
     });

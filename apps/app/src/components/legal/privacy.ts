@@ -1,6 +1,6 @@
 export const PRIVACY = `# Privacy policy
 
-Updated 30 December 2026. Metro is operated by Bonustrack Company Limited.
+Updated 31 December 2026. Metro is operated by Bonustrack Company Limited.
 
 ## What this policy covers
 
@@ -40,7 +40,7 @@ The app does not use your location, contacts or camera.
 
 ## Connected accounts and permissions
 
-You choose which messaging channels and connectors to attach. Depending on the service, Metro processes account identifiers, authorization tokens, connection settings, sender details, message metadata, message text and attachments. Credentials of messaging channels are kept on the agent's server. Credentials of connectors are kept encrypted in Metro's database and are not given to the agent. Review the provider's consent screen before connecting an account.
+You choose which connectors to attach. Depending on the service, Metro processes account identifiers, authorization tokens, connection settings, sender details, message metadata, message text and attachments. Credentials of connectors are kept encrypted in Metro's database and are not given to the agent. Review the provider's consent screen before connecting an account.
 
 When a connector sends events to an agent, such as a new email, Metro keeps the event encrypted until the agent's server takes it, for 7 days at most.
 
@@ -62,7 +62,7 @@ Metro does not sell personal data and does not use it for advertising. Data is s
 
 ## Your controls and account deletion
 
-You can choose who may reach a channel, turn off incoming messages, and set channel and connector tools to Allow, Ask or Block. Removing a channel or connector stops its use through Metro. It does not erase content that agents already processed, or messages held by the provider, recipients or other services. You can also revoke access in your Google or Microsoft account.
+You can choose who may write to an agent through a connector, turn off incoming events, and set connector tools to Allow, Ask or Block. Removing a connector stops its use through Metro. It does not erase content that agents already processed, or messages held by the provider, recipients or other services. You can also revoke access in your Google or Microsoft account.
 
 You can delete your account in Metro's settings, in the app and on the website. [Delete your account](https://metro.box/#/delete-account) explains the steps, what is deleted and what stays.
 

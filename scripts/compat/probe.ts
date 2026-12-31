@@ -4,11 +4,6 @@ import { dashboardSource, DASHBOARD_SINCE } from '../../packages/client/src/api/
 import { dashboardKey, emptyReading, type DashboardRow } from '../../packages/client/src/api/dashboard.ts';
 import { baseFromSegment, setCurrentServer } from '../../packages/client/src/auth/daemon.ts';
 import * as approvals from '../../packages/client/src/api/approvals.ts';
-import * as attach from '../../packages/client/src/api/attach.ts';
-import * as session from '../../packages/client/src/api/attach-session.ts';
-import * as pairAgain from '../../packages/client/src/api/pair-again.ts';
-import * as forward from '../../packages/client/src/api/forward.ts';
-import * as bundle from '../../packages/client/src/api/bundle.ts';
 import * as box from '../../packages/client/src/api/claude-box.ts';
 import * as claude from '../../packages/client/src/api/claude.ts';
 import * as client from '../../packages/client/src/api/client.ts';
@@ -17,10 +12,7 @@ import * as mode from '../../packages/client/src/api/mode.ts';
 import * as model from '../../packages/client/src/api/model.ts';
 import { olderThan } from '../../packages/client/src/api/version.ts';
 import * as term from '../../packages/client/src/api/terminal.ts';
-import type { Section } from '../../packages/client/src/export/pack.ts';
-import * as transfer from '../../packages/client/src/export/transfer.ts';
 import * as schedules from '../../packages/client/src/api/schedules.ts';
-import { getRunEvents, RUN_EVENTS_SINCE } from '../../packages/client/src/api/run-events.js';
 import { browserSocketUrl, CHAT_BROWSER_SINCE, CHAT_NOW_SINCE, CHAT_STREAM_SINCE, nowTurn, streamLive, streamTurn } from '../../packages/client/src/api/chat-turns.ts';
 
 const need = (name: string): string => {
@@ -32,7 +24,6 @@ const need = (name: string): string => {
 const host = need('COMPAT_HOST');
 const token = need('COMPAT_TOKEN');
 const org = need('COMPAT_ORG');
-const account = need('COMPAT_ACCOUNT');
 const agent = need('COMPAT_AGENT');
 
 const noApi = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => Response.json({ error: 'not found' }, { status: 404 }) });
@@ -83,15 +74,10 @@ await refused('enrollment rejects an invalid ticket before changing identity', /
   method: 'POST', base: `${baseFromSegment(host)}/api/enrollment`, redirect: 'error',
   headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ticket: 'invalid' }),
 }));
-const stations = await ok('fetchStations', async () => {
-  const view = await client.fetchStations();
-  if (view.agent?.id !== agent) throw new Error(`the agent list names ${view.agent?.id ?? 'no agent'}, not ${agent}`);
-  return view;
+await ok('fetchAgent', async () => {
+  const listed = await client.fetchAgent();
+  if (listed?.id !== agent) throw new Error(`the agent list names ${listed?.id ?? 'no agent'}, not ${agent}`);
 });
-if (!olderThan(daemonMode?.version ?? null, RUN_EVENTS_SINCE)) {
-  const events = await ok('getRunEvents', () => getRunEvents(agent, { limit: 10 }));
-  if (events !== undefined) await ok('getRunEvents cursor', () => getRunEvents(agent, { limit: 10, cursor: events.cursor }));
-}
 await ok('fetchMachine', () => machine.fetchMachine());
 await ok('terminalStatus', () => term.terminalStatus());
 await ok('mintTerminalTicket', () => term.mintTerminalTicket('metro'));
@@ -148,38 +134,6 @@ if (!olderThan(daemonMode?.version ?? null, CHAT_NOW_SINCE)) await refused('nowT
 
 await ok('fetchModel', () => model.fetchModel());
 await ok('syncModel', () => model.syncModel());
-
-await ok('setAllowlist', () => attach.setAllowlist(agent, 'threema', account, ['*ABCDEFG']));
-await ok('setAccountEnabled off', () => attach.setAccountEnabled(agent, 'threema', account, false));
-await ok('setAccountEnabled on', () => attach.setAccountEnabled(agent, 'threema', account, true));
-await ok('fetchRecentSenders', () => attach.fetchRecentSenders(agent, 'threema', account));
-await refused('lookupSender on threema', /resolve|look/i, () => attach.lookupSender(agent, 'threema', account, '+33600000000'));
-await refused('accountName on threema', /name/i, () => attach.accountName(agent, 'threema', account));
-await refused('startAttach webhook', /webhook|public/i, () => attach.startAttach(agent, 'webhook', {}));
-if (stations?.pairAgain.includes('whatsapp') === true) {
-  await refused('startPairAgain on a station that cannot', /cannot pair again/, () => pairAgain.startPairAgain(agent, 'threema', account, {}));
-  await refused('startPairAgain unknown WhatsApp channel', /no such channel/i, () => pairAgain.startPairAgain(agent, 'whatsapp', 'cmpGone0001', {}));
-}
-if (stations?.forwardsUpdates.includes('telegram-bot') === true) {
-  await refused('setForward on a station that cannot', /cannot forward/, () => forward.setForward(agent, 'threema', account, 'https://example.com/hook'));
-  await refused('setForward unknown Telegram bot channel', /no such account/i, () => forward.setForward(agent, 'telegram-bot', 'cmpGone0001', 'https://example.com/hook'));
-  await refused('clearForward unknown Telegram bot channel', /no such account/i, () => forward.clearForward(agent, 'telegram-bot', 'cmpGone0001'));
-}
-await refused('pollAttachSession unknown', /not found|no such|unknown|expired/i, () =>
-  session.pollAttachSession(agent, 'as_AAAAAAAAAAAAAAAAAAAAAA'),
-);
-
-await ok('fetchBundle', () => bundle.fetchBundle(agent));
-await ok('restoreBundle', () => bundle.restoreBundle({ version: 1, mode: 'append', agent: { id: agent, name: '', stations: [] } }));
-await refused('restoreBundle foreign agent', /already|agent/i, () =>
-  bundle.restoreBundle({ version: 1, mode: 'append', agent: { id: 'zzzzzzzzzzz', name: '', stations: [] } }),
-);
-const skillHome = { agent, admin: true };
-const gathered = await ok('gatherPayload', () => transfer.gatherPayload({ id: agent, name: '' }, new Set<Section>(['channels']), new Date().toISOString(), skillHome));
-if (gathered !== undefined)
-  await ok('applyPayload', () => transfer.applyPayload(gathered.payload, new Set<Section>(['channels']), 'overwrite', { id: agent, name: '' }, skillHome));
-
-await ok('detachAccount', () => attach.detachAccount(agent, 'threema', account));
 
 console.log(failed === 0 ? 'compat: every call passed' : `compat: ${String(failed)} call(s) failed`);
 process.exit(failed === 0 ? 0 : 1);

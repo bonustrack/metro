@@ -7,7 +7,7 @@ import { RemoveDialog, useRemoveFromList } from '../settings/DangerGroup.js';
 import { usePausing } from '../settings/ProfileGroup.js';
 import { machineAt } from '../../lib/machines.js';
 import { go } from '../../lib/nav.js';
-import { useStationsQuery } from '../../lib/queries.js';
+import { useAgentQuery } from '../../lib/queries.js';
 
 const machineItem = (server: Server): MenuItem[] =>
   server.kind === 'box' && server.machine ? [{ label: 'Machine', icon: 'server', onSelect: () => { go(machineAt(server.id)); } }] : [];
@@ -15,7 +15,7 @@ const machineItem = (server: Server): MenuItem[] =>
 export function AgentMenu({ server }: { server: Server }): ReactNode {
   const pausing = usePausing();
   const removing = useRemoveFromList(server);
-  const exportable = useStationsQuery().data?.agent !== undefined;
+  const exportable = (useAgentQuery().data ?? null) !== null;
   const admin = activeAccount()?.role === 'admin';
   const name = serverLabel(server);
   const items: MenuItem[] = [

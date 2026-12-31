@@ -3,9 +3,7 @@ import { clearAccount } from '../src/auth/account.js';
 import { installTestAccount } from './account-fixture.js';
 import { calls, serve } from './fetch-fixture.js';
 import { afterEach, describe, expect, test } from 'bun:test';
-import { fetchSession, fetchStations, StoppedError, type AgentSummary } from '../src/api/client.js';
-import { flattenAccounts } from '../src/api/accounts.js';
-import { offeredStations, supportedStation } from '../src/api/attach.js';
+import { fetchAgent, fetchSession, StoppedError, type AgentSummary } from '../src/api/client.js';
 
 beforeAll(() => {
   installTestAccount();
@@ -20,15 +18,15 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-const dashboard = async (agents: unknown): Promise<AgentSummary | undefined> => {
+const dashboard = (agents: unknown): Promise<AgentSummary | null> => {
   serve({ agents });
-  return (await fetchStations()).agent;
+  return fetchAgent();
 };
 
 describe('the page names no project any more', () => {
-  test('the agents list carries no project=', async () => {
+  test('the agents list carries no project= and asks for no channels', async () => {
     await dashboard([]);
-    expect(calls[0]?.url).not.toContain('project=');
+    expect(calls.map((call) => [call.method, new URL(call.url).pathname, new URL(call.url).search])).toEqual([['GET', '/api/agents', '']]);
   });
 });
 
@@ -40,31 +38,20 @@ describe('the agent on the wire', () => {
 
   test('a malformed or missing agent never throws', async () => {
     expect(await dashboard([{ id: 7, key: 9 }, null, 7])).toEqual({ id: '', name: '' });
-    expect(await dashboard([null])).toBeUndefined();
-    expect(await dashboard('nope')).toBeUndefined();
+    expect(await dashboard([null])).toBeNull();
+    expect(await dashboard('nope')).toBeNull();
+    serve(null);
+    await expect(fetchAgent()).rejects.toThrow('Metro returned an unexpected response.');
   });
 });
 
-describe('a box from before the mail channels were removed', () => {
-  test('its Gmail and Outlook channels still list, and Add channel never offers them', async () => {
-    serve({
-      agents: [{ id: 'id000000001', name: 'ada-bot' }],
-      accounts: {
-        gmail: [{ id: 'gm000000001', handle: 'ada@example.com', enabled: true, sendEnabled: false, managed: true, allowlist: ['*'] }],
-        outlook: [{ id: 'ol000000001', handle: 'ada@example.ch', enabled: false, allowlist: ['@example.ch'] }],
-        whatsapp: [{ id: 'wa000000001', enabled: true }],
-      },
-      attachable: ['gmail', 'outlook', 'whatsapp'],
-      capabilities: { gmail: ['read', 'reply', 'send'], outlook: ['read', 'reply', 'send'] },
-      features: ['gmail-managed'],
-    });
-    const view = await fetchStations();
-    expect(view.groups.map((g) => g.station)).toEqual(['gmail', 'outlook', 'whatsapp']);
-    const gmail = flattenAccounts(view.groups).find((a) => a.station === 'gmail');
-    expect(gmail?.row).toMatchObject({ id: 'gm000000001', enabled: true, allowlist: ['*'] });
-    expect(offeredStations(view.attachable)).toEqual(['whatsapp']);
-    for (const station of ['gmail', 'outlook']) expect(supportedStation(station)).toBe(false);
-    expect(view).not.toHaveProperty('features');
+describe('a box from before the channels were removed', () => {
+  test('its channels are read past, so the page works with it and with one that sends the agent only', async () => {
+    const agents = [{ id: 'id000000001', name: 'ada-bot' }];
+    serve({ agents, accounts: { whatsapp: [{ id: 'wa000000001', enabled: true }] }, attachable: ['whatsapp'], unavailable: ['xmtp'], tools: { whatsapp: [] } });
+    const older = await fetchAgent();
+    expect(older).toEqual({ id: 'id000000001', name: 'ada-bot' });
+    expect(await dashboard(agents)).toEqual(older);
   });
 });
 

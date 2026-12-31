@@ -2,7 +2,7 @@ import type { Selection } from '@metro-labs/client/selection';
 
 type Kind = Selection['kind'];
 
-export type AgentTabId = 'home' | 'chats' | 'memory' | 'tools' | 'scheduled' | 'access' | 'settings';
+export type AgentTabId = 'home' | 'memory' | 'tools' | 'scheduled' | 'access' | 'settings';
 
 export interface AgentPage {
   label: string;
@@ -19,7 +19,6 @@ interface AgentTab {
   pages: readonly AgentPage[];
 }
 
-const chats = (project: string): Selection => ({ kind: 'chats', project });
 const notes = (project: string): Selection => ({ kind: 'memory', project, claudeProject: null, file: null });
 const tools = (project: string): Selection => ({ kind: 'tools', project });
 const scheduled = (project: string): Selection => ({ kind: 'scheduled', project });
@@ -28,14 +27,8 @@ const settings = (project: string): Selection => ({ kind: 'agent-settings', proj
 
 const HOME_PAGES: AgentPage[] = [
   { label: 'Right now', kinds: ['run'], target: (project) => ({ kind: 'run', project }), deep: true },
-  { label: 'Approval', kinds: ['approval'], target: (project) => ({ kind: 'home', project }), deep: true },
-];
-
-const CHATS: AgentPage[] = [
-  { label: 'Channels', kinds: ['chats'], target: chats },
-  { label: 'Channel', kinds: ['station'], target: chats, deep: true },
   { label: 'Conversations', kinds: ['sessions'], target: (project) => ({ kind: 'sessions', project, claudeProject: null, id: null }), deep: true },
-  { label: 'Add channel', kinds: ['add-chat'], target: (project) => ({ kind: 'add-chat', project }), deep: true },
+  { label: 'Approval', kinds: ['approval'], target: (project) => ({ kind: 'home', project }), deep: true },
 ];
 
 const MEMORY: AgentPage[] = [
@@ -69,7 +62,6 @@ const HOME: AgentTab = { id: 'home', label: 'Home', target: (project) => ({ kind
 
 export const AGENT_TABS: readonly AgentTab[] = [
   HOME,
-  { id: 'chats', label: 'Channels', target: chats, pages: CHATS },
   { id: 'memory', label: 'Memory', target: notes, pages: MEMORY },
   { id: 'tools', label: 'Connectors', target: tools, pages: CONNECTORS },
   { id: 'scheduled', label: 'Scheduled', target: scheduled, pages: SCHEDULED },

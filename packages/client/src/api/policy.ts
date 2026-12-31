@@ -1,6 +1,5 @@
 import { isRecord } from '../read.js';
 
-
 export type Access = 'allow' | 'ask' | 'deny';
 export type ToolGroup = 'read' | 'write';
 
@@ -29,20 +28,6 @@ export function policyOf(value: unknown): ToolPolicy {
     for (const [name, access] of Object.entries(value.tools)) if (isAccess(access)) tools[name] = access;
     if (Object.keys(tools).length > 0) out.tools = tools;
   }
-  return out;
-}
-
-export function toolGroupsOf(value: unknown): Record<string, GroupedTool[]> {
-  if (!isRecord(value)) return {};
-  const out: Record<string, GroupedTool[]> = {};
-  for (const [station, list] of Object.entries(value))
-    out[station] = Array.isArray(list)
-      ? list.flatMap((t) =>
-          isRecord(t) && typeof t.name === 'string' && (t.group === 'read' || t.group === 'write')
-            ? [{ name: t.name, group: t.group }]
-            : [],
-        )
-      : [];
   return out;
 }
 

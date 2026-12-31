@@ -5,12 +5,10 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import type { AgentSummary } from '@metro-labs/client/api/client';
 import type { ClaudeSessionStatus } from '@metro-labs/client/api/claude-box';
 import type { ModelSettings } from '@metro-labs/client/api/model';
-import { RUN_EVENTS_SINCE, RunEventsUnavailableError } from '@metro-labs/client/api/run-events';
-import { olderThan } from '@metro-labs/client/api/version';
 import { daemonBase } from '@metro-labs/client/auth/daemon';
 import { routeHash } from '@metro-labs/client/route';
 import type { RunView } from '@metro-labs/client/selection';
-import { queryError, useClaudeSessionQuery, useModeQuery, useStationsQuery } from '../lib/queries.js';
+import { queryError, useAgentQuery, useClaudeSessionQuery } from '../lib/queries.js';
 import { useModelQuery } from '../lib/model-queries.js';
 import { useIsNarrow } from '../lib/media.js';
 import { go } from '../lib/nav.js';
@@ -27,32 +25,17 @@ import { RunCurrent } from './run/Current.js';
 import { DETAIL_TITLE, RunDetail } from './run/Details.js';
 import { selectedModel } from './run/SessionDetails.js';
 import { RunTimeline, useTimeline } from './run/Timeline.js';
-import { metroEntry, type RetainedRunFeed } from './run/metro-entries.js';
 import { runKey, stamp, type RunEntry } from './run/model.js';
 import { freshness, sdkEntries, sessionIdentity } from './run/session.js';
-import { useRunFeed } from './run/use-run-feed.js';
 
 const RAIL_GAP = 56;
 const STICKY = webOnly({ position: 'sticky', top: belowBanner(24) });
 
-function FeedNotice({ unsupported, pending, error, updatedAt, catchingUp }: {
-  unsupported: boolean; pending: boolean; error: Error | null; updatedAt: number; catchingUp: boolean;
-}): ReactNode {
-  const checked = stamp(updatedAt);
-  if (unsupported) return <Text size="xs" color="secondary">Update Metro to {RUN_EVENTS_SINCE} or later to see messages here.</Text>;
-  if (error !== null) return <Text size="xs" color="danger">Messages are not updating. {queryError(error, 'Could not read recent events.')}{updatedAt > 0 && !runAccessDenied(error) ? ` Last updated ${checked}.` : ''}</Text>;
-  if (pending) return <Text size="xs" color="secondary">Loading…</Text>;
-  return <Text size="xs" color="secondary">{catchingUp ? 'Catching up…' : `Metro feed checked ${checked}. Polled every 5 seconds.`}</Text>;
-}
+const newestFirst = (entries: RunEntry[]): RunEntry[] => [...entries].sort((a, b) => b.at - a.at || a.id.localeCompare(b.id));
 
-function combinedEntries(feed: RetainedRunFeed | undefined, status: ClaudeSessionStatus | undefined, agent: AgentSummary | undefined, now: number, disconnected: boolean): RunEntry[] {
-  return [...(feed?.events ?? []).map((event) => metroEntry(event, agent?.name ?? event.agentId)), ...sdkEntries(status, now, disconnected)]
-    .sort((a, b) => b.at - a.at || a.id.localeCompare(b.id));
-}
-
-function runScope(feed: RetainedRunFeed | undefined, status: ClaudeSessionStatus | undefined): string {
+function runScope(status: ClaudeSessionStatus | undefined): string {
   const activity = status?.activity;
-  return `${String(feed?.generation ?? 0)}:${activity === null || activity === undefined ? 'none' : sessionIdentity(activity)}`;
+  return activity === null || activity === undefined ? 'none' : sessionIdentity(activity);
 }
 
 function snapshotLabel(status: ClaudeSessionStatus | undefined): string {
@@ -64,32 +47,26 @@ function visibleModel(model: ModelSettings | undefined, error: Error | null, ref
   return error !== null || refused ? undefined : model;
 }
 
-function useRunSources(agent: AgentSummary | undefined, agentError: Error | null, now: number) {
+function useRunSources(agentError: Error | null, now: number) {
   const session = useClaudeSessionQuery({ live: true });
   const model = useModelQuery();
-  const mode = useModeQuery();
-  const version = mode.data?.version ?? null;
-  const feed = useRunFeed(agent?.id ?? '', version, !mode.isPending && agent !== undefined);
-  const unsupported = olderThan(version, RUN_EVENTS_SINCE) || feed.error instanceof RunEventsUnavailableError;
-  const refused = [session.error, model.error, feed.error, agentError].some(runAccessDenied);
+  const refused = [session.error, model.error, agentError].some(runAccessDenied);
   const status = refused ? undefined : session.data;
-  const feedData = refused || unsupported ? undefined : feed.data;
   return {
-    session, feed, unsupported, status, feedData,
-    state: freshness(status, now, session.isError), settings: visibleModel(model.data, model.error, refused),
-    entries: combinedEntries(feedData, status, agent, now, session.isError), scope: runScope(feedData, status),
+    session, status, state: freshness(status, now, session.isError), settings: visibleModel(model.data, model.error, refused),
+    entries: newestFirst(sdkEntries(status, now, session.isError)), scope: runScope(status),
   };
 }
 
 type RunSources = ReturnType<typeof useRunSources>;
 
 function AgentNotice({ error, pending }: { error: Error | null; pending: boolean }): ReactNode {
-  if (error !== null) return <Text size="xs" color="danger">{queryError(error, 'Could not read this agent.')} Messages show once the agent loads.</Text>;
+  if (error !== null) return <Text size="xs" color="danger">{queryError(error, 'Could not read this agent.')}</Text>;
   return <Text size="xs" color="secondary">{pending ? 'Loading…' : 'Waiting for the agent.'}</Text>;
 }
 
 interface AgentState {
-  agent: AgentSummary | undefined;
+  agent: AgentSummary | null | undefined;
   agentError: Error | null;
   agentPending: boolean;
 }
@@ -97,7 +74,7 @@ interface AgentState {
 function RunFacts({ agent, data, agentError, agentPending }: AgentState & { data: RunSources }): ReactNode {
   return <Column gap={10}>
     <Text size="xs" color="secondary">{agent?.name ?? 'Agent'} · Selected model: {selectedModel(data.settings)} · {snapshotLabel(data.status)} · {data.state}</Text>
-    {agent === undefined && <AgentNotice error={agentError} pending={agentPending} />}
+    {(agent === undefined || agent === null) && <AgentNotice error={agentError} pending={agentPending} />}
   </Column>;
 }
 
@@ -142,8 +119,7 @@ function RunBody({ project, view, id, data, now, initialWorker, onActivity, ...a
     <>
       <RunFacts {...agent} data={data} />
       <RunCurrent status={data.status} now={now} disconnected={data.session.isError} onSession={() => { open('session'); }} onHelper={(helper) => { open('worker', helper); }} />
-      <RunTimeline data={timeline} entries={data.entries} onSelect={(target) => { open('event', target); }}
-        notice={<FeedNotice unsupported={data.unsupported} pending={data.feed.isPending} error={data.feed.error} updatedAt={data.feed.dataUpdatedAt} catchingUp={data.feedData?.hasMore === true} />} />
+      <RunTimeline data={timeline} entries={data.entries} onSelect={(target) => { open('event', target); }} />
     </>
   );
   const explain = <Text size="xs" onPress={() => { open('about'); }} accessibilityRole="button">What is shown here?</Text>;
@@ -165,7 +141,7 @@ function RunBody({ project, view, id, data, now, initialWorker, onActivity, ...a
 
 function RunData({ project, view, id, ...agent }: AgentState & { project: string; view: RunView | undefined; id: string | undefined }): ReactNode {
   const now = useNow();
-  const data = useRunSources(agent.agent, agent.agentError, now);
+  const data = useRunSources(agent.agentError, now);
   const [focus, setFocus] = useState({ worker: 'All', revision: 0, scope: '' });
   const initialWorker = focus.scope === data.scope ? focus.worker : 'All';
   const activity = (worker: string): void => {
@@ -176,8 +152,7 @@ function RunData({ project, view, id, ...agent }: AgentState & { project: string
 }
 
 export function RunPage({ project, view, id }: { project: string; view?: RunView; id?: string }): ReactNode {
-  const stations = useStationsQuery();
+  const agent = useAgentQuery();
   useDocumentTitle(view === undefined ? 'Right now' : DETAIL_TITLE[view]);
-  const agent = runAccessDenied(stations.error) ? undefined : stations.data?.agent;
-  return <RunData key={`${daemonBase()}:${agent?.id ?? 'loading'}`} project={project} view={view} id={id} agent={agent} agentError={stations.error} agentPending={stations.isPending} />;
+  return <RunData key={daemonBase()} project={project} view={view} id={id} agent={runAccessDenied(agent.error) ? undefined : agent.data} agentError={agent.error} agentPending={agent.isPending} />;
 }

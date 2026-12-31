@@ -362,9 +362,8 @@ parameters: a cursor, an event id, a sealed body.
 - `GET /api/connectors/activity`: each row carries `kind`.
 - The connector's page for an agent (under the agent and under the organization) has an
   Events group: one switch per event type, the subscription's state in words, and Who can
-  write when an event type declares a sender. Who can write is the channel's own editor
-  (`chats/WhoCanWrite.tsx`), without the Can approve column. Only these people saves an empty list
-  at once, and Anyone asks for a confirmation. The group is a skeleton until the
+  write when an event type declares a sender (`connectors/WhoCanWrite.tsx`). Only these people
+  saves an empty list at once, and Anyone asks for a confirmation. The group is a skeleton until the
   agent's Metro version is known, so its note never changes after it shows. Live activity shows
   event rows in words.
 - A page against an api without these fields shows no Events group.

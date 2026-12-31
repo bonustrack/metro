@@ -1,15 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { ModelAlert } from '@metro-labs/client/api/agent-alerts';
-import { chatApprovals } from '@metro-labs/client/api/accounts';
 import type { RemoteApproval } from '@metro-labs/client/api/agent-keys';
 import { approvalCard, type ApprovalCard } from '@metro-labs/client/api/approval-card';
 import type { Approval } from '@metro-labs/client/api/approvals';
-import type { StationsView } from '@metro-labs/client/api/client';
 import type { AgentSessions } from '@metro-labs/client/api/agent-sessions';
 import type { ClaudeSessionStatus } from '@metro-labs/client/api/claude-box';
 import type { ModelSettings } from '@metro-labs/client/api/model';
-import { channelTrouble, type ChannelTrouble } from '@metro-labs/client/api/pair-again';
 import { boxesOf, isRemote, serverLabel, type BoxServer, type RemoteServer, type Server, type ServerStatus } from '@metro-labs/client/api/servers';
 import { baseFromSegment } from '@metro-labs/client/auth/daemon';
 import { agentLine, orderAgents, remoteLine, type AgentLine } from './agent-line.js';
@@ -32,11 +29,10 @@ export interface AgentRow {
   line: AgentLine;
   waiting: number;
   status: ServerStatus | undefined;
-  trouble: ChannelTrouble | null;
   alert: ModelAlert | null;
 }
 
-const CACHED = ['claude-session', 'model', 'stations'].map((name) => `["${name}",`);
+const CACHED = ['claude-session', 'model'].map((name) => `["${name}",`);
 const SESSIONS = '"agent-sessions"';
 
 const watched = (hash: string): boolean => hash.includes(SESSIONS) || CACHED.some((prefix) => hash.startsWith(prefix));
@@ -65,9 +61,9 @@ const sessionsOf = (client: QueryClient, servers: BoxServer[]): SessionsRead[] =
 
 const unread = (sessions: SessionsRead | undefined): boolean => sessions === undefined || (sessions.data === undefined && sessions.error === null);
 
-function knownSetup(name: string, model: ModelSettings | undefined, stations: StationsView | undefined, sessions: SessionsRead | undefined, status: ServerStatus | undefined): Setup | null {
-  if (model === undefined || stations === undefined || unread(sessions)) return null;
-  return setupOf({ name, project: '', model, groups: stations.groups, conversations: conversationCount(sessions?.data), chatApprovals: chatApprovals(status?.version) });
+function knownSetup(name: string, model: ModelSettings | undefined, sessions: SessionsRead | undefined): Setup | null {
+  if (model === undefined || unread(sessions)) return null;
+  return setupOf({ name, project: '', serverId: null, model, conversations: conversationCount(sessions?.data) });
 }
 
 const keyedApproval = (approval: Approval | undefined): boolean => approval !== undefined && approvalCard(approval).connector !== null;
@@ -93,7 +89,7 @@ function useRemoteRows(remotes: RemoteServer[], alertOf: AlertLookup): AgentRow[
     const card = items[i]?.card ?? null;
     const alert = alertOf(server.id);
     const line = remoteLine(pending.length, card === null ? null : approvalAsk(card, named[i], titles[i]), counts[i] ?? null, alert, now);
-    return { server, name: serverLabel(server), line, waiting: pending.length, status: undefined, trouble: null, alert: alert ?? null };
+    return { server, name: serverLabel(server), line, waiting: pending.length, status: undefined, alert: alert ?? null };
   });
 }
 
@@ -113,7 +109,6 @@ function useBoxRows(servers: BoxServer[], alertOf: AlertLookup): AgentRow[] {
   const client = useCacheChanges();
   const sessions = cached<ClaudeSessionStatus>(client, 'claude-session', servers);
   const models = cached<ModelSettings>(client, 'model', servers);
-  const stations = cached<StationsView>(client, 'stations', servers);
   const conversations = sessionsOf(client, servers);
   const counts = servers.map((_, i) => waitingCount(approvals[i], live[i] === true) ?? 0);
   const firsts = servers.map((_, i) => ((counts[i] ?? 0) > 0 ? approvals[i]?.data?.[0] : undefined));
@@ -126,11 +121,10 @@ function useBoxRows(servers: BoxServer[], alertOf: AlertLookup): AgentRow[] {
     const count = counts[i] ?? 0;
     const card = items[i]?.card ?? null;
     const status = statuses[i]?.data;
-    const setup = knownSetup(name, models[i], stations[i], conversations[i], status);
-    const trouble = channelTrouble(stations[i]?.groups)[0] ?? null;
+    const setup = knownSetup(name, models[i], conversations[i]);
     const alert = alertOf(server.id);
-    const line = agentLine({ status, waiting: count, ask: card === null ? null : approvalAsk(card, named[i], titles[i]), setup, trouble, session: sessions[i], alert, now });
-    return { server, name, line, waiting: count, status, trouble, alert: alert ?? null };
+    const line = agentLine({ status, waiting: count, ask: card === null ? null : approvalAsk(card, named[i], titles[i]), setup, session: sessions[i], alert, now });
+    return { server, name, line, waiting: count, status, alert: alert ?? null };
   });
   return rows;
 }

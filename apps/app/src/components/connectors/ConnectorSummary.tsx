@@ -3,7 +3,6 @@ import type { OrgConnector } from '@metro-labs/client/api/org-connectors';
 import { Summary, SummarySkeleton } from '../ui/Summary.js';
 import { plainText } from '../../lib/rule-sentence.js';
 import { connectorSummary } from '../../lib/connector-summary.js';
-import { useChatApprovals } from '../../lib/chat-approvals.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { useOrgConnectorToolsQuery } from '../../lib/org-connector-queries.js';
 
@@ -26,9 +25,8 @@ export function ConnectorSummarySkeleton({ held = true }: { held?: boolean }): R
 
 export function ConnectorSummary({ connector, agentId, name, remote }: ConnectorSummaryProps): ReactNode {
   const tools = useOrgConnectorToolsQuery(connector);
-  const chatApprovals = useChatApprovals();
   const held = connector.agents.some((agent) => agent.id === agentId);
-  const segments = connectorSummary({ agent: name, agentId, connector, tools: tools.data ?? null, remote, chatApprovals });
+  const segments = connectorSummary({ agent: name, agentId, connector, tools: tools.data ?? null, remote });
   if (held && tools.isPending && tools.fetchStatus !== 'idle') return <SummarySkeleton sample={plainText(segments)} />;
   return <Summary segments={segments} />;
 }

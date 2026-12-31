@@ -106,9 +106,9 @@ const EMMA = 'agntEmma001';
 const LAPTOP = 'agntLaptop1';
 const NOW = Date.now();
 const TEXT = 'Wire 5000 EUR to the account below.\\nIBAN CH93 0076 2011 6238 5295 7, reference MARCH-OFFER, before Friday noon, and confirm by mail.';
-const asked = (id, ago) => approvalsApi.approvalOf({ id, tool: 'mcp__metro__send', preview: JSON.stringify({ line: 'metro://telegram-bot/t1/42', text: TEXT, attachments: [{ path: '/tmp/offer.pdf', name: 'offer.pdf' }] }), line: 'metro://telegram-bot/t1/42', requestedAt: new Date(NOW - ago).toISOString() });
-const remote = (id) => ({ approval: approvalsApi.approvalOf({ id, tool: 'notion.create_page', preview: '{"title":"Plan for March"}', line: '', requestedAt: new Date(NOW - 60_000).toISOString() }), connector: 'conn0000001', connectorName: 'Notion', connectorUrl: 'https://mcp.notion.com' });
-const reads = { approvals: { data: undefined, error: null }, stations: { data: undefined, error: null }, remote: { data: undefined, error: null }, connectors: { data: undefined, error: null }, tools: { data: undefined, error: null } };
+const asked = (id, ago) => approvalsApi.approvalOf({ id, tool: 'Post', preview: JSON.stringify({ text: TEXT, attachments: [{ path: '/tmp/offer.pdf', name: 'offer.pdf' }] }), requestedAt: new Date(NOW - ago).toISOString() });
+const remote = (id) => ({ approval: approvalsApi.approvalOf({ id, tool: 'notion.create_page', preview: '{"title":"Plan for March"}', requestedAt: new Date(NOW - 60_000).toISOString() }), connector: 'conn0000001', connectorName: 'Notion', connectorUrl: 'https://mcp.notion.com' });
+const reads = { approvals: { data: undefined, error: null }, remote: { data: undefined, error: null }, connectors: { data: undefined, error: null }, tools: { data: undefined, error: null } };
 let toolLists = [];
 let headers = [], items = [], itemSkeletons = [], groups = [], groupSkeletons = [], buttons = [], states = [], errors = [], skeletons = [], textSkeletons = [], blocks = [], logs = [], logSkeletons = [], closes = [], avatars = [];
 const decided = [], remoteDecided = [], fetched = [], refreshed = [], boxReads = [], went = [];
@@ -148,7 +148,6 @@ mock.module('./src/lib/nav.js', () => ({ go: (target) => { went.push(target); } 
 const servers = [{ id: EMMA, kind: 'box', host: 'metro-emma.ts.net', name: 'Emma', avatar: null, slug: 'emma' }, { id: LAPTOP, kind: 'remote', host: null, name: 'Laptop', avatar: null, slug: null }];
 mock.module('./src/lib/queries.js', () => ({
   useServersQuery: () => ({ data: servers }),
-  useStationsQuery: () => { boxReads.push('stations'); return reads.stations; },
   refresh: (_, key) => { refreshed.push(key); return Promise.resolve(); },
   queryError: (err, fallback) => (err instanceof Error ? err.message : fallback),
 }));
@@ -165,7 +164,7 @@ const laptop = (id = 'abcde') => render(RemoteApprovalPage, { agent: LAPTOP, id 
 const facts = () => items.map((item) => [item.subtitle, item.title]);
 const marks = () => items.filter((item) => item.subtitle === 'Connector').map((item) => item.leading.props.connector);
 const pendingTexts = () => textSkeletons.map((one) => one.size);
-const leadingOf = (node) => (node.type === MarkSkeleton ? 'mark' : node.type === Mark ? 'mark of ' + (node.props.card.station ?? node.props.card.connector) : node.props.name);
+const leadingOf = (node) => (node.type === MarkSkeleton ? 'mark' : node.type === Mark ? 'mark of ' + node.props.card.connector : node.props.name);
 const pendingRow = (one) => [leadingOf(one.leading), one.subtitleText ?? null, one.subtitle ?? null];
 const placeholders = () => ({ skeletons: skeletons.length, texts: pendingTexts(), facts: itemSkeletons.map(pendingRow), groups: groupSkeletons.length, logs: logSkeletons.length, blocks: blocks.length });
 const NONE = { skeletons: 0, texts: [], facts: [], groups: 0, logs: 0, blocks: 0 };
@@ -191,20 +190,15 @@ assert.equal(buttons.length, 0);
 
 reads.approvals = { data: [asked('fghij', 30_000), asked('abcde', 120_000)], error: null };
 html = box();
-assert.deepEqual(headers, ['Send a message']);
+assert.deepEqual(headers, ['Post']);
 assert.equal(closes.length, 1);
-assert.deepEqual(facts(), [['Asked', when(120_000)], ['Tool', 'mcp__metro__send']]);
-assert.deepEqual(placeholders(), { ...NONE, skeletons: 1, facts: [['mark of telegram-bot', 'Channel', null]] }, 'one placeholder row for the channel while the channels load, marked as loading, with its real mark and label, and nothing else waits');
-assert.equal(skeletons[0].children.props.subtitleText, 'Channel', 'the loading region is the place row itself');
+assert.deepEqual(facts(), [['Asked', when(120_000)], ['Tool', 'Post']]);
+assert.deepEqual(placeholders(), NONE, 'a request of no connector waits for nothing');
 assert.deepEqual(groups, [undefined, 'Everything in this call', 'As Metro received it']);
 assert.ok(html.includes('Wire 5000 EUR to the account below. IBAN CH93 0076 2011 6238 5295 7, reference MARCH-OFFER, before Friday noon, and confirm by mail.'));
 assert.ok(html.includes('/tmp/offer.pdf'));
 assert.deepEqual(buttons.map((one) => [one.label, one.disabled, one.size]), [['Deny', false, 'lg'], ['Approve', false, 'lg']]);
 
-reads.stations = { data: { groups: [] }, error: null };
-box();
-assert.deepEqual(facts(), [['Channel', 'Telegram bot · t1'], ['Asked', when(120_000)], ['Tool', 'mcp__metro__send']]);
-assert.deepEqual(placeholders(), NONE, 'no placeholder left once the channels answer');
 assert.equal(logs.length, 1);
 assert.ok(logs[0].text.includes('MARCH-OFFER'));
 
@@ -225,17 +219,18 @@ for (const id of ['abcde', 'zzzzz']) {
 }
 assert.deepEqual(went, [{ kind: 'home', project: 'emma' }, { kind: 'home', project: 'emma' }]);
 
-reads.approvals = { data: [approvalsApi.approvalOf({ id: 'abcde', tool: 'Bash', preview: 'rm -rf /tmp/build && ls', line: null, requestedAt: '' })], error: null };
+reads.approvals = { data: [approvalsApi.approvalOf({ id: 'abcde', tool: 'Bash', preview: 'rm -rf /tmp/build && ls', requestedAt: '' })], error: null };
 box();
 assert.deepEqual(headers, ['Bash']);
 assert.deepEqual(facts(), [['Tool', 'Bash']]);
 assert.deepEqual([groups, logs.map((one) => [one.text, one.maxHeight])], [[undefined, 'Details'], [['rm -rf /tmp/build && ls', null]]]);
 
-const drafted = (extra) => approvalsApi.approvalOf({ id: 'abcde', tool: 'gmail-fabien-bonustrack-co.create_draft', preview: '{"to":"wan@mcigroup.ch"}', line: null, requestedAt: new Date(NOW - 60_000).toISOString(), ...extra });
+const drafted = (extra) => approvalsApi.approvalOf({ id: 'abcde', tool: 'gmail-fabien-bonustrack-co.create_draft', preview: '{"to":"wan@mcigroup.ch"}', requestedAt: new Date(NOW - 60_000).toISOString(), ...extra });
 reads.approvals = { data: [drafted({ requestedBy: 'access key "Claude Code"' })], error: null };
 html = box();
 assert.deepEqual([headers, pendingTexts(), toolLists], [[], ['2xl'], [null]], 'a placeholder title, never one made from the tool name, while the connectors load');
 assert.deepEqual([facts(), placeholders()], [[['Asked', when(60_000)], ['Asked by', 'access key "Claude Code"'], ['Tool', 'gmail-fabien-bonustrack-co.create_draft']], { ...NONE, skeletons: 1, texts: ['2xl'], facts: [['mark of gmail-fabien-bonustrack-co', 'Connector', null]] }], 'only the title and the place row wait for the connectors, the place row marked as loading, with its own mark and label');
+assert.equal(skeletons[0].children.props.subtitleText, 'Connector', 'the loading region is the place row itself');
 assert.ok(!html.includes('gmail-fabien-bonustrack-co'), 'never the key while the connectors load');
 
 const gmail = { id: 'conn0000002', name: 'Gmail fabien@bonustrack.co', url: 'https://mcp.gmail.piston.box/', agents: [{ id: EMMA }] };

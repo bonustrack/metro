@@ -1,18 +1,18 @@
 import { type ReactNode, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { EVERYONE } from '@metro-labs/client/api/accounts';
+import { EVERYONE } from '@metro-labs/client/api/connector-events';
 import { setConnectorAgentEvents, type OrgConnector } from '@metro-labs/client/api/org-connectors';
 import { NameModal } from '../NameModal.js';
 import { ConfirmDialog, useConfirm } from '../DeleteMenu.js';
-import { DUPLICATE } from '../chats/people-text.js';
-import { WhoCanWrite } from '../chats/WhoCanWrite.js';
 import { Group } from '../ui/Group.js';
 import { Item, ItemSkeleton } from '../ui/Item.js';
-import { entriesOf, isDomain, withPerson, withoutPerson } from '../../lib/channel-people.js';
-import { senderPeople, sendersShown, unnamedNote, type EventRow } from '../../lib/connector-events.js';
+import { WhoCanWrite } from './WhoCanWrite.js';
+import { sendersShown, unnamedNote, type EventRow } from '../../lib/connector-events.js';
 import { refreshOrgConnectors, useConnectorPeople } from '../../lib/org-connector-queries.js';
 import { queryError } from '../../lib/queries.js';
+import { entriesOf, isDomain, senderPeople, withPerson, withoutPerson } from '../../lib/sender-people.js';
 
+const DUPLICATE = 'This person is already in the list.';
 const SAVE_FAILED = 'Could not save who can write.';
 const HOW = 'Type their id as the connector names it, such as an email address, or @company.com for everyone at that company.';
 

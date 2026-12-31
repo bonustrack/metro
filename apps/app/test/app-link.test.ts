@@ -40,7 +40,7 @@ describe('a link of the app opens the page metro.box has at the same address', (
       { kind: 'org-connector', id: ID, agent: AGENT, tab: 'agents' },
       { kind: 'org-memory-store', id: ID, file: 'team/plan.md' },
       { kind: 'org-skill-revision', id: ID, revision: 3 },
-      { kind: 'station', project: AGENT, accountId: 'a1' },
+      { kind: 'scheduled-job', project: AGENT, id: 'cron-agent:1' },
       { kind: 'machine', id: AGENT, tab: 'files', path: 'a b/c?d.txt' },
     ];
     for (const page of pages) expect(routeSelection(linkHash(`metro://${routeHash(page).slice(2)}`) ?? '')).toEqual(page);

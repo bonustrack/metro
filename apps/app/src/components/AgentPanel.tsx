@@ -7,8 +7,6 @@ import { Sessions } from './Sessions.js';
 import { AgentSettings } from './settings/SettingsHome.js';
 import { ModelRoutePage } from './settings/ModelRoutePage.js';
 import { ClaudeSettings } from './ClaudeSettings.js';
-import { ChannelPage } from './chats/ChannelPage.js';
-import { ChatsPage } from './chats/ChatsPage.js';
 import { RoutinePage } from './tools/RoutinePage.js';
 import { ScheduledPage } from './tools/ScheduledPage.js';
 import { ToolsPage } from './tools/ToolsPage.js';
@@ -16,7 +14,6 @@ import { AgentConnectorPage } from './connectors/AgentConnectorPage.js';
 import { BoxAgentAccess } from './agent/AgentAccess.js';
 import { AgentDeepPage } from './agent/AgentDeepPage.js';
 import { BoxApprovalPage } from './approval/BoxApprovalPage.js';
-import { AddChatPage } from './AddChatPage.js';
 import { BackupPage } from './settings/BackupPage.js';
 import { ProfilePage } from './settings/ProfilePage.js';
 import { AgentSkillsRoute } from './skills/AgentSkillsRoute.js';
@@ -52,7 +49,6 @@ function SettingsPage({ project, selection, children }: { project: string; selec
 }
 
 function replacedDialog(project: string, selection: Selection): ReactNode {
-  if (selection.kind === 'add-chat') return <AddChatPage project={project} station={selection.station} />;
   if (selection.kind === 'backup') return <BackupPage project={project} />;
   if (selection.kind === 'agent-profile') return <ProfilePage project={project} />;
   return null;
@@ -77,8 +73,6 @@ function ScopedPanel({ project, selection }: { project: string; selection: Selec
   if (home !== null) return home;
   if (selection.kind === 'agent-access') return <BoxAgentAccess project={project} />;
   if (selection.kind === 'agent-settings') return <AgentSettings project={project} />;
-  if (selection.kind === 'chats') return <ChatsPage project={project} />;
-  if (selection.kind === 'station') return <ChannelPage project={project} accountId={selection.accountId} rule={selection.rule} />;
   return <Home project={project} />;
 }
 

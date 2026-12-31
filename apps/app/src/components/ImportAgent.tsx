@@ -10,7 +10,6 @@ import { refusedNotesWords } from '@metro-labs/client/export/agent-memory';
 import { applyPayload, type Applied, type Mode, type SkillHome } from '@metro-labs/client/export/transfer';
 import { Choice } from './Choice.js';
 import { FormField } from './FormField.js';
-import { type Portable } from './ExportAgent.js';
 import { Actions } from './ui/Actions.js';
 import { Group } from './ui/Group.js';
 import { Item } from './ui/Item.js';
@@ -37,7 +36,6 @@ const openable = (payload: Payload, home: SkillHome): Section[] => sectionsIn(pa
 
 function landed(result: Applied): string {
   const parts = [
-    `${String(result.channels)} channels`,
     `${String(result.skills)} skills`,
     `${String(result.memory)} memory files`,
     `${String(result.sessions)} sessions`,
@@ -92,7 +90,7 @@ interface ImportState {
   reset: () => void;
 }
 
-function useImport(agent: Portable, home: SkillHome): ImportState {
+function useImport(home: SkillHome): ImportState {
   const client = useQueryClient();
   const [payload, setPayload] = useState<Payload | null>(null);
   const [pending, setPending] = useState<string | null>(null);
@@ -137,7 +135,7 @@ function useImport(agent: Portable, home: SkillHome): ImportState {
     if (busy || payload === null || picked.size === 0) return;
     setBusy(true);
     setError(null);
-    applyPayload(payload, picked, mode, agent, home)
+    applyPayload(payload, picked, mode, home)
       .then(async (result) => {
         setDone(result);
         await client.invalidateQueries();
@@ -237,8 +235,8 @@ function ImportFrame({ children }: { children: ReactNode }): ReactNode {
   );
 }
 
-export function ImportSection({ agent, home }: { agent: Portable; home: SkillHome }): ReactNode {
-  const state = useImport(agent, home);
+export function ImportSection({ home }: { home: SkillHome }): ReactNode {
+  const state = useImport(home);
   return (
     <ImportFrame>
       <Steps state={state} />

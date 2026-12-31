@@ -1,5 +1,3 @@
-import { flattenAccounts, type AccountGroup } from '@metro-labs/client/api/accounts';
-import { stationLabel } from '@metro-labs/client/api/attach';
 import type { Machine } from '@metro-labs/client/api/machine';
 import type { ModelSettings } from '@metro-labs/client/api/model';
 import { limitingWindow, modelWindows, usageModel } from '@metro-labs/client/api/model-usage';
@@ -43,15 +41,6 @@ export function modelGlance(model: ModelSettings, now: number, outdated: string 
   const picked = model.route === null ? '' : usageModel(model, model.route.primary);
   if (picked === '') return { subtitle: modelName(model), value: usage };
   return { subtitle: [modelName(model), usage].filter((part) => part !== null).join(' · '), value: picked };
-}
-
-export function chatsGlance(groups: AccountGroup[]): Glance {
-  const accounts = flattenAccounts(groups);
-  if (accounts.length === 0) return { subtitle: 'No chat yet', value: null };
-  const names = [...new Set(accounts.map((a) => stationLabel(a.station)))].join(', ');
-  const open = accounts.every((a) => a.row.allowlist === null);
-  const on = accounts.filter((a) => a.row.enabled).length;
-  return { subtitle: open ? `${names} · anyone can write` : names, value: `${String(on)} of ${String(accounts.length)} on` };
 }
 
 export function uptimeWords(seconds: number): string {

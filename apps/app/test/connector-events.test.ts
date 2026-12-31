@@ -2,8 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { CONNECTOR_EVENTS_SINCE } from '@metro-labs/client/api/connector-events';
 import type { OrgConnector } from '@metro-labs/client/api/org-connectors';
 import {
-  eventRows, eventSubtitle, eventsPollMs, noServerNote, senderPeople, sendersShown, stateWords, unnamedNote, updateNote, waitsForUpdate, withEvent, type EventRow,
+  eventRows, eventSubtitle, eventsPollMs, noServerNote, sendersShown, stateWords, unnamedNote, updateNote, waitsForUpdate, withEvent, type EventRow,
 } from '../src/lib/connector-events.ts';
+import { senderPeople } from '../src/lib/sender-people.ts';
 
 type Held = OrgConnector['agents'][number];
 
@@ -155,12 +156,12 @@ describe('who can write', () => {
     expect(sendersShown(rowsOf({}), ['lisa@example.org'])).toBe(false);
   });
 
-  test('each entry is a person or a whole domain, and nobody can approve from here', () => {
+  test('each entry is a person or a whole domain', () => {
     expect(senderPeople(['*'], [])).toEqual([]);
-    expect(senderPeople(['2522'], [{ id: '2522', name: 'Ada', handle: '@ada', avatar: 'https://files.example/a.jpg' }])).toEqual([{ id: '2522', title: 'Ada', subtitle: '@ada · 2522', avatar: 'https://files.example/a.jpg', approves: null, link: null }]);
+    expect(senderPeople(['2522'], [{ id: '2522', name: 'Ada', handle: '@ada', avatar: 'https://files.example/a.jpg' }])).toEqual([{ id: '2522', title: 'Ada', subtitle: '@ada · 2522', avatar: 'https://files.example/a.jpg' }]);
     expect(senderPeople(['lisa@example.org', '@example.com'], [])).toEqual([
-      { id: 'lisa@example.org', title: 'lisa@example.org', subtitle: null, avatar: null, approves: null, link: null },
-      { id: '@example.com', title: '@example.com', subtitle: 'Anyone with an address at example.com', avatar: null, approves: null, link: null },
+      { id: 'lisa@example.org', title: 'lisa@example.org', subtitle: null, avatar: null },
+      { id: '@example.com', title: '@example.com', subtitle: 'Anyone with an address at example.com', avatar: null },
     ]);
   });
 

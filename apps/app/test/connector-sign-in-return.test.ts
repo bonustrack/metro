@@ -441,7 +441,6 @@ mock.module('./src/components/ui/Summary.js', () => ({
   Summary: (props) => { shown.push(['Summary', props.segments.map((segment) => segment.text).join('')]); return null; },
   SummarySkeleton: (props) => { shown.push(['SummarySkeleton', props.sample ?? props.width]); return null; },
 }));
-mock.module('./src/lib/chat-approvals.js', () => ({ useChatApprovals: () => false }));
 mock.module('./src/lib/media.js', () => ({ useIsNarrow: () => narrow }));
 mock.module('./src/lib/org-connector-queries.js', () => ({ useOrgConnectorToolsQuery: () => tools }));
 const { ConnectorSummary, ConnectorSummarySkeleton } = await import('./src/components/connectors/ConnectorSummary.tsx');

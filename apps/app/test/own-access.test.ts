@@ -14,7 +14,7 @@ const HOUR = 3_600_000;
 
 const key = (patch: Partial<AgentKey> = {}): AgentKey => ({ id: 'key00000001', label: 'Laptop', scopes: ['connectors', 'memory'], createdAt: NOW - 2 * HOUR, lastUsedAt: null, revokedAt: null, ...patch });
 
-const approval: Approval = { id: 'abcde', name: 'c0nnect0r01.create_draft', tool: 'c0nnect0r01.create_draft', preview: '', request: '', input: null, line: '', requestedAt: '', inChat: false, fileBytes: [], requestedBy: null };
+const approval: Approval = { id: 'abcde', name: 'c0nnect0r01.create_draft', tool: 'c0nnect0r01.create_draft', preview: '', request: '', input: null, requestedAt: '', fileBytes: [], requestedBy: null };
 const found = (connectorName: string | null): AccessApproval => ({ approval, connector: 'c0nnect0r01', connectorName, connectorUrl: null });
 const GMAIL = { id: 'c0nnect0r01', name: 'Gmail', url: 'https://gmail.mcp.example', verifiedAt: '2026-12-01' };
 

@@ -14,8 +14,6 @@ interface CardFile {
 }
 
 interface CardSummary {
-  station: string | null;
-  account: string | null;
   connector: string | null;
   connectorTool: string | null;
   title: string;
@@ -30,12 +28,6 @@ export interface ApprovalCard extends CardSummary {
   everything: CardField[];
 }
 
-interface Target {
-  station: string;
-  account: string | null;
-  resource: string;
-}
-
 const PLUGIN_TOOL = /^mcp__plugin_metro_(.+?)__(.+)$/;
 const SERVER_TOOL = /^([A-Za-z0-9][A-Za-z0-9_-]*)\.([^.\s]+)$/;
 const PLACE = new Set(['line', 'account', 'station', 'text', 'attachments']);
@@ -43,56 +35,7 @@ const BODY_MAX = 600;
 const VALUE_MAX = 120;
 const FIELDS_MAX = 4;
 
-const TITLES: Record<string, string> = {
-  send: 'Send a message',
-  reply: 'Reply to a message',
-  react: 'React to a message',
-  unreact: 'Remove a reaction',
-  edit: 'Edit a message',
-  delete: 'Delete a message',
-  typing: 'Show that it is typing',
-  read: 'Read messages',
-  create_group: 'Create a group',
-  add_members: 'Add people to a group',
-  remove_members: 'Remove people from a group',
-  set_profile: 'Change its profile',
-  get_profile: 'Look up a profile',
-  list_members: 'List the members',
-  list_accounts: 'List its chats',
-  list_channels: 'List the chats',
-  create_upload: 'Prepare a file to send',
-  export_invite: 'Share an invite link',
-  close_channel: 'Close a channel',
-  set_channel_metadata: 'Change a channel',
-  group_info: 'Read the group details',
-};
-
-
 const shorten = (value: string, max: number): string => (value.length > max ? `${value.slice(0, max).trimEnd()}…` : value);
-
-function decode(part: string): string {
-  try {
-    return decodeURIComponent(part);
-  } catch {
-    return part;
-  }
-}
-
-export function lineTarget(line: string): Target | null {
-  if (!line.startsWith('metro://')) return null;
-  const [station = '', account = '', ...rest] = line.slice('metro://'.length).split('/');
-  if (station === '') return null;
-  return { station, account: account === '' ? null : decode(account), resource: decode(rest.join('/')) };
-}
-
-function targetOf(input: Record<string, unknown> | null): Target | null {
-  const fromLine = lineTarget(str(input?.line));
-  if (fromLine !== null) return fromLine;
-  const station = str(input?.station);
-  if (station === '') return null;
-  const account = str(input?.account);
-  return { station, account: account === '' ? null : account, resource: '' };
-}
 
 const humanize = (name: string): string => {
   const words = name.replace(/[-_]+/g, ' ').trim();
@@ -128,27 +71,20 @@ function filesOf(input: Record<string, unknown> | null, bytes: (number | null)[]
   return { file: list.length === 0 ? null : fileOf(list[0], bytes[0] ?? null), moreFiles: Math.max(0, list.length - 1) };
 }
 
-const metroTitle = (tool: string): string => TITLES[tool] ?? humanize(tool);
-
-function bodyOf(tool: string, input: Record<string, unknown> | null): string | null {
-  const said = tool === 'react' || tool === 'unreact' ? str(input?.emoji) : str(input?.text);
-  const flat = said.replace(/\s+/g, ' ').trim();
+function bodyOf(input: Record<string, unknown> | null): string | null {
+  const flat = str(input?.text).replace(/\s+/g, ' ').trim();
   return flat === '' ? null : shorten(flat, BODY_MAX);
 }
 
 function metroCard(approval: Approval, input: Record<string, unknown> | null): CardSummary {
-  const target = targetOf(input);
-  const title = metroTitle(approval.tool);
-  const messaging = ['send', 'reply', 'react', 'unreact', 'edit', 'delete', 'typing'].includes(approval.tool);
+  const title = humanize(approval.tool);
   return {
-    station: target?.station ?? null,
-    account: target?.account ?? null,
     connector: null,
     connectorTool: null,
     title,
     ask: lowerFirst(title),
-    fields: messaging ? [] : argFields(input),
-    body: bodyOf(approval.tool, input),
+    fields: argFields(input),
+    body: bodyOf(input),
     ...filesOf(input, approval.fileBytes),
   };
 }
@@ -158,14 +94,12 @@ export const connectorAsk = (title: string, connector: string): string => `appro
 function connectorCard(connector: string, tool: string, input: Record<string, unknown> | null, bytes: (number | null)[]): CardSummary {
   const title = humanize(tool);
   return {
-    station: null,
-    account: null,
     connector,
     connectorTool: tool,
     title,
     ask: connectorAsk(title, connector),
     fields: argFields(input),
-    body: bodyOf('', input),
+    body: bodyOf(input),
     ...filesOf(input, bytes),
   };
 }
@@ -173,14 +107,12 @@ function connectorCard(connector: string, tool: string, input: Record<string, un
 function otherCard(approval: Approval): CardSummary {
   const fields = argFields(approval.input);
   return {
-    station: null,
-    account: null,
     connector: null,
     connectorTool: null,
     title: approval.name,
     ask: `approve ${approval.name}`,
     fields,
-    body: fields.length > 0 || approval.preview === '' ? bodyOf('', approval.input) : shorten(approval.preview, BODY_MAX),
+    body: fields.length > 0 || approval.preview === '' ? bodyOf(approval.input) : shorten(approval.preview, BODY_MAX),
     file: null,
     moreFiles: 0,
   };

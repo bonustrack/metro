@@ -1,10 +1,7 @@
 import { daemonBase, refuseNoServer } from '../auth/daemon.js';
 import { fetchNoRedirect } from '../platform.js';
-import { toolGroupsOf, type GroupedTool } from './policy.js';
 import { accessToken, refreshAccount } from './auth.js';
-import { groupAccounts, type AccountGroup } from './accounts.js';
-
-import { isRecord, strings as toStationList } from '../read.js';
+import { isRecord, str } from '../read.js';
 
 export class AuthError extends Error {
   constructor(
@@ -33,18 +30,6 @@ export class HttpError extends Error {
 export interface AgentSummary {
   id: string;
   name: string;
-}
-
-export interface StationsView {
-  agent: AgentSummary | undefined;
-  groups: AccountGroup[];
-  attachable: string[];
-  unavailable: string[];
-  reportsStatus: string[];
-  pairAgain: string[];
-  forwardsUpdates: string[];
-  capabilities: Record<string, string[]>;
-  tools: Record<string, GroupedTool[]>;
 }
 
 export const JSON_HEADERS: Readonly<Record<string, string>> = { 'content-type': 'application/json' };
@@ -156,21 +141,9 @@ export async function callRaw(init: CallInit): Promise<Response> {
   throw failed ?? new Error(`Metro returned ${String(res.status)}.`);
 }
 
-function toAgent(value: unknown): AgentSummary | undefined {
-  const first: unknown = Array.isArray(value) ? value[0] : undefined;
-  if (!isRecord(first)) return undefined;
-  return {
-    id: typeof first.id === 'string' ? first.id : '',
-    name: typeof first.name === 'string' ? first.name : '',
-  };
-}
-
-function toCapabilities(value: unknown): Record<string, string[]> {
-  if (!isRecord(value)) return {};
-  const out: Record<string, string[]> = {};
-  for (const [station, verbs] of Object.entries(value))
-    out[station] = toStationList(verbs);
-  return out;
+function toAgent(value: unknown): AgentSummary | null {
+  const first: unknown = Array.isArray(value) ? value[0] : null;
+  return isRecord(first) ? { id: str(first.id), name: str(first.name) } : null;
 }
 
 export async function fetchSession(): Promise<string> {
@@ -180,22 +153,8 @@ export async function fetchSession(): Promise<string> {
   return body.subject;
 }
 
-export async function fetchStations(): Promise<StationsView> {
-  const body = await call({
-    method: 'GET',
-    path: '?accounts=1',
-  });
+export async function fetchAgent(): Promise<AgentSummary | null> {
+  const body = await call({ method: 'GET' });
   if (!isRecord(body)) throw new Error('Metro returned an unexpected response.');
-  return {
-    agent: toAgent(body.agents),
-    groups: groupAccounts(body.accounts),
-    attachable: toStationList(body.attachable),
-    unavailable: toStationList(body.unavailable),
-    reportsStatus: toStationList(body.reportsStatus),
-    pairAgain: toStationList(body.pairAgain),
-    forwardsUpdates: toStationList(body.forwardsUpdates),
-    capabilities: toCapabilities(body.capabilities),
-    tools: toolGroupsOf(body.tools),
-  };
+  return toAgent(body.agents);
 }
-

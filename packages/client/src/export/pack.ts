@@ -1,4 +1,4 @@
-import { isRecord, recordOf, str } from '../read.js';
+import { isRecord, str } from '../read.js';
 import { fromBase64Url, toBase64Url } from './bytes.js';
 import { isPassphraseEnvelope, openWithPassphrase, sealWithPassphrase, type PassphraseEnvelope } from './passphrase.js';
 import { strFromU8, strToU8 } from 'fflate';
@@ -7,19 +7,10 @@ import { gunzipBytes, gzipBytes, sha256Hex } from './primitives.js';
 const FILE_VERSION = 1;
 const FILE_KIND = 'agent-export';
 const FILE_EXTENSION = '.metro';
-export const SECTIONS = ['channels', 'skills', 'memory', 'sessions'] as const;
+export const SECTIONS = ['skills', 'memory', 'sessions'] as const;
 export type Section = (typeof SECTIONS)[number];
 
 const PAYLOAD_MAX = 1024 * 1024 * 1024;
-
-export interface PackedChannel {
-  station: string;
-  id: string;
-  allowlist: string[] | null;
-  enabled?: boolean;
-  policy?: Record<string, unknown>;
-  config: Record<string, unknown>;
-}
 
 export type PackedSkillFile = { path: string; executable?: true } & ({ text: string } | { base64: string });
 
@@ -47,7 +38,6 @@ export interface Payload {
   version: number;
   exportedAt: string;
   agent: { id: string; name: string };
-  channels?: PackedChannel[];
   skills?: PackedSkill[];
   memory?: PackedMemory[];
   sessions?: PackedSession[];
@@ -60,7 +50,6 @@ interface MetroFile {
 }
 
 export const SECTION_LABELS: Record<Section, string> = {
-  channels: 'Channels',
   skills: 'Skills',
   memory: 'Memory',
   sessions: 'Sessions',
@@ -119,20 +108,6 @@ function listOf<T>(raw: unknown, of: (entry: unknown) => T): T[] | undefined {
   return Array.isArray(raw) ? raw.map(of) : undefined;
 }
 
-
-function channelOf(raw: unknown): PackedChannel {
-  if (!isRecord(raw) || str(raw.station) === '' || str(raw.id) === '')
-    throw new Error('That export file has a channel metro cannot read.');
-  return {
-    station: str(raw.station),
-    id: str(raw.id),
-    allowlist: Array.isArray(raw.allowlist) ? raw.allowlist.map(str) : null,
-    ...(raw.enabled === false ? { enabled: false } : {}),
-    ...(isRecord(raw.policy) ? { policy: raw.policy } : {}),
-    config: recordOf(raw.config),
-  };
-}
-
 const SKILL_UNREADABLE = 'That export file has a skill metro cannot read.';
 
 function skillFileOf(raw: unknown): PackedSkillFile {
@@ -169,7 +144,6 @@ export function parsePayload(raw: unknown): Payload {
     version: FILE_VERSION,
     exportedAt: str(raw.exportedAt),
     agent: { id: str(agent.id), name: str(agent.name) },
-    channels: listOf(raw.channels, channelOf),
     skills: listOf(raw.skills, skillOf),
     memory: listOf(raw.memory, memoryOf),
     sessions: listOf(raw.sessions, sessionOf),

@@ -40,7 +40,7 @@ describe('the phone app reopens on the screen it was left on', () => {
     [{ kind: 'servers' }, []],
     [{ kind: 'settings' }, []],
     [{ kind: 'home', project: 'emma' }, [{ kind: 'servers' }]],
-    [{ kind: 'station', project: AGENT, accountId: 'a1' }, [{ kind: 'servers' }, { kind: 'chats', project: AGENT }]],
+    [{ kind: 'scheduled-job', project: AGENT, id: 'cron-agent:1' }, [{ kind: 'servers' }, { kind: 'scheduled', project: AGENT }]],
     [{ kind: 'org-model', id: ID }, [{ kind: 'menu' }, { kind: 'org-models' }]],
     [{ kind: 'org-skill-revision', id: ID, revision: 3 }, [{ kind: 'menu' }, { kind: 'org-skills' }, { kind: 'org-skill', id: ID }]],
     [{ kind: 'org-memory-store', id: ID, file: 'team/plan.md' }, [{ kind: 'menu' }, { kind: 'org-memory' }, { kind: 'org-memory-store', id: ID, file: null }]],
@@ -89,7 +89,7 @@ describe('what is never reopened', () => {
     const pages: Selection[] = [
       { kind: 'none' }, { kind: 'chat-home' }, { kind: 'launch' }, { kind: 'terms-of-use' }, { kind: 'privacy-policy' }, { kind: 'shared-chat', id: ID },
       { kind: 'terminal', project: AGENT }, { kind: 'approval', project: AGENT, id: 'abcde' }, { kind: 'access-approval', id: 'abcde' }, { kind: 'app-connect', grant: ID },
-      { kind: 'org-model-add' }, { kind: 'org-model-sign-in', id: ID }, { kind: 'org-connector-new' }, { kind: 'add-chat', project: AGENT }, { kind: 'org-memory-note-new', id: ID },
+      { kind: 'org-model-add' }, { kind: 'org-model-sign-in', id: ID }, { kind: 'org-connector-new' }, { kind: 'org-memory-note-new', id: ID },
       { kind: 'org-routine-new' }, { kind: 'home', project: 'emma.example.com' },
     ];
     for (const page of pages) {

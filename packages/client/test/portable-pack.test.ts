@@ -16,9 +16,6 @@ const PAYLOAD: Payload = {
   version: 1,
   exportedAt: '2026-09-16T00:00:00.000Z',
   agent: { id: 'agent000001', name: 'Alice' },
-  channels: [
-    { station: 'telegram-bot', id: 'a1-abcdef01', allowlist: ['*'], config: { token: 'secret-token' } },
-  ],
   skills: [{ place: 'user', name: 'metro', text: '# rules\n' }],
   memory: [{ project: 'proj', name: 'note.md', text: '# note\n', modifiedAt: '2026-09-10T08:00:00.000Z' }],
   sessions: [{ project: 'proj', id: '11111111-2222-4333-8444-555555555555', text: '{"type":"user","message":{"content":"hello, this is private"}}\n' }],
@@ -33,14 +30,13 @@ describe('a .metro export file', () => {
     expect(file.kind).toBe('agent-export');
 
     const text = JSON.stringify(file);
-    expect(text).not.toContain('secret-token');
     expect(text).not.toContain('Alice');
     expect(text).not.toContain('this is private');
     expect(text).not.toContain(PASSPHRASE);
 
     const opened = await openMetroFile(text, PASSPHRASE);
     expect(opened).toEqual(PAYLOAD);
-    expect(sectionsIn(opened)).toEqual(['channels', 'skills', 'memory', 'sessions']);
+    expect(sectionsIn(opened)).toEqual(['skills', 'memory', 'sessions']);
   });
 
   test('a wrong passphrase and a tampered ciphertext are refused', async () => {
@@ -69,10 +65,10 @@ describe('a .metro export file', () => {
   });
 
   test('a section left out of the export stays absent rather than arriving empty', async () => {
-    const only = { ...PAYLOAD, skills: undefined, memory: undefined, sessions: undefined };
+    const only = { ...PAYLOAD, memory: undefined, sessions: undefined };
     const opened = await openMetroFile(JSON.stringify(await packFile(only, PASSPHRASE)), PASSPHRASE);
-    expect(sectionsIn(opened)).toEqual(['channels']);
-    expect(opened.skills).toBeUndefined();
+    expect(sectionsIn(opened)).toEqual(['skills']);
+    expect(opened.memory).toBeUndefined();
   });
 
   test('an older file with connectors still opens, and its connectors are left out', async () => {
@@ -80,7 +76,16 @@ describe('a .metro export file', () => {
     const opened = await openMetroFile(JSON.stringify(await packFile(old, PASSPHRASE)), PASSPHRASE);
     expect(opened).toEqual(PAYLOAD);
     expect(Object.keys(opened)).not.toContain('connectors');
-    expect(sectionsIn(opened)).toEqual(['channels', 'skills', 'memory', 'sessions']);
+    expect(sectionsIn(opened)).toEqual(['skills', 'memory', 'sessions']);
+  });
+
+  test('an older file with channels still opens, and its channels are left out, even one it cannot read', async () => {
+    const old = { ...PAYLOAD, channels: [{ station: 'telegram-bot', id: 'a1-abcdef01', allowlist: ['*'], config: { token: 'secret-token' } }, { station: 'telegram-bot' }, 7] };
+    const opened = await openMetroFile(JSON.stringify(await packFile(old, PASSPHRASE)), PASSPHRASE);
+    expect(opened).toEqual(PAYLOAD);
+    expect(Object.keys(opened)).not.toContain('channels');
+    expect(sectionsIn(opened)).toEqual(['skills', 'memory', 'sessions']);
+    expect(JSON.stringify(opened)).not.toContain('secret-token');
   });
 
   test('an older file with a model setup still opens, and the model setup is left out', async () => {
@@ -94,7 +99,7 @@ describe('a .metro export file', () => {
     const packed = await gzip('a'.repeat(4000));
     expect(packed.length).toBeLessThan(500);
     expect(await gunzip(packed)).toBe('a'.repeat(4000));
-    expect(() => parsePayload({ version: 1, agent: {}, channels: [{ station: 'telegram-bot' }] })).toThrow('channel');
+    expect(() => parsePayload({ version: 1, agent: {}, sessions: [{ id: 'no-text' }] })).toThrow('session');
     expect(() => parsePayload({ version: 2 })).toThrow('not a v1 export');
   });
 

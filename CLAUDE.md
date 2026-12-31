@@ -14,7 +14,7 @@ Inbound: network message, station, in-process bus, MCP channel notification. Out
 
 **An agent may have no server** (2026-10-23, see Access keys and agents without a server): an agent row of kind `remote` has no box, no daemon and no host. It exists only to give a person's own Claude Code, or any MCP client, the organization's connectors through mcp.metro.box with an access key; any agent, with a server or not, can have access keys. Everything said here about a box, a daemon or a station is about agents of kind `box`.
 
-**Vocabulary:** the page says "channel"; code, files, wire and this document say `station`. Do not rename `station` identifiers, JSON keys or `metro://<station>/…` lines without a migration: they are on-disk and wire contracts.
+**Vocabulary:** a channel is a `station` in code, files, wire and this document; the page shows no channel since 2026-12-31. Do not rename `station` identifiers, JSON keys or `metro://<station>/…` lines without a migration: they are on-disk and wire contracts.
 
 ## Monorepo layout
 
@@ -233,8 +233,8 @@ Bun workspaces, `bun@1.4.0` minimum (Bun 1.3.9 leaks the upstream socket of an a
 
 - A `.metro` file is gzipped JSON sealed with a **passphrase** (`packages/client/src/export/passphrase.ts`: PBKDF2-SHA256 600k, AES-256-GCM, envelope `v: 2`; WebCrypto when the platform has it, else the same maths in pure JS, `export/primitives.ts`, for the phone). A `v: 1` wallet-sealed file fails as not a metro export file.
 - The agent id and key are never in the file; import fills in the local agent's. Import modes `append` and `overwrite` never delete what the file does not mention.
-- `GET /api/agents/<id>/bundle` and `POST /api/agents/restore` move the plaintext bundle between the page and its own box only, never to metro.box. The bundle carries no connector (`connectors: []`); a restore still accepts an old bundle and ignores its `connectors` (answers `connectors: 0`).
-- **No model setup in a bundle or a `.metro` file** (2026-10-15): the model setup belongs to the organization (see Organization models). A new file has the sections channels, skills, memory and sessions; an older file's `model` section is read past and dropped, and a restore ignores a model setup.
+- `GET /api/agents/<id>/bundle` and `POST /api/agents/restore` move the plaintext bundle between an older page and its own box only, never to metro.box; the page calls neither since 2026-12-31. The bundle carries no connector (`connectors: []`); a restore still accepts an old bundle and ignores its `connectors` (answers `connectors: 0`).
+- **No model setup in a bundle or a `.metro` file** (2026-10-15): the model setup belongs to the organization (see Organization models). A new file has the sections skills, memory and sessions; an older file's `model` and `channels` sections are read past and dropped, and a restore ignores a model setup.
 
 ### Stations
 
@@ -403,7 +403,7 @@ Bun workspaces, `bun@1.4.0` minimum (Bun 1.3.9 leaks the upstream socket of an a
 - **Hash addresses are unchanged**: `#/<org slug or id>/<agent slug or id>/<page>`; `#/<org>` is the chats home, the agents list `#/<org>/agents`. `metro://<path>` opens the same page in the phone app and only navigates; a channel line address is not a page and opens the start screen (`lib/app-link.ts`). **The whole app renders from the root layout**, so the query cache and the sign-in survive every navigation.
 - **A navigable thing is a `RouteLink`** (or `TextLink`). The child's style must be flat (`StyleSheet.flatten`), and a click must go through the router, never the browser following the href (`test/route-link.test.ts`).
 - **The shell** on a wide screen is Stage's icon rail, always visible (`shell/Rail.tsx`: Chats, Agents, Settings, the account), a list (380 px by default, resizable and closable, kept per browser, `lib/pane-width.ts`, `lib/list-pane-open.ts`) and a detail; a narrow screen shows the list or the detail, with Stage's footer of four tabs (Chats, Agents, Settings, Account; `shell/PhoneFooter.tsx`) and no rail. The chats list has Stage's top bar (New chat, View options, three dots with Scheduled), with a search icon that opens Jump on a wide screen and a search field on a narrow one (`shell/PhonePane.tsx`). The list is the chats, also beside the agents pages, or Settings (Machines, Connectors, Skills, Memory, Gateway, Organization), whose lists are pages. **Everything about an agent's server is on its machine page** (`#/<org>/machines/<agent id>`: Overview, Files, Access, Settings), never on the agent. The web scrolls the document, the phone a ScrollView (`PageScroll`).
-- **One agent is seven tabs: Home, Channels, Memory, Connectors, Scheduled, Access, Settings** (`AGENT_TABS`; ids and addresses stay `chats`, `tools`). A page below a tab is a deep page drawn with `AgentDeepPage`, never with its own breadcrumb. An agent without a server is `RemoteAgentScreen`, and nothing on its page calls a box.
+- **One agent is six tabs: Home, Memory, Connectors, Scheduled, Access, Settings** (`AGENT_TABS`; the id and address of Connectors stay `tools`; the old channel addresses open Home). A page below a tab is a deep page drawn with `AgentDeepPage`, never with its own breadcrumb. An agent without a server is `RemoteAgentScreen`, and nothing on its page calls a box.
 - **Approvals live on the agent's Home, and each has its own page** at `#/<org>/<agent>/approvals/<id>`, the link chat will carry; opening it answers nothing, and a signed-out visitor lands back on it after signing in. One read per box and one timer per read (`useSharedPoll`); a count shows only from a read that worked.
 - **Shared building blocks, one copy each**: `PageHeader`, `Group`, `Item`, `RoundButton`, `StateBlock`, `ErrorState`, `RowsSkeleton` and `FocusFrame` in `components/ui/`; `Modal`, `ConfirmModal`, `DeleteMenu` and `useSave` (`SaveField.tsx`) in `components/`; `useBoxQuery` in `lib/queries.ts`; the client's `read.ts`. Sizes come from `ui/sizes.ts`.
 - **One permission language** (`lib/permission-words.ts`, `PermissionControl`): Read, Write, Delete; Allow, Ask, Block. Block is `deny` on the policy API: convert with `accessOfChoice`/`choiceOfAccess`.
@@ -438,6 +438,7 @@ Bun workspaces, `bun@1.4.0` minimum (Bun 1.3.9 leaks the upstream socket of an a
 - The box's own model setup, Claude logins and Claude Code install; the `cli` runner and `metro claude`; voice calls (2026-12-29).
 - A Linux daemon running as root.
 - Chat answers to approvals, the approvers and stored channel approvals.
+- The channel pages of metro.box (2026-12-31).
 - WorkOS, login links and the wallet sign-in; the LINE, Gmail and Outlook stations; the box's own skills, memory, memory copy and memory job; the secrets vault.
 - AWS servers and Tailscale (2026-12-18: every agent runs on the Geneva server behind its Caddy): Launch on AWS, resize and disk growth, the CloudWatch charts and the daemon's CloudWatch sender, the machine's Insights tab, connected AWS accounts, the AWS part of Delete, `sigv4`, Tailscale Funnel and every Tailscale check, the `.node` name file; and the `METRO_SESSIONS_AGENTS` switch.
 

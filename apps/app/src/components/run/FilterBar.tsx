@@ -44,20 +44,16 @@ export function RunFiltersBar({ entries, filters, onChange, more, onMore, minute
   return <Column gap={12} testID="run-filters">
     <Row gap={8} wrap align="center">
       <Column style={styles.search}><TextField value={filters.q} onChangeText={(value) => { onChange('q', value); }}
-        placeholder={narrow ? 'Search activity' : 'Search messages, people or tools'} inputProps={{ accessibilityLabel: 'Search activity', testID: 'activity-search' }} /></Column>
+        placeholder="Search activity" inputProps={{ accessibilityLabel: 'Search activity', testID: 'activity-search' }} /></Column>
       <Button color="secondary" label={`Filters${count > 0 ? ` (${String(count)})` : ''}`} onPress={onMore} accessibilityState={{ expanded: more }} />
       {!narrow && menu('time')}
     </Row>
-    <Row align="center" justify="spaceBetween" wrap gap={12}>
-      <Tabs variant="underline" {...optionTabs([
-        { value: 'All', label: 'All' }, { value: 'Message', label: 'Messages' },
-        { value: 'Tool', label: 'Tools' }, { value: 'Error', label: 'Errors' },
-      ], filters.kind, (value) => { onChange('kind', value); })} />
-      {!narrow && <Row gap={8} wrap>{menu('station')}{menu('channel')}</Row>}
-    </Row>
+    <Tabs variant="underline" {...optionTabs([
+      { value: 'All', label: 'All' }, { value: 'Tool', label: 'Tools' }, { value: 'Error', label: 'Errors' },
+    ], filters.kind, (value) => { onChange('kind', value); })} />
     {more && <Column gap={12}>
-      <Row gap={8} wrap>{DIMENSIONS.filter((key) => narrow || !['station', 'channel', 'time'].includes(key)).map(menu)}</Row>
-      <Text size="md" color="secondary">Filters combine. Messages are not linked to workers.</Text>
+      <Row gap={8} wrap>{DIMENSIONS.filter((key) => narrow || key !== 'time').map(menu)}</Row>
+      <Text size="md" color="secondary">Filters combine.</Text>
     </Column>}
     {count > 0 && <Row gap={12} align="center" wrap>
       <Text size="md" color="secondary">{activeLine(minute, count)}</Text>

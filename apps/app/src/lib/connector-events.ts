@@ -1,11 +1,9 @@
-import { EVERYONE } from '@metro-labs/client/api/accounts';
-import { CONNECTOR_EVENTS_SINCE, type EventSubscription } from '@metro-labs/client/api/connector-events';
+import { CONNECTOR_EVENTS_SINCE, EVERYONE, type EventSubscription } from '@metro-labs/client/api/connector-events';
 import type { OrgConnector } from '@metro-labs/client/api/org-connectors';
-import type { SenderCard } from '@metro-labs/client/api/senders';
 import { olderThan } from '@metro-labs/client/api/version';
 import { orgConnectorStatus } from '../components/org-connector-status.js';
-import { entriesOf, isDomain, peopleOf, type Person } from './channel-people.js';
 import { cappedList, countWords, joinSegments, namesList, txt, val, type Segment } from './rule-sentence.js';
+import { entriesOf, isDomain } from './sender-people.js';
 import { eventLabel } from './tool-labels.js';
 import type { Tone } from './tone.js';
 
@@ -77,8 +75,6 @@ export function withEvent(events: readonly string[], name: string, on: boolean):
 const anyone = (senders: string[]): boolean => senders.includes(EVERYONE);
 
 export const sendersShown = (rows: readonly EventRow[], senders: string[]): boolean => rows.some((row) => row.on) && (rows.some((row) => row.sender) || !anyone(senders));
-
-export const senderPeople = (senders: string[], cards: SenderCard[]): Person[] => peopleOf({ station: '', entries: entriesOf(senders), approvers: null, cards, seen: [], technical: true });
 
 const unnamedRows = (rows: readonly EventRow[], senders: string[]): EventRow[] => (anyone(senders) ? [] : rows.filter((row) => row.on && row.state !== 'gone' && !row.sender));
 

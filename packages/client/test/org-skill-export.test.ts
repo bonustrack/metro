@@ -220,7 +220,7 @@ describe('import into the organization', () => {
     installTestAccount();
     route({ 'GET /skills': Response.json({ skills: [] }), 'POST /skills': Response.json({ error: 'A skill named notes already exists.' }, { status: 409 }) });
     const payload: Payload = { version: 1, exportedAt: 'now', agent: { id: 'a', name: 'Emma' }, skills: [PACKED] };
-    const applied = await applyPayload(payload, sections('skills'), 'overwrite', { id: 'local', name: 'Emma' }, { kind: 'org', agent: AGENT, admin: true });
+    const applied = await applyPayload(payload, sections('skills'), 'overwrite', { kind: 'org', agent: AGENT, admin: true });
     expect(applied).toMatchObject({ skills: 0, skipped: 0, refused: [{ name: 'notes', reason: 'A skill named notes already exists.' }] });
     expect(calls.every((call) => call.url.startsWith(API))).toBe(true);
     expect(refusedWords([])).toBeNull();

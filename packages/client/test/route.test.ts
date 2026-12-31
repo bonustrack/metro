@@ -25,13 +25,6 @@ describe('the first segment is the daemon', () => {
       const cases: Selection[] = [
         { kind: 'home', project },
         { kind: 'run', project },
-        { kind: 'chats', project },
-        { kind: 'station', project, accountId: 'a1-e5036b5f' },
-        { kind: 'station', project, accountId: 'a1-e5036b5f', rule: 'write' },
-        { kind: 'station', project, accountId: 'a1', rule: 'exceptions' },
-        { kind: 'station', project, accountId: 'a1', rule: 'exceptions/close_channel' },
-        { kind: 'station', project, accountId: 'a1', rule: 'exceptions/notion.search' },
-        { kind: 'station', project, accountId: 'a1', rule: 'exceptions/gmail:send/draft' },
         { kind: 'tools', project },
         { kind: 'tools', project, connector: 'aB3-_xYz9Qw' },
         { kind: 'sessions', project, claudeProject: null, id: null },
@@ -50,15 +43,14 @@ describe('the first segment is the daemon', () => {
       for (const selection of cases) expect(routeSelection(routeHash(selection))).toEqual(selection);
     }
     expect(routeHash({ kind: 'tools', project: 'x.tail1234.ts.net' })).toBe('#/x.tail1234.ts.net/tools');
-    expect(routeHash({ kind: 'station', project: 'x.tail1234.ts.net', accountId: 'a1', rule: 'exceptions/gmail:send/draft' })).toBe('#/x.tail1234.ts.net/channel/a1/exceptions/gmail%3Asend%2Fdraft');
-    expect(routeSelection('#/x.tail1234.ts.net/channel/a1/exceptions/notion.search')).toEqual({ kind: 'station', project: 'x.tail1234.ts.net', accountId: 'a1', rule: 'exceptions/notion.search' });
-    expect(routeSelection('#/x.tail1234.ts.net/channel/a1/exceptions/%E0%A4%A')).toEqual({ kind: 'station', project: 'x.tail1234.ts.net', accountId: 'a1', rule: 'exceptions/%E0%A4%A' });
     expect(routeHash({ kind: 'home', project: '127.0.0.1:8420' })).toBe('#/127.0.0.1:8420');
     expect(routeSelection('#/127.0.0.1:8420/')).toEqual({ kind: 'home', project: '127.0.0.1:8420' });
   });
 
-  test('the address of the removed voice page opens the channels', () => {
-    expect(routeSelection('#/x.tail1234.ts.net/voice')).toEqual({ kind: 'chats', project: 'x.tail1234.ts.net' });
+  test('every address of the removed channels and voice pages opens the agent Home', () => {
+    const old = ['voice', 'chats', 'channels', 'chats/add', 'chats/add/telegram-bot', 'chats/a1/new', 'channel/a1-e5036b5f', 'channel/a1/write', 'channel/a1/exceptions', 'channel/a1/exceptions/gmail%3Asend%2Fdraft', 'channel/a1/exceptions/%E0%A4%A'];
+    for (const project of HOSTS) for (const page of old) expect(routeSelection(`#/${project}/${page}`)).toEqual({ kind: 'home', project });
+    for (const page of ['voices', 'chat/a1', 'channelsx']) expect(routeSelection(`#/x.tail1234.ts.net/${page}`)).toEqual({ kind: 'none' });
   });
 
   test('the fixed pages win over a host that happens to spell their name', () => {
@@ -85,7 +77,7 @@ describe('the first segment is the daemon', () => {
     expect(routeSelection('#/agents')).toEqual({ kind: 'servers' });
     expect(routeHash({ kind: 'servers' })).toBe('#/agents');
     expect(routeSelection('#/aB3-_xYz9Qw')).toEqual({ kind: 'home', project: 'aB3-_xYz9Qw' });
-    expect(routeSelection('#/aB3-_xYz9Qw/channels')).toEqual({ kind: 'chats', project: 'aB3-_xYz9Qw' });
+    expect(routeSelection('#/aB3-_xYz9Qw/channels')).toEqual({ kind: 'home', project: 'aB3-_xYz9Qw' });
     expect(routeSelection('#/aB3-_xYz9Qw/model')).toEqual({ kind: 'model', project: 'aB3-_xYz9Qw' });
     expect(routeSelection('#/aB3-_xYz9Qw/access')).toEqual({ kind: 'agent-access', project: 'aB3-_xYz9Qw' });
     expect(routeHash({ kind: 'agent-access', project: 'aB3-_xYz9Qw' })).toBe('#/aB3-_xYz9Qw/access');
@@ -125,9 +117,6 @@ describe('the first segment is the daemon', () => {
       '#/x.tail1234.ts.net/agent/aB3-_xYz9Qw',
       '#/x.tail1234.ts.net/members',
       '#/x.tail1234.ts.net/connector/short',
-      '#/x.tail1234.ts.net/channel/../etc',
-      '#/x.tail1234.ts.net/channel/a1/send',
-      '#/x.tail1234.ts.net/channel/a1/exceptions/a b',
       '#/x.tail1234.ts.net/memory/-x/a b',
       '#/x.tail1234.ts.net/sessions/-x/id with space',
       '#/-leadingdash/connectors',
@@ -257,8 +246,6 @@ describe('pages that replaced dialogs have their own addresses', () => {
 
   test('every agent page round-trips', () => {
     const cases: Selection[] = [
-      { kind: 'add-chat', project: agent },
-      { kind: 'add-chat', project: agent, station: 'telegram-bot' },
       { kind: 'backup', project: agent },
       { kind: 'agent-profile', project: agent },
       { kind: 'access-keys', project: agent },
@@ -272,7 +259,6 @@ describe('pages that replaced dialogs have their own addresses', () => {
     expect(routeHash({ kind: 'run', project: agent, view: 'event', id: 'k_9-x' })).toEndWith(`/${agent}/run/event/k_9-x`);
     expect(routeHash({ kind: 'run', project: agent, view: 'worker', id: 'task-1' })).toEndWith(`/${agent}/run/worker/task-1`);
     expect(routeSelection(`#/${agent}/run/helper/task-1`)).toEqual({ kind: 'run', project: agent, view: 'worker', id: 'task-1' });
-    expect(routeHash({ kind: 'add-chat', project: agent, station: 'xmtp' })).toEndWith(`/${agent}/chats/add/xmtp`);
     expect(routeHash({ kind: 'access-keys', project: agent })).toEndWith(`/${agent}/keys`);
     expect(routeHash({ kind: 'agent-activity', project: agent })).toEndWith(`/${agent}/activity`);
   });
@@ -298,7 +284,6 @@ describe('pages that replaced dialogs have their own addresses', () => {
     expect(routeSelection(`#/${agent}/run/session/x`)).toEqual({ kind: 'run', project: agent });
     expect(routeSelection(`#/${agent}/run/event/a%20b`)).toEqual({ kind: 'none' });
     expect(routeSelection(`#/${agent}/run/other`)).toEqual({ kind: 'none' });
-    expect(routeSelection(`#/${agent}/chats/add/Bad Station`)).toEqual({ kind: 'none' });
   });
 
   test('the organization pages round-trip', () => {
@@ -364,7 +349,7 @@ describe('the organization rides in front of every scoped route', () => {
     expect(splitOrganization('#/x.tail1234.ts.net')).toEqual({ organization: null, rest: '#/x.tail1234.ts.net' });
     expect(routeSelection('#/org_01ABCDEFGHIJKLMNOPQRSTUVWX/members')).toEqual({ kind: 'members' });
     expect(routedOrganization()).toBe('org_01ABCDEFGHIJKLMNOPQRSTUVWX');
-    expect(routeSelection('#/org_01ABCDEFGHIJKLMNOPQRSTUVWX/aB3-_xYz9Qw/channels')).toEqual({ kind: 'chats', project: 'aB3-_xYz9Qw' });
+    expect(routeSelection('#/org_01ABCDEFGHIJKLMNOPQRSTUVWX/aB3-_xYz9Qw/channels')).toEqual({ kind: 'home', project: 'aB3-_xYz9Qw' });
     expect(routeSelection('#/settings')).toEqual({ kind: 'settings' });
     expect(routedOrganization()).toBeNull();
     expect(routedDaemon('#/org_01ABCDEFGHIJKLMNOPQRSTUVWX/aB3-_xYz9Qw/model')).toBeNull();
@@ -411,7 +396,7 @@ describe('the organization rides in front of every scoped route', () => {
     rememberAgents([{ id: 'aB3-_xYz9Qw', slug: 'tony' }, { id: 'zz9-_xYz9Qw', slug: null }]);
     expect(routeHash({ kind: 'model', project: 'aB3-_xYz9Qw' })).toBe('#/stage-labs/tony/model');
     expect(routeHash({ kind: 'home', project: 'zz9-_xYz9Qw' })).toBe('#/stage-labs/zz9-_xYz9Qw');
-    expect(routeSelection('#/stage-labs/tony/channels')).toEqual({ kind: 'chats', project: 'tony' });
+    expect(routeSelection('#/stage-labs/tony/channels')).toEqual({ kind: 'home', project: 'tony' });
     forgetAgents();
     expect(routeHash({ kind: 'model', project: 'aB3-_xYz9Qw' })).toBe('#/stage-labs/aB3-_xYz9Qw/model');
     routeSelection('#/settings');
@@ -419,24 +404,24 @@ describe('the organization rides in front of every scoped route', () => {
 });
 
 describe('the agent tabs have their own addresses, and the old ones lead to them', () => {
-  test('Chats and Tools round-trip, with and without an organization in front', () => {
-    expect(routeSelection('#/aB3-_xYz9Qw/chats')).toEqual({ kind: 'chats', project: 'aB3-_xYz9Qw' });
+  test('Tools round-trips, with and without an organization in front, and Chats is Home', () => {
+    expect(routeSelection('#/aB3-_xYz9Qw/chats')).toEqual({ kind: 'home', project: 'aB3-_xYz9Qw' });
     expect(routeSelection('#/aB3-_xYz9Qw/tools')).toEqual({ kind: 'tools', project: 'aB3-_xYz9Qw' });
-    expect(routeSelection('#/stage-labs/tony/chats')).toEqual({ kind: 'chats', project: 'tony' });
+    expect(routeSelection('#/stage-labs/tony/chats')).toEqual({ kind: 'home', project: 'tony' });
     expect(routeSelection('#/stage-labs/tony/tools')).toEqual({ kind: 'tools', project: 'tony' });
     expect(splitOrganization('#/tony/chats').organization).toBeNull();
     expect(splitOrganization('#/tony/tools').organization).toBeNull();
   });
 
-  test('the old Channels and Connectors addresses open the tab, and the address is rewritten to it', () => {
+  test('the old Channels addresses open Home, the old Connectors one its tab, and the address is rewritten', () => {
     storeAccount({ ...installTestAccount(), organizationSlug: 'stage-labs' });
     const rewritten = (hash: string): string => routeHash(routeSelection(hash));
-    expect(rewritten('#/stage-labs/tony/channels')).toBe('#/stage-labs/tony/chats');
-    expect(rewritten('#/tony/channels')).toBe('#/stage-labs/tony/chats');
+    expect(rewritten('#/stage-labs/tony/channels')).toBe('#/stage-labs/tony');
+    expect(rewritten('#/tony/channels')).toBe('#/stage-labs/tony');
     expect(rewritten('#/stage-labs/tony/connectors')).toBe('#/stage-labs/tony/tools');
     expect(rewritten('#/stage-labs/tony/connector/aB3-_xYz9Qw')).toBe('#/stage-labs/tony/connector/aB3-_xYz9Qw');
     expect(routeSelection('#/stage-labs/tony/connector/aB3-_xYz9Qw')).toEqual({ kind: 'tools', project: 'tony', connector: 'aB3-_xYz9Qw' });
-    expect(rewritten('#/stage-labs/tony/channel/a1')).toBe('#/stage-labs/tony/channel/a1');
+    for (const old of ['chats', 'chats/add/xmtp', 'channel/a1', 'channel/a1/exceptions/send', 'voice']) expect(rewritten(`#/stage-labs/tony/${old}`)).toBe('#/stage-labs/tony');
     expect(rewritten('#/stage-labs/tony/settings')).toBe('#/stage-labs/tony/settings');
     routeSelection('#/settings');
   });

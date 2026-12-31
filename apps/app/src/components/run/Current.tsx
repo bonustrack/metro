@@ -15,7 +15,6 @@ import { Group } from '../ui/Group.js';
 import { WORKER_FILTERS, WORKER_STATE, workerSelection, type WorkerFilter } from './worker-state.js';
 import { freshness, sessionView, type Activity, type Freshness } from './session.js';
 import type { NowDot } from '../../lib/right-now.js';
-import { useChatApprovals } from '../../lib/chat-approvals.js';
 
 const STATE_ICON = 20;
 
@@ -31,7 +30,7 @@ function unavailableNote(status: ClaudeSessionStatus | undefined, disconnected: 
   if (disconnected) return 'Could not reach the agent. This is the last known state.';
   if (status === undefined) return 'Loading…';
   if (!status.running) return status.blocked === null ? 'The agent is not running. Start it in Settings, Agent SDK setup.' : 'The agent cannot start. See Settings, Agent SDK setup.';
-  if (status.legacyRunner) return `${LEGACY_RUNNER_NOTE} Messages still show below.`;
+  if (status.legacyRunner) return LEGACY_RUNNER_NOTE;
   return 'The agent is running and has not reported any work yet.';
 }
 
@@ -64,15 +63,14 @@ function countsNote({ activity, state, observed }: NotesInput): string | null {
   return `${state === 'Fresh' ? '' : 'At last report: '}${String(activity.pending)} queued · ${String(activity.workers)} workers · ${String(activity.approvals)} approvals`;
 }
 
-function notesOf(input: NotesInput, chat: boolean): (string | null)[] {
-  const answer = (input.activity?.approvals ?? 0) > 0 ? (chat ? 'Answer on Home or in the chat.' : 'Answer on Home.') : null;
+function notesOf(input: NotesInput): (string | null)[] {
+  const answer = (input.activity?.approvals ?? 0) > 0 ? 'Answer on Home.' : null;
   return [countsNote(input), input.view === null || input.disconnected ? null : input.view.note, answer];
 }
 
 function MainNotes(input: NotesInput): ReactNode {
-  const chat = useChatApprovals();
   const { view } = input;
-  const notes = notesOf(input, chat);
+  const notes = notesOf(input);
   return (
     <>
       {notes.map((note) => (note === null ? null : <Text key={note} size="xs" color="secondary">{note}</Text>))}

@@ -1,13 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { fileURLToPath } from 'node:url';
-import { groupAccounts } from '@metro-labs/client/api/accounts';
 import { approvalCard } from '@metro-labs/client/api/approval-card';
 import { approvalOf } from '@metro-labs/client/api/approvals';
 import type { ClaudeSessionStatus } from '@metro-labs/client/api/claude-box';
 import { toMachine } from '@metro-labs/client/api/machine';
 import { toModelSettings } from '@metro-labs/client/api/model';
-import { approvalAsk, approvalTitle, approvalWhere, namedConnector, othersLine, remoteConnector, ruleLine, toolsSource } from '../src/lib/approval-note.ts';
-import { chatsGlance, modelGlance, serverGlance, uptimeWords } from '../src/lib/glance.ts';
+import { approvalAsk, approvalTitle, approvalWhere, namedConnector, remoteConnector, ruleLine, toolsSource } from '../src/lib/approval-note.ts';
+import { modelGlance, serverGlance, uptimeWords } from '../src/lib/glance.ts';
 import { rightNow, runSummary, sinceLabel } from '../src/lib/right-now.ts';
 
 type Activity = NonNullable<ClaudeSessionStatus['activity']>;
@@ -22,7 +21,6 @@ import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-const { groupAccounts } = await import('@metro-labs/client/api/accounts');
 const { toMachine } = await import('@metro-labs/client/api/machine');
 const { toModelSettings } = await import('@metro-labs/client/api/model');
 let rows = [], holds = [], reads = {};
@@ -46,31 +44,31 @@ mock.module('./src/lib/model-queries.js', () => ({ useModelQuery: () => reads.mo
 mock.module('./src/lib/queries.js', () => ({ useMachineQuery: () => reads.machine, useModeQuery: () => reads.mode, useServersQuery: () => known(reads.servers ?? [BOX]) }));
 const BOX = { kind: 'box', id: 'agntEmma001', host: 'metro-emma.ts.net', machine: true };
 const { AtAGlance } = await import('./src/components/home/Glance.tsx');
-const glance = (groups, more, rail = true) => {
+const glance = (more, rail = true) => {
   rows = []; holds = []; reads = more;
-  renderToStaticMarkup(createElement(AtAGlance, { project: 'emma', serverId: 'agntEmma001', groups, name: 'Emma', rail }));
+  renderToStaticMarkup(createElement(AtAGlance, { project: 'emma', serverId: 'agntEmma001', name: 'Emma', rail }));
   return rows;
 };
-const TITLES = ['Gateway', 'Machine', 'Channels'];
+const TITLES = ['Gateway', 'Machine'];
 const loading = { model: READING, mode: READING, machine: READING, org: READING };
-assert.deepEqual(glance(undefined, loading), TITLES.map((title) => title + ': pending'), 'every row holds its place while its read loads');
-assert.deepEqual(holds, [['Gateway', undefined, 'Claude subscription · 62% this week'], ['Machine', undefined, 'Up 12 days'], ['Channels', undefined, 'Telegram bot, WhatsApp']], 'a pending fact keeps a caption known before the data and samples the rest');
-assert.deepEqual(glance(undefined, loading, false), TITLES.map((title) => title + ': pending'), 'on a phone too');
-assert.deepEqual(holds, [['Gateway', undefined, 'Claude subscription · 62% this week'], ['Machine', undefined, 'Up 12 days'], ['Channels', undefined, 'Telegram bot, WhatsApp']], 'a pending row keeps a caption known before the data and samples the rest');
+assert.deepEqual(glance(loading), TITLES.map((title) => title + ': pending'), 'every row holds its place while its read loads');
+assert.deepEqual(holds, [['Gateway', undefined, 'Claude subscription · 62% this week'], ['Machine', undefined, 'Up 12 days']], 'a pending fact keeps a caption known before the data and samples the rest');
+assert.deepEqual(glance(loading, false), TITLES.map((title) => title + ': pending'), 'on a phone too');
+assert.deepEqual(holds, [['Gateway', undefined, 'Claude subscription · 62% this week'], ['Machine', undefined, 'Up 12 days']], 'a pending row keeps a caption known before the data and samples the rest');
 const boxDown = { model: FAILED, mode: FAILED, machine: FAILED, org: known({}) };
-assert.deepEqual(glance(null, boxDown), TITLES.map((title) => title + ': Unknown'), 'a failed read ends its row on Unknown, never a placeholder left up or Online');
-assert.deepEqual(glance(null, boxDown, false), TITLES.map((title) => title + ': Unknown'), 'on a phone too');
+assert.deepEqual(glance(boxDown), TITLES.map((title) => title + ': Unknown'), 'a failed read ends its row on Unknown, never a placeholder left up or Online');
+assert.deepEqual(glance(boxDown, false), TITLES.map((title) => title + ': Unknown'), 'on a phone too');
 const up = { ...boxDown, machine: known(toMachine({ hostname: 'emma', uptimeSeconds: 3 * 86_400, disk: null })) };
-assert.deepEqual(glance(groupAccounts({ 'telegram-bot': [{ id: 't1' }] }), up).slice(1), ['Machine: Up 3 days', 'Channels: 1 of 1 on / Telegram bot · anyone can write'], 'the rows whose reads answered say what they read');
+assert.deepEqual(glance(up).slice(1), ['Machine: Up 3 days'], 'the row whose read answered says what it read');
 
 const answered = { ...up, mode: known({ version: '0.1.0-beta.311' }) };
 for (const servers of [[{ ...BOX, machine: false }], [{ kind: 'remote', id: 'agntEmma001' }], []])
-  assert.deepEqual(glance(null, { ...up, servers }).map((row) => row.split(':')[0]), ['Gateway', 'Channels'], 'no Machine row for a machine this member cannot see, or an agent without one');
+  assert.deepEqual(glance({ ...up, servers }).map((row) => row.split(':')[0]), ['Gateway'], 'no Machine row for a machine this member cannot see, or an agent without one');
 
 const connections = [{ id: 'c1', provider: 'routeway', label: 'Routeway', subscription: false }];
 const ready = toModelSettings({ route: 'c1', model: 'claude-sonnet-5-5', ready: true, reason: null, source: 'agent', connections });
 const signedOut = toModelSettings({ route: 'c1', model: 'claude-sonnet-5-5', ready: false, reason: 'Signed out', source: 'agent', connections });
-const gateway = (more, rail) => glance(undefined, { ...answered, ...more }, rail)[0];
+const gateway = (more, rail) => glance({ ...answered, ...more }, rail)[0];
 for (const rail of [true, false]) {
   for (const more of [{ org: READING }, { mode: READING }])
     assert.equal(gateway({ model: known(signedOut), ...more }, rail), 'Gateway: pending', 'a model that is not ready waits for the reads that can say Metro must be updated first');
@@ -145,12 +143,6 @@ describe('At a glance on Home', () => {
     expect(modelGlance(routed({}, false), NOW)).toEqual({ subtitle: 'Signed out', value: 'Not ready', tone: 'danger' });
   });
 
-  test('chats count the ones switched on and say when anyone can write', () => {
-    expect(chatsGlance(groupAccounts({ threema: [{ id: 'o1', allowlist: ['ECHOECHO'] }], whatsapp: [{ id: 'w1', enabled: false, allowlist: ['1'] }] }))).toEqual({ subtitle: 'Threema, WhatsApp', value: '1 of 2 on' });
-    expect(chatsGlance(groupAccounts({ 'telegram-bot': [{ id: 't1' }] })).subtitle).toBe('Telegram bot · anyone can write');
-    expect(chatsGlance([])).toEqual({ subtitle: 'No chat yet', value: null });
-  });
-
   test('the server is all good until its disk passes 90%', () => {
     const machine = toMachine({ hostname: 'emma', uptimeSeconds: 3 * 86_400 + 60, disk: { path: '/', totalBytes: 100, freeBytes: 50 } });
     expect(serverGlance(machine)).toEqual({ subtitle: 'Up 3 days', value: 'All good', tone: 'success' });
@@ -160,36 +152,23 @@ describe('At a glance on Home', () => {
     expect([uptimeWords(30), uptimeWords(20 * 60), uptimeWords(5 * 3_600), uptimeWords(86_400)]).toEqual(['1 min', '20 min', '5 h', '1 day']);
   });
 
-  test('each fact holds its place while its read loads and says Unknown when the read failed, the channels included', () => {
+  test('each fact holds its place while its read loads and says Unknown when the read failed', () => {
     verify(glanceRows);
   });
 });
 
 describe('the note under an approval card', () => {
-  const groups = groupAccounts({ threema: [{ id: 'o1', policy: { write: 'ask' } }], 'telegram-bot': [{ id: 't1', allowlist: ['1', '2'], approvers: ['2'] }] });
-  const tools = { threema: [{ name: 'send', group: 'write' as const }, { name: 'read', group: 'read' as const }] };
-
-  test('names the channel rule that asked, only when it really is Asks first', () => {
-    const send = approvalOf({ id: 'abcde', tool: 'mcp__metro__send', preview: '{"line":"metro://threema/o1/ECHOECHO","text":"Hi"}', line: 'metro://telegram-bot/t1/2' });
-    const read = approvalOf({ id: 'bcdef', tool: 'mcp__metro__read', preview: '{"line":"metro://threema/o1/ECHOECHO"}', line: '' });
-    if (send === null || read === null) throw new Error('not an approval');
-    expect(ruleLine(approvalCard(send), send.tool, groups, tools)).toBe('Threema asks first.');
-    expect(ruleLine(approvalCard(read), read.tool, groups, tools)).toBeNull();
-  });
-
-  test('names the rule for a call on the whole station and for a connector', () => {
-    const group = approvalOf({ id: 'cdefg', tool: 'mcp__metro__create_group', preview: '{"station":"threema","name":"Team"}', line: '' });
-    const server = approvalOf({ id: 'defgh', tool: 'granola.list_meetings', preview: '{"limit":5}', line: '' });
-    const plugin = approvalOf({ id: 'efghi', tool: 'mcp__plugin_metro_notion__notion-search', preview: '{"query":"x"}', line: '' });
-    if (group === null || server === null || plugin === null) throw new Error('not an approval');
-    expect(ruleLine(approvalCard(group), group.tool, groups, tools)).toBe('Threema asks first.');
-    expect(ruleLine(approvalCard(group), group.tool, [], tools)).toBeNull();
-    expect(ruleLine(approvalCard(server), server.tool, groups, tools)).toBe('Granola asks first.');
-    expect(ruleLine(approvalCard(plugin), plugin.tool, groups, tools)).toBe('Notion asks first.');
+  test('names the connector that asks first, and nothing for a call of no connector', () => {
+    const lines = ['granola.list_meetings', 'mcp__plugin_metro_notion__notion-search', 'Bash'].map((tool) => {
+      const approval = approvalOf({ id: 'defgh', tool, preview: '{"limit":5}' });
+      if (approval === null) throw new Error('not an approval');
+      return ruleLine(approvalCard(approval), undefined);
+    });
+    expect(lines).toEqual(['Granola asks first.', 'Notion asks first.', null]);
   });
 
   test('a connector approval names the connector of that key, never the key once it is known', () => {
-    const draft = approvalOf({ id: 'fghij', tool: 'gmail-fabien-bonustrack-co.create_draft', preview: '{"to":"wan@mcigroup.ch"}', line: '' });
+    const draft = approvalOf({ id: 'fghij', tool: 'gmail-fabien-bonustrack-co.create_draft', preview: '{"to":"wan@mcigroup.ch"}' });
     if (draft === null) throw new Error('not an approval');
     const card = approvalCard(draft);
     const gmail = { id: 'conn0000002', name: 'Gmail fabien@bonustrack.co', url: 'https://mcp.gmail.piston.box/', agents: [{ id: 'agntEmma001' }] };
@@ -201,14 +180,14 @@ describe('the note under an approval card', () => {
     expect(namedConnector('gmail-fabien-bonustrack-co', 'agntLisa001', list([gmail]))).toBeNull();
     expect(namedConnector('gmail-fabien-bonustrack-co', null, list([gmail]))).toBeNull();
     const named = { name: 'Gmail fabien@bonustrack.co', url: '' };
-    expect([approvalWhere(card, [], named), ruleLine(card, draft.tool, [], {}, named)]).toEqual(['Gmail fabien@bonustrack.co', 'Gmail fabien@bonustrack.co asks first.']);
-    expect([approvalWhere(card, [], null), ruleLine(card, draft.tool, [], {}, null)]).toEqual(['gmail-fabien-bonustrack-co', 'Gmail-fabien-bonustrack-co asks first.']);
+    expect([approvalWhere(card, named), ruleLine(card, named)]).toEqual(['Gmail fabien@bonustrack.co', 'Gmail fabien@bonustrack.co asks first.']);
+    expect([approvalWhere(card, null), ruleLine(card, null)]).toEqual(['gmail-fabien-bonustrack-co', 'Gmail-fabien-bonustrack-co asks first.']);
   });
 
   test('the agents list names the connector of a waiting approval, and waits for the name rather than show the key', () => {
-    const draft = approvalOf({ id: 'fghij', tool: 'gmail-fabien-bonustrack-co.create_draft', preview: '{"to":"wan@mcigroup.ch"}', line: '' });
-    const send = approvalOf({ id: 'ghijk', tool: 'mcp__metro__send', preview: '{"line":"metro://threema/o1/ECHOECHO","text":"Hi"}', line: '' });
-    if (draft === null || send === null) throw new Error('not an approval');
+    const draft = approvalOf({ id: 'fghij', tool: 'gmail-fabien-bonustrack-co.create_draft', preview: '{"to":"wan@mcigroup.ch"}' });
+    const bash = approvalOf({ id: 'ghijk', tool: 'Bash', preview: '{"command":"ls"}' });
+    if (draft === null || bash === null) throw new Error('not an approval');
     const gmail = { id: 'conn0000002', name: 'Gmail fabien@bonustrack.co', url: 'https://mcp.gmail.piston.box/', agents: [{ id: 'agntEmma001' }] };
     const loaded = { data: { connectors: [gmail] }, error: null };
     const card = approvalCard(draft);
@@ -217,21 +196,21 @@ describe('the note under an approval card', () => {
     expect(approvalAsk(card, named, undefined)).toBeUndefined();
     expect(approvalAsk(card, named, 'Write a draft')).toBe('approve Write a draft on Gmail fabien@bonustrack.co');
     expect(approvalAsk(card, null, 'Create draft')).toBe('approve Create draft on gmail-fabien-bonustrack-co');
-    expect(approvalAsk(approvalCard(send), undefined, undefined)).toBe('send a message');
+    expect(approvalAsk(approvalCard(bash), undefined, undefined)).toBe('approve Bash');
   });
 
   test('a connector approval is titled by the tool title the connector gives, with a placeholder while the tools load', () => {
-    const draft = approvalOf({ id: 'fghij', tool: 'gmail-fabien-bonustrack-co.draft', preview: '{"to":"wan@mcigroup.ch"}', line: '' });
-    const send = approvalOf({ id: 'ghijk', tool: 'mcp__metro__send', preview: '{"line":"metro://threema/o1/ECHOECHO","text":"Hi"}', line: '' });
-    if (draft === null || send === null) throw new Error('not an approval');
+    const draft = approvalOf({ id: 'fghij', tool: 'gmail-fabien-bonustrack-co.draft', preview: '{"to":"wan@mcigroup.ch"}' });
+    const bash = approvalOf({ id: 'ghijk', tool: 'Bash', preview: '{"command":"ls"}' });
+    if (draft === null || bash === null) throw new Error('not an approval');
     const card = approvalCard(draft);
-    expect([card.title, card.connectorTool, approvalCard(send).connectorTool]).toEqual(['Draft', 'draft', null]);
+    expect([card.title, card.connectorTool, approvalCard(bash).connectorTool]).toEqual(['Draft', 'draft', null]);
     const gmail = { name: 'Gmail', url: '', id: 'conn0000002', verifiedAt: '2026-11-01T00:00:00.000Z' };
     expect(toolsSource(card, undefined)).toBeUndefined();
     expect(toolsSource(card, null)).toBeNull();
     expect(toolsSource(card, { name: 'Gmail', url: '' })).toBeNull();
     expect(toolsSource(card, gmail)).toEqual({ id: 'conn0000002', verifiedAt: '2026-11-01T00:00:00.000Z' });
-    expect(toolsSource(approvalCard(send), gmail)).toBeNull();
+    expect(toolsSource(approvalCard(bash), gmail)).toBeNull();
     const source = { id: 'conn0000002', verifiedAt: null };
     const tools = (list: { name: string; title: string }[]) => ({ data: list, error: null });
     expect(approvalTitle(card, undefined, tools([]))).toBeUndefined();
@@ -242,22 +221,15 @@ describe('the note under an approval card', () => {
     expect(approvalTitle(card, source, tools([{ name: 'draft', title: 'draft' }]))).toBe('Draft');
     expect(approvalTitle(card, source, tools([{ name: 'draft', title: '  ' }]))).toBe('Draft');
     expect(approvalTitle(card, null, undefined)).toBe('Draft');
-    expect(approvalTitle(approvalCard(send), null, undefined)).toBe('Send a message');
+    expect(approvalTitle(approvalCard(bash), null, undefined)).toBe('Bash');
   });
 
   test('an approval of an agent without a server finds its connector by the id it carries', () => {
-    const approval = approvalOf({ id: 'fghij', tool: 'notion.create_page', preview: '{}', line: '' });
+    const approval = approvalOf({ id: 'fghij', tool: 'notion.create_page', preview: '{}' });
     if (approval === null) throw new Error('not an approval');
     const found = { approval, connector: 'conn0000001', connectorName: 'Notion', connectorUrl: null };
     expect(remoteConnector(found)).toEqual({ name: 'Notion', url: '', id: 'conn0000001', verifiedAt: null });
     expect(remoteConnector({ ...found, connectorName: null })).toBeNull();
     expect(toolsSource(approvalCard(approval), remoteConnector(found))).toEqual({ id: 'conn0000001', verifiedAt: null });
-  });
-
-  test('says who else can answer in the chat, by name when every name is known', () => {
-    expect(othersLine(['2'], [{ id: '2', name: 'Silvan' }])).toBe('Silvan can answer too.');
-    expect(othersLine(['1', '2', '3', '4'], ['1', '2', '3', '4'].map((id) => ({ id, name: `P${id}` })))).toBe('P1, P2 and 2 others can answer too.');
-    expect(othersLine(['1', '2'], [{ id: '1', name: 'Less' }])).toBe('2 people can answer in the chat too.');
-    expect(othersLine([], [])).toBeNull();
   });
 });

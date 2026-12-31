@@ -22,7 +22,7 @@ mock.module('@metro-labs/client/api/org-connectors', () => ({ ...api, setConnect
 mock.module('./src/components/Icon.js', () => ({ Icon: () => null }));
 mock.module('./src/components/DeleteMenu.js', () => ({ ConfirmDialog: (props) => { dialogs.push(props); return null; }, useConfirm: (run) => ({ run, show: () => { pressed.push('show'); } }) }));
 mock.module('./src/components/NameModal.js', () => ({ NameModal: () => null }));
-mock.module('./src/components/chats/PersonRow.js', () => ({ PersonRow: (props) => { people.push(props); return null; } }));
+mock.module('./src/components/connectors/PersonRow.js', () => ({ PersonRow: (props) => { people.push(props); return null; } }));
 mock.module('./src/components/ui/Group.js', () => ({ Group: (props) => { groups.push(props); return wrap(props); } }));
 mock.module('./src/components/ui/Item.js', () => ({ Item: (props) => { items.push(props); return createElement('div', null, props.trailing); }, ItemSkeleton: (props) => { skeletons.push(props.title); return null; } }));
 const SwitchSkeleton = () => { skeletons.push('switch'); return null; };
@@ -70,7 +70,7 @@ assert.deepEqual(groups.map((group) => group.label), ['Events', 'Who can write']
 
 render(tracker({ events: ['item.created'], senders: ['lisa@example.org', '@example.com'] }));
 assert.deepEqual(groups.map((group) => group.label), ['Events', 'Who can write', 'People']);
-assert.deepEqual(people.map((row) => [row.person.id, row.person.approves]), [['lisa@example.org', null], ['@example.com', null]]);
+assert.deepEqual(people.map((row) => row.person.id), ['lisa@example.org', '@example.com']);
 assert.ok(titles().includes('Add a person'));
 
 render(tracker({ events: ['item.created'], senders: [] }));

@@ -1,10 +1,8 @@
-import { isRecord, recordOf } from '../read.js';
 import { fetchAgentSessions, fetchSessionRaw } from '../api/agent-sessions.js';
-import { fetchBundle, restoreBundle } from '../api/bundle.js';
 import { applyOrgSkills, gatherOrgSkills, type RefusedSkill } from './org-skills.js';
 import { AGENT_HOME, gatherAgentMemory, landAgentMemory, type RefusedNote } from './agent-memory.js';
 import { importSession } from './session-import.js';
-import type { PackedChannel, PackedSession, Payload, Section } from './pack.js';
+import type { PackedSession, Payload, Section } from './pack.js';
 
 export type Mode = 'append' | 'overwrite';
 
@@ -16,20 +14,6 @@ export interface LocalAgent {
 export interface SkillHome {
   agent: string;
   admin: boolean;
-}
-
-function channelsOf(stations: unknown[]): PackedChannel[] {
-  return stations.map((raw) => {
-    const s = recordOf(raw);
-    return {
-      station: typeof s.station === 'string' ? s.station : '',
-      id: typeof s.id === 'string' ? s.id : '',
-      allowlist: Array.isArray(s.allowlist) ? s.allowlist.map(String) : null,
-      ...(s.enabled === false ? { enabled: false } : {}),
-      ...(isRecord(s.policy) ? { policy: s.policy } : {}),
-      config: recordOf(s.config),
-    };
-  });
 }
 
 const SESSION_BYTES_MAX = 512 * 1024 * 1024;
@@ -60,35 +44,17 @@ interface Gathered {
 
 export async function gatherPayload(agent: LocalAgent, sections: Set<Section>, now: string, home: SkillHome): Promise<Gathered> {
   const payload: Payload = { version: 1, exportedAt: now, agent: { id: agent.id, name: agent.name } };
-  if (sections.has('channels')) payload.channels = channelsOf((await fetchBundle(agent.id)).agent.stations);
   const leftOut: string[] = [];
   return { payload: { ...payload, ...(await gatherClaude(sections, leftOut, home)) }, leftOut };
 }
 
 export interface Applied {
-  channels: number;
   skills: number;
   memory: number;
   sessions: number;
   skipped: number;
   refused: RefusedSkill[];
   refusedNotes: RefusedNote[];
-}
-
-async function applyStations(
-  payload: Payload,
-  sections: Set<Section>,
-  mode: Mode,
-  agent: LocalAgent,
-): Promise<{ channels: number }> {
-  const channels = picked(sections, 'channels', payload.channels);
-  if (channels.length === 0) return { channels: 0 };
-  await restoreBundle({
-    version: 1,
-    mode,
-    agent: { id: agent.id, name: agent.name, stations: channels },
-  });
-  return { channels: channels.length };
 }
 
 async function keptIds(agent: string, mode: Mode): Promise<Set<string>> {
@@ -110,15 +76,12 @@ export async function applyPayload(
   payload: Payload,
   sections: Set<Section>,
   mode: Mode,
-  agent: LocalAgent,
   home: SkillHome,
 ): Promise<Applied> {
-  const stations = await applyStations(payload, sections, mode, agent);
   const skills = await applyOrgSkills(home.agent, picked(sections, 'skills', payload.skills), home.admin);
   const memory = await landAgentMemory(home.agent, picked(sections, 'memory', payload.memory), mode);
   const sessions = await applySessions(picked(sections, 'sessions', payload.sessions), mode, home.agent);
   return {
-    ...stations,
     skills: skills.written,
     memory: memory.written,
     sessions: sessions.written,

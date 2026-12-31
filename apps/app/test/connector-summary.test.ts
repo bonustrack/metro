@@ -96,8 +96,7 @@ describe('the connector summary', () => {
     );
   });
 
-  test('an older box still names its private chat, and an agent without a server its page', () => {
-    expect(summary({ write: 'ask' }, {}, { chatApprovals: true })).toEndWith('Approvals in a private chat and on metro.box.');
+  test('an agent without a server names its page', () => {
     expect(summary({ write: 'ask' }, {}, { remote: true })).toEndWith("Approvals only on Lisa's page on metro.box.");
   });
 

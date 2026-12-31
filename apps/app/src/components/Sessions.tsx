@@ -3,7 +3,7 @@ import { SessionMenu } from './SessionMenu.js';
 import { TranscriptSkeleton } from './Transcript.js';
 import { MetroTranscript } from './MetroTranscript.js';
 import { AgentDeepPage } from './agent/AgentDeepPage.js';
-import { sessionTitle } from './chats/RecentConversations.js';
+import { sessionTitle } from './home/RecentConversations.js';
 import { ErrorState } from './ui/ErrorState.js';
 import { Group } from './ui/Group.js';
 import { PageTitleSkeleton, type Crumb } from './ui/PageHeader.js';
@@ -86,7 +86,7 @@ function SessionView({ project, id }: { project: string; id: string }): ReactNod
       />
     );
   return (
-    <AgentDeepPage project={project} tab="chats" trail={[{ label: LABEL, href: routeHash(listTarget) }, current]} title={pending ? <PageTitleSkeleton width={TITLE_PENDING.page} /> : title} action={menu}>
+    <AgentDeepPage project={project} tab="home" trail={[{ label: LABEL, href: routeHash(listTarget) }, current]} title={pending ? <PageTitleSkeleton width={TITLE_PENDING.page} /> : title} action={menu}>
       <TranscriptOf list={list} agent={agent} id={id} />
     </AgentDeepPage>
   );
@@ -101,7 +101,7 @@ export function Sessions({ project, id }: SessionsProps): ReactNode {
   useDocumentTitle(LABEL);
   if (id !== null) return <SessionView project={project} id={id} />;
   return (
-    <AgentDeepPage project={project} tab="chats" trail={[{ label: LABEL }]} title={LABEL}>
+    <AgentDeepPage project={project} tab="home" trail={[{ label: LABEL }]} title={LABEL}>
       <SessionList project={project} />
     </AgentDeepPage>
   );

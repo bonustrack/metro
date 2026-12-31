@@ -10,10 +10,10 @@ import { ErrorState } from '../ui/ErrorState.js';
 import { Groups } from '../ui/Group.js';
 import { Skeleton } from '../ui/Skeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
-import { queryError, useServersQuery, useStationsQuery } from '../../lib/queries.js';
+import { queryError, useAgentQuery, useServersQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
 
-const LEAD = 'A .metro file holds chats, skills, memory and conversations, locked with a passphrase.';
+const LEAD = 'A .metro file holds skills, memory and conversations, locked with a passphrase.';
 
 function useAgentLabel(): string | null {
   const servers = useServersQuery().data;
@@ -39,18 +39,17 @@ function SectionsSkeleton(): ReactNode {
 }
 
 function Sections(): ReactNode {
-  const stations = useStationsQuery();
+  const agent = useAgentQuery();
   const label = useAgentLabel();
   const home = useSkillHome();
-  const agent = stations.data?.agent;
-  if (stations.error !== null) return <ErrorState title="Could not read the agent" text={queryError(stations.error, 'The agent did not answer.')} onRetry={stations.refetch} />;
-  if (stations.data === undefined || home === null) return <SectionsSkeleton />;
-  if (agent === undefined) return <StateBlock spinner title="Getting ready" text="The agent shows here within seconds." />;
-  const portable = { id: agent.id, name: label ?? agent.name };
+  if (agent.error !== null) return <ErrorState title="Could not read the agent" text={queryError(agent.error, 'The agent did not answer.')} onRetry={agent.refetch} />;
+  if (agent.data === undefined || home === null) return <SectionsSkeleton />;
+  if (agent.data === null) return <StateBlock spinner title="Getting ready" text="The agent shows here within seconds." />;
+  const portable = { id: agent.data.id, name: label ?? agent.data.name };
   return (
     <>
       <ExportSection agent={portable} home={home} />
-      <ImportSection agent={portable} home={home} />
+      <ImportSection home={home} />
     </>
   );
 }
