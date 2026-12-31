@@ -73,8 +73,8 @@ const SPILL: ViewStyle = { overflow: 'visible' };
 export type MenuSide = 'left' | 'right' | 'sheet';
 
 function AnchoredPanel({ at, onClose, scroll = true, children }: { at: Placement | null; onClose: () => void; scroll?: boolean; children: ReactNode }): ReactNode {
-  const { maxHeight, minWidth, ...edges } = at ?? { maxHeight: 0 };
-  const position: ViewStyle = { position: 'absolute', ...edges, ...(minWidth === undefined ? {} : { minWidth }) };
+  const { maxHeight, ...edges } = at ?? { maxHeight: 0 };
+  const position: ViewStyle = { position: 'absolute', ...edges };
   return (
     <Modal open={at !== null} onClose={onClose} animationType="none" backdropColor="transparent" fullBleedPanel>
       <Pressable accessible={false} onPress={onClose} style={StyleSheet.absoluteFill} {...dismissContextMenuProps(onClose)}>
@@ -100,7 +100,6 @@ interface DropdownProps {
   menu?: (close: () => void, room: number, side: MenuSide) => ReactNode;
   label: string;
   align?: 'start' | 'end';
-  matchWidth?: boolean;
   button?: TriggerButton;
   style?: StyleProp<ViewStyle>;
   hoverStyle?: StyleProp<ViewStyle>;
@@ -143,7 +142,7 @@ interface TriggerProps extends Omit<DropdownProps, 'menu' | 'items' | 'onClose'>
   onOpen: (position: MenuPosition) => void;
 }
 
-export function DropdownTrigger({ opened, onOpen, custom = true, label, align = 'end', matchWidth = false, button, style, hoverStyle, shrink = false, onHoverIn, onHoverOut, children }: TriggerProps): ReactNode {
+export function DropdownTrigger({ opened, onOpen, custom = true, label, align = 'end', button, style, hoverStyle, shrink = false, onHoverIn, onHoverOut, children }: TriggerProps): ReactNode {
   const narrow = useIsNarrow();
   const viewport = useWindowDimensions();
   const trigger = useRef<View>(null);
@@ -155,7 +154,7 @@ export function DropdownTrigger({ opened, onOpen, custom = true, label, align = 
     }
     measure(trigger.current)
       .then((box) => {
-        if (box !== null) onOpen({ ...placement(box, align, viewport), ...(matchWidth ? { minWidth: box.width } : {}) });
+        if (box !== null) onOpen(placement(box, align, viewport));
       })
       .catch(() => undefined);
   };

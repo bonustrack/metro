@@ -7,11 +7,9 @@ export const GHOST_BUTTON_WIDTH = 32;
 export const GHOST_ICON_SIZE = 22;
 
 export const PANE_GUTTER = 18;
-export const PANE_AXIS = PANE_GUTTER + ICON_SIZE.md / 2;
+export const CHAT_TOP_BAR = 52;
 
-export const CHAT_BAR_PAD = 10;
-
-export const CHAT_TOP_BAR = ROUND_BUTTON_SIZE + 2 * CHAT_BAR_PAD + 1;
+export const CHAT_BAR_PAD = (CHAT_TOP_BAR - 1 - ROUND_BUTTON_SIZE) / 2;
 
 export const READABLE_WIDTH = 680;
 

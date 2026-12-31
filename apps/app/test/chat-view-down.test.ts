@@ -82,7 +82,7 @@ import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { NO_CHAT_LIST_VIEW } from '@metro-labs/core/chat-tags';
+import { NO_CHAT_LIST_VIEW, NO_CHAT_TAGS } from '@metro-labs/core/chat-tags';
 const none = () => null;
 const wrap = ({ children }) => createElement('div', null, children);
 let shown = [];
@@ -141,14 +141,18 @@ assert.deepEqual(seen(loaded(NO_CHAT_LIST_VIEW), readAgain), ['box']);
 test('the sidebar keeps its chats while a failed view or tag list is read again', () => {
   run(`
 empty({
-  Dropdown: ['PointMenu'], 'ui/LineRow': ['LineRowSkeleton'], 'ui/NavRow': ['NavRow'], 'ui/InlineRename': ['useRenameEdit'],
-  'discussions/ChatMenu': ['useChatActions', 'useRenameChat'], 'discussions/ChatRow': ['ChatRow'], 'discussions/ChatTop': ['titleOf'], 'discussions/ChatSectionHead': ['SectionHead', 'HEAD_TOP', 'HEAD_BOTTOM'],
-  'discussions/PinDrag': ['PinItem', 'PinList'], 'discussions/SectionDrag': ['SectionItem', 'SectionList', 'sectionHandle', 'useFailedOrder'],
-  'discussions/UnreadFilter': ['UnreadFilter'], 'discussions/PhoneChatTop': ['ChatBar', 'ChatSearchField', 'OtherMatches'], 'shell/PhonePane': ['PhonePane', 'BAR_GAP'], 'board/Board': ['Board', 'BoardSkeleton'],
+  Dropdown: ['PointMenu'], 'ui/LineRow': ['LineRowSkeleton'], 'ui/InlineRename': ['useRenameEdit'],
+  'discussions/ChatTop': ['titleOf'],
+  'discussions/PinDrag': ['PinItem', 'PinList'],
+  'discussions/UnreadFilter': ['UnreadFilter'], 'discussions/PhoneChatTop': ['ChatBar', 'ChatSearchField', 'OtherMatches'], 'shell/PhonePane': ['PhonePane', 'BAR_GAP', 'BAR_ICON_PRESS', 'BarIcon'], 'board/Board': ['Board', 'BoardSkeleton'],
 });
-mock.module('./src/components/shell/ListPane.js', () => ({ ListPane: wrap }));
+mock.module('./src/components/shell/ListPane.js', () => ({ PaneScroll: wrap }));
+mock.module('./src/components/discussions/ChatLine.js', () => ({ ChatLine: none, useRowContext: () => ({ servers: [] }) }));
+mock.module('./src/components/discussions/ChatSectionHead.js', () => ({ SectionHead: show('chats'), HEAD_TOP: 0, HEAD_BOTTOM: 0 }));
+mock.module('./src/components/discussions/SectionDrag.js', () => ({ SectionItem: wrap, SectionList: wrap, sectionHandle: none, useFailedOrder: () => [null, none] }));
+chats = loaded([{ id: 'one', agent: 'emma0000001', title: 'one', createdBy: 'ann', shared: 'private', members: [], tags: NO_CHAT_TAGS, pinned: false, manage: true, activity: null, createdAt: 1, updatedAt: 1 }]);
 mock.module('./src/components/ui/Skeleton.js', () => ({ Skeleton: show('skeleton'), SkeletonText: none }));
-mock.module('./src/components/discussions/ChatViewMenu.js', () => ({ ViewButton: none, ViewOptions: show('chats') }));
+mock.module('./src/components/discussions/ChatViewMenu.js', () => ({ ViewOptions: ({ saved, children }) => children(saved, none, null) }));
 const { ChatList } = await import('./src/components/discussions/ChatList.tsx');
 const grouped = loaded({ ...NO_CHAT_LIST_VIEW, groupBy: 'project' });
 const seen = (nextView, nextOptions) => { view = nextView; options = nextOptions; shown = []; renderToStaticMarkup(createElement(ChatList)); return shown; };

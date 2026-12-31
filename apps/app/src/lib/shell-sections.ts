@@ -93,9 +93,12 @@ export function shellSectionOf(selection: Selection): ShellSectionId | null {
   return SECTION_OF[selection.kind] ?? null;
 }
 
-const SCHEDULED = new Set<Kind>(['org-scheduled', 'org-routine', 'org-routine-new']);
+export type RailTab = 'chats' | 'agents' | 'settings';
 
-export const isScheduled = (selection: Selection): boolean => SCHEDULED.has(selection.kind);
+export function railTabOf(selection: Selection): RailTab {
+  const section = shellSectionOf(selection);
+  return section === 'chats' || section === 'agents' ? section : 'settings';
+}
 
 export const isPhonePane = (selection: Selection): boolean => PHONE_PANES.has(selection.kind);
 

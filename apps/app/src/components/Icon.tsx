@@ -4,7 +4,6 @@ import { CentralIconBase, type CentralIconBaseProps } from '@central-icons-react
 import { IconArrowDown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowDown';
 import { IconArrowBoxRight } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowBoxRight';
 import { IconPencil } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPencil';
-import { IconEditBig } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconEditBig';
 import { IconHammer } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconHammer';
 import { IconLock } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconLock';
 import { IconPin } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPin';
@@ -196,7 +195,6 @@ const ICONS = {
   update: IconArrowUpCircle,
   userAdd: IconUserAdd,
   pencil: IconPencil,
-  compose: IconEditBig,
   newChat: IconBubbleSparkle,
   tool: IconHammer,
   lock: IconLock,
