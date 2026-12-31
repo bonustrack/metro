@@ -184,6 +184,9 @@ export function ModelPicker({ source, mode, scope, pick, pending, from, onModel,
   const shownPick = full ? pick : null;
   const facts = useChoiceFacts({ source, effort, pick: shownPick, pending: full && pending, from: full ? from : null, onModel });
   const revealed = useRevealed(facts.shown.kind === 'pending');
+  useEffect(() => {
+    if (!pending && facts.shown.kind === 'shown' && effort === 'persistent' && facts.value === null) onEffort(null);
+  }, [pending, facts.shown.kind, effort, facts.value, onEffort]);
   if (!revealed) return <ChoicePlaceholder />;
   return <PickerButton key={source.agent} mode={mode} scope={scope} facts={facts} pick={shownPick} onModel={onModel} onEffort={onEffort} />;
 }

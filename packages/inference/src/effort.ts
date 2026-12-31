@@ -51,7 +51,7 @@ export const agentIdOf = (req: IncomingMessage): string => headerText(req, SUBAG
 
 export function chosenEffort(req: IncomingMessage, setting: RouteEffort = {}): RouteEffort {
   const chosen = headerText(req, CHAT_EFFORT_HEADER);
-  return isChatEffort(chosen) ? { ...setting, main: chosen } : setting;
+  return isChatEffort(chosen) && chosen !== 'persistent' ? { ...setting, main: chosen } : setting;
 }
 
 export const helperRequest = (req: IncomingMessage, body: Body): boolean => agentIdOf(req) !== '' || systemMarksSubagent(body);

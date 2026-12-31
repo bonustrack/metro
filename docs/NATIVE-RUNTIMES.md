@@ -38,6 +38,8 @@ exactly: ok" unless said otherwise.
 | F. A long answer in `--output-format stream-json` | the text arrives as `text_delta` events, 108 events between 5.2 s and 8.7 s | |
 | G. A second turn (`--conversation <id>`) | remembered the first turn | 19,204, of which 14,832 (77%) from the cache |
 
+The runner pins Codex 0.180.0 for GPT-6.3 Astra's native `persistent` turn effort. Select Persistent in the ChatGPT effort menu for a task of up to 24 hours. This uses the existing connection, not a Metro retry loop. Codex keeps effort across turns, so when no route effort is configured Metro sends Astra's explicit `low` default to leave Persistent mode.
+
 Codex CLI 0.177.1 (`codex`):
 
 | Test | Result |

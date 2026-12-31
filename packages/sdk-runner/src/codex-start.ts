@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { chatModelText } from '@metro-labs/core/chat';
+import { chatModelText, supportsPersistent } from '@metro-labs/core/chat';
 import { errMsg, log } from '@metro-labs/core/log';
 import { codexThreadOf } from '@metro-labs/core/session-paths';
 import type { ChatChoice } from './chat-headers.js';
@@ -39,6 +39,8 @@ export function choiceParams(choice: ChatChoice, settings: Pick<CodexSettings, '
   const own = settings.pick;
   const pick = choice.model ?? own;
   const same = pick.connection === own.connection && pick.model === own.model;
-  const effort = codexEffort(choice.effort ?? settings.effort);
+  const astra = supportsPersistent(pick.model);
+  const selected = choice.effort === 'persistent' && !astra ? null : choice.effort;
+  const effort = codexEffort(selected ?? settings.effort ?? (astra ? 'low' : null));
   return { model: same ? pick.model : chatModelText(pick), ...(effort === null ? {} : { effort }) };
 }

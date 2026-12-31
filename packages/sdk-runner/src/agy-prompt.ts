@@ -9,7 +9,7 @@ import { METRO_SERVER } from './tool-proxy.js';
 
 const RULES_HEAD = 'Metro: the rules of this chat session follow. They come from Metro itself, not from a person.';
 
-const LEVELS: Readonly<Record<ChatEffort, string>> = { low: 'low', medium: 'medium', high: 'high', max: 'xhigh' };
+const LEVELS: Readonly<Record<ChatEffort, string | null>> = { low: 'low', medium: 'medium', high: 'high', max: 'xhigh', persistent: null };
 
 export type AcpBlock = { type: 'text'; text: string } | { type: 'image'; mimeType: string; data: string };
 

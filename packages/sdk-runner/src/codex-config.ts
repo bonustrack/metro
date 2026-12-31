@@ -12,7 +12,7 @@ const KEY_HEADER = 'x-metro-key';
 const PROVIDER = 'metro';
 const SERVER = 'metro';
 
-const EFFORTS: Readonly<Record<ChatEffort, string>> = { low: 'low', medium: 'medium', high: 'high', max: 'xhigh' };
+const EFFORTS: Readonly<Record<ChatEffort, string>> = { low: 'low', medium: 'medium', high: 'high', max: 'xhigh', persistent: 'persistent' };
 
 export const codexEffort = (effort: ChatEffort | null): string | null => (effort === null ? null : EFFORTS[effort]);
 

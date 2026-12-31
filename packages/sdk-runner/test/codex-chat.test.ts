@@ -310,6 +310,14 @@ describe('the Codex settings', () => {
     expect(codexEnv({ PATH: '/bin', METRO_AGENT_KEY: KEY, SECRET: 'x' }, places, KEY)).toEqual({ PATH: '/bin', HOME: places.home, CODEX_HOME: places.home, METRO_RUNNER_KEY: KEY });
   });
 
+  test('persistent reaches only Astra turns', () => {
+    const pick = { ...PICK, model: 'gpt-6.3-astra' };
+    const settings = { pick, effort: null };
+    expect(choiceParams({ effort: 'persistent', model: null }, settings)).toEqual({ model: pick.model, effort: 'persistent' });
+    expect(choiceParams({ effort: 'persistent', model: PICK }, settings)).not.toHaveProperty('effort');
+    expect(choiceParams({ effort: null, model: null }, settings)).toEqual({ model: pick.model, effort: 'low' });
+  });
+
   test('the effort maps to Codex levels, and asked sends none', () => {
     expect(choiceParams({ effort: null, model: null }, { pick: PICK, effort: null })).toEqual({ model: 'gpt-x' });
     expect(choiceParams({ effort: 'max', model: PICK }, { pick: PICK, effort: 'low' })).toEqual({ model: 'gpt-x', effort: 'xhigh' });

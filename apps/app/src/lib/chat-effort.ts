@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CHAT_EFFORTS, isChatEffort, type ChatEffort } from '@metro-labs/core/chat';
+import { CHAT_EFFORTS, isChatEffort, supportsPersistent, type ChatEffort } from '@metro-labs/core/chat';
 import type { ModelSettings, Provider } from '@metro-labs/client/api/model';
 import type { EffortLevel } from '@metro-labs/client/api/model-route';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
@@ -12,7 +12,7 @@ const KEY = 'metro.chat.effort:';
 
 export type EffortChoice = ChatEffort | null;
 
-const WORDS: Record<ChatEffort, string> = { low: 'Low', medium: 'Medium', high: 'High', max: 'Max' };
+const WORDS: Record<ChatEffort, string> = { low: 'Low', medium: 'Medium', high: 'High', max: 'Max', persistent: 'Persistent' };
 
 export const effortWord = (effort: EffortChoice): string => (effort === null ? 'Default' : WORDS[effort]);
 
@@ -27,9 +27,12 @@ export const effortShort = (effort: EffortChoice, main: EffortLevel | null): str
 export function modelEffort(provider: Provider | undefined, model: string | null, effort: EffortChoice, main: EffortLevel | null) {
   const fixed = levelFixed(provider, model);
   const capped = provider === 'openrouter';
-  const value = capped && effort === 'max' ? 'high' : effort;
+  const persistent = provider === 'codex' && supportsPersistent(model);
+  const selected = effort === 'persistent' && !persistent ? null : effort;
+  const value = capped && selected === 'max' ? 'high' : selected;
   const base = capped && main === 'max' ? 'high' : main;
   const levels = fixed ? [] : effortRows(value, base).filter((row) => !capped || row.choice !== 'max');
+  if (persistent) levels.push({ choice: 'persistent', word: WORDS.persistent, tag: 'Up to 24h', checked: value === 'persistent' });
   return { fixed, levels, value, main: base };
 }
 

@@ -93,6 +93,13 @@ describe('the effort levels', () => {
     expect(effortStep(effortRows(null, null), -1)).toBeNull();
   });
 
+  test('persistent is exclusive to ChatGPT Astra and clears on other models', () => {
+    const astra = modelEffort('codex', 'gpt-6.3-astra', 'persistent', 'low');
+    expect(astra.levels.filter((row) => row.checked).map((row) => row.choice)).toEqual(['persistent']);
+    expect(modelEffort('openrouter', 'gpt-6.3-astra', 'persistent', null).value).toBeNull();
+    expect(modelEffort('codex', 'gpt-6.2-astra', 'persistent', null).value).toBeNull();
+  });
+
   test('only offers levels the model can use, including the effective default', () => {
     expect(modelEffort('gemini', 'gemini-4-neon-high', 'low', 'low').levels).toEqual([]);
     const router = modelEffort('openrouter', 'acme/model', 'max', 'low');
