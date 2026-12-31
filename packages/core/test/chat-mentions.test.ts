@@ -30,6 +30,11 @@ describe('chat mentions', () => {
     expect(mentionsIn('@Emma', [])).toEqual([]);
   });
 
+  test('finds everyone a message names, however many', () => {
+    const crowd = Array.from({ length: 120 }, (_, at) => ({ id: `agent${String(at)}`, name: `Agent ${String(at)}` }));
+    expect(mentionsIn(crowd.map(({ name }) => `@${name}`).join(' '), crowd)).toEqual(crowd);
+  });
+
   test('a message that starts by mentioning a person is an aside, unless it also mentions the agent', () => {
     expect(isAside('@Paul Martin can you check?', PEOPLE, AGENT.id)).toBe(true);
     expect(isAside('  @Paul look', PEOPLE, AGENT.id)).toBe(true);

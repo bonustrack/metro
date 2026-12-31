@@ -1,5 +1,5 @@
 import { CHAT_FILES_MAX, CHAT_TEXT_MAX, chatFileOf, chatSentModelOf, chatTitleOf, type ChatFile, type SentModel } from '@metro-labs/core/chat';
-import { mentionsIn, type ChatMention } from '@metro-labs/core/chat-mentions';
+import { CHAT_MENTIONS_MAX, mentionsIn, type ChatMention } from '@metro-labs/core/chat-mentions';
 import { CHAT_TAG_MAX, chatTagsChangeOf, NO_CHAT_TAGS, type ChatTags } from '@metro-labs/core/chat-tags';
 import { newId, parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
@@ -139,7 +139,7 @@ export const bodyOf = (input: MessageInput, mentions: readonly ChatMention[] = [
   text: input.text,
   ...(input.files.length === 0 ? {} : { files: input.files }),
   ...(input.model === null ? {} : { model: input.model }),
-  ...(mentions.length === 0 ? {} : { mentions }),
+  ...(mentions.length === 0 ? {} : { mentions: mentions.slice(0, CHAT_MENTIONS_MAX) }),
 });
 
 export async function reachable(deps: ChatsDeps, owner: string, agents: readonly string[], added: readonly string[]): Promise<void> {

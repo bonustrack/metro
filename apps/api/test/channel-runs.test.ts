@@ -32,6 +32,14 @@ const said = (rows: readonly Row[]): string[] => rows.filter((row) => row.role =
 
 const of = (agent: string): BoxCall[] => on.boxes.calls.filter((call) => call.agent === agent);
 
+async function crowdOf(size: number): Promise<string[]> {
+  const crowd = Array.from({ length: size }, (_, at) => `crowd0000${String(at).padStart(2, '0')}`);
+  for (const agent of crowd) await addAgent(on.held.db, agent, TEST_OWNER, `${agent}.box.test`);
+  await on.held.db.execute(sql`UPDATE agents SET name = id WHERE name IS NULL`);
+  await openAgents(on.held.db);
+  return crowd;
+}
+
 const agentsOf = async (chat: string): Promise<{ id: string; read: number; working: boolean }[]> => ((await on.api('GET', `/api/chats/${chat}`)).body.channel as { agents: { id: string; read: number; working: boolean }[] }).agents;
 
 async function spend(chat: string, micros: number | null, output = 0): Promise<void> {
@@ -63,6 +71,19 @@ describe('who hears a message in a chat with several agents', () => {
     const calls = await on.runs(2);
     expect(calls.map((call) => call.agent).sort()).toEqual([EMMA, THEO]);
     expect(calls[0]?.context.at(-1)).toMatchObject({ kind: 'heard', to: 'Nova' });
+  });
+
+  test('a message that names 25 agents must be answered by all 25', async () => {
+    const crowd = await crowdOf(25);
+    const chat = await channel([EMMA, ...crowd]);
+    const names = crowd.map((agent) => `@${agent}`).join(' ');
+    const sent = await on.write(chat, `${names} one line each, please`);
+    expect((sent.body.sends as { agent: string }[]).map((send) => send.agent)).toEqual(crowd);
+    expect((await on.runs(1)).map((call) => call.agent)).toEqual([EMMA]);
+    const { id } = sent.body.message as { id: string };
+    const last = crowd.at(-1) ?? '';
+    expect((await on.signed(EMMA, '/api/agents/chats/reply', { chat, message: id, reply: words('Not asked') })).status).toBe(404);
+    expect((await on.api('POST', `/api/chats/${chat}/messages/${id}/ticket`, { agent: last })).status).toBe(200);
   });
 
   test('all pass: nothing is posted, every agent has read it and nobody is woken again', async () => {
@@ -253,9 +274,7 @@ describe('Stop all, the budget and who may', () => {
   });
 
   test('at most ten agents of a chat work unasked at once, and a second chat is not held up by the first', async () => {
-    const more = Array.from({ length: 30 }, (_, at) => `crowd0000${String(at).padStart(2, '0')}`);
-    for (const agent of more) await addAgent(on.held.db, agent, TEST_OWNER, `${agent}.box.test`);
-    await openAgents(on.held.db);
+    const more = await crowdOf(30);
     const chat = await channel([EMMA, ...more]);
     await on.write(chat, 'Everyone?');
     await on.runs(10);

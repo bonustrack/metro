@@ -64,7 +64,7 @@ export function mentionSpans(text: string, people: readonly ChatMention[]): Ment
 export function mentionsIn(text: string, people: readonly ChatMention[]): ChatMention[] {
   const found = new Map<string, ChatMention>();
   for (const { id, name } of mentionSpans(text, people)) if (!found.has(id)) found.set(id, { id, name });
-  return [...found.values()].slice(0, CHAT_MENTIONS_MAX);
+  return [...found.values()];
 }
 
 export function isAside(text: string, people: readonly ChatMention[], agents: string | readonly string[]): boolean {
