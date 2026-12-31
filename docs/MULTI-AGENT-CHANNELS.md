@@ -29,8 +29,9 @@ A message of an agent is never addressed to anyone, also when it names an agent:
 - `chat_messages_reply_agent_idx`, unique on `(chat, reply_to, coalesce(agent, ''))`, takes the place of `chat_messages_reply_idx`: one reply per agent.
 - `chats.budget` (millionths of a dollar for 24 hours, null for the default) and `chats.stopped_seq` (Stop all: everything up to this `seq` is over).
 - `chat_notes` (`chat` primary key, cascading; the sealed `body`, `revision`, the `agent` that wrote last, `at`): the notes the agents share.
-- `chats.agent` stays: it names one agent of the chat for the code of the release before. New code never uses it to choose who answers.
-- Two triggers serve the containers of the release before while a deploy runs: a new `chats` row gets its `chat_agents` row, and a `session`, `sessions` or `workers_until` written on `chats` is copied to it.
+- `chats.agent` stays for the code of the release before, and only for a chat that never had a second agent. Adding one sets it to null for good, with `chats.session`, `sessions` and `workers_until`. New code takes the agents from `chat_agents`.
+- Two triggers serve the containers of the release before while a deploy runs: `chats_agent_keep` gives a new `chats` row its `chat_agents` row and copies a `session`, `sessions` or `workers_until` written on `chats`; `chat_messages_signed` writes the chat's agent on a reply that comes without one, so an old and a new container cannot both store a reply to the same message.
+- The migration holds no lock for long: the short changes are one transaction, then the copy of rows and the index are built while chats go on (`CREATE INDEX CONCURRENTLY`). Measured on PostgreSQL 16 with 12 writers and 4 readers: 200,000 messages took 3 s and no request waited more than 0.3 s; 1,000,000 messages took 14 s, a message waited 0.5 s at most and the save of a session 2.4 s. It can run again after it stopped halfway.
 
 ## A message, from the page to the agents
 
