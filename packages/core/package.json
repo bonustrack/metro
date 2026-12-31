@@ -33,6 +33,7 @@
     "./chat-preview": "./src/chat-preview.ts",
     "./chat-report": "./src/chat-report.ts",
     "./chat-tools": "./src/chat-tools.ts",
+    "./browser": "./src/browser.ts",
     "./chat-sessions": "./src/chat-sessions.ts",
     "./chat-workers": "./src/chat-workers.ts",
     "./chat-tags-text": "./src/chat-tags-text.ts",

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { focusManager } from '@tanstack/react-query';
 import { browserSocketUrl, streamRefused } from '@metro-labs/client/api/chat-turns';
 import { viewTicket, watchTicket } from '@metro-labs/client/api/chats';
+import { browserCursor, type BrowserCursor } from '@metro-labs/core/browser';
 import { isRecord } from '@metro-labs/core/is-record';
 import { base64Of } from './skill-draft.js';
 
@@ -16,20 +17,28 @@ interface Picture {
   title: string;
   url: string;
   image: string | null;
+  cursor: BrowserCursor | null;
   status: 'Connecting' | 'Live' | 'Reconnecting' | 'Disconnected' | 'Ended';
 }
 
-const EMPTY: Picture = { title: '', url: '', image: null, status: 'Connecting' };
+const EMPTY: Picture = { title: '', url: '', image: null, cursor: null, status: 'Connecting' };
 
 type Update = (change: Partial<Picture>) => void;
+
+export function pictureText(data: string): Partial<Picture> {
+  const value: unknown = JSON.parse(data);
+  if (!isRecord(value)) return {};
+  if (typeof value.title === 'string' && typeof value.url === 'string') return { title: value.title, url: value.url };
+  const cursor = browserCursor(value.cursor);
+  return cursor === null ? {} : { cursor };
+}
 
 function message(data: unknown, update: Update, socket: WebSocket): void {
   if (data instanceof ArrayBuffer) {
     update({ image: `data:image/jpeg;base64,${base64Of(new Uint8Array(data))}`, status: 'Live' });
     requestAnimationFrame(() => { if (socket.readyState === WebSocket.OPEN) socket.send('ok'); });
   } else if (typeof data === 'string') {
-    const value: unknown = JSON.parse(data);
-    if (isRecord(value) && typeof value.title === 'string' && typeof value.url === 'string') update({ title: value.title, url: value.url });
+    update(pictureText(data));
   }
 }
 
@@ -46,7 +55,7 @@ function follow({ host, chat, reads, id }: BrowserSource, update: Update): () =>
     }
     if (code !== 4001) {
       failures += 1;
-      update({ image: null, status: failures > 4 ? 'Disconnected' : 'Reconnecting' });
+      update({ image: null, cursor: null, status: failures > 4 ? 'Disconnected' : 'Reconnecting' });
       if (failures > 4) return;
     }
     timer = setTimeout(start, code === 4001 ? 0 : failures * 1000);

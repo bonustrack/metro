@@ -9,10 +9,12 @@ import { Modal } from '@stage-labs/kit/react-native/modal';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
+import type { BrowserCursor } from '@metro-labs/core/browser';
 import { useLiveBrowser, type BrowserSource } from '../../lib/live-browser.js';
 import { RoundButton } from '../ui/RoundButton.js';
 import { useBannerSpace } from '../shell/OfflineBanner.js';
 import { IconPress } from './IconPress.js';
+import { LiveCursor } from './LiveCursor.js';
 
 const RATIO = 1280 / 800;
 const EXPAND = 'Expand browser';
@@ -22,7 +24,21 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });
 
-function LargeView({ image, close }: { image: string; close: () => void }): ReactNode {
+interface Picture {
+  image: string;
+  cursor: BrowserCursor | null;
+}
+
+function LivePicture({ image, cursor, ...area }: Picture & { width: number; height: number }): ReactNode {
+  return (
+    <View style={area}>
+      <Image url={image} description="Live browser" fit="contain" {...area} />
+      {cursor === null ? null : <LiveCursor cursor={cursor} area={area} />}
+    </View>
+  );
+}
+
+function LargeView({ close, ...picture }: Picture & { close: () => void }): ReactNode {
   const insets = useSafeAreaInsets();
   const above = useBannerSpace();
   const { width, height } = useWindowDimensions();
@@ -32,7 +48,7 @@ function LargeView({ image, close }: { image: string; close: () => void }): Reac
   return (
     <Modal open onClose={close} animationType="none" fullBleedPanel gestureRoot>
       <View style={fill}>
-        <Image url={image} description="Live browser" fit="contain" width={width} height={height} />
+        <LivePicture {...picture} width={width} height={height} />
         <View style={corner}><RoundButton icon="close" label="Close" onPress={close} /></View>
       </View>
     </Modal>
@@ -46,7 +62,7 @@ function Ended(): ReactNode {
 const heading = (title: string): string => title || 'Browser';
 
 function LiveBrowser(source: BrowserSource): ReactNode {
-  const { title, url, image, status, reconnect } = useLiveBrowser(source);
+  const { title, url, image, cursor, status, reconnect } = useLiveBrowser(source);
   const [large, setLarge] = useState(false);
   const [width, setWidth] = useState(0);
   const palette = useKitPalette();
@@ -72,13 +88,13 @@ function LiveBrowser(source: BrowserSource): ReactNode {
           <View style={styles.picture} onLayout={(event) => { setWidth(event.nativeEvent.layout.width); }}>
             {image === null || width === 0 ? <Column weight={1} background={palette.inputBg} /> : (
               <Pressable accessibilityRole="button" accessibilityLabel={EXPAND} style={styles.fill} onPress={expand}>
-                <Image url={image} description="Live browser" fit="contain" width={width} height={width / RATIO} />
+                <LivePicture image={image} cursor={cursor} width={width} height={width / RATIO} />
               </Pressable>
             )}
           </View>
         )}
       </Column>
-      {large && image !== null ? <LargeView image={image} close={() => { setLarge(false); }} /> : null}
+      {large && image !== null ? <LargeView image={image} cursor={cursor} close={() => { setLarge(false); }} /> : null}
     </Card>
   );
 }

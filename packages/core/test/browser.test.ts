@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { chatPartOf } from '../src/chat.js';
 import { workerParts } from '../src/chat-worker.js';
 import { browserCommand } from '../src/chat-tools.js';
+import { browserCursor } from '../src/browser.js';
 
 test('the browser accepts just the parameters of one bounded action', () => {
   for (const command of [
@@ -14,6 +15,13 @@ test('the browser accepts just the parameters of one bounded action', () => {
     { action: 'click', ref: '#form' }, { action: 'type', ref: '1', text: 'a'.repeat(4001) }, { action: 'key', key: 'F12' },
     { action: 'wait', ms: 0 }, { action: 'wait', ms: 0.5 }, { action: 'scroll', pixels: -4001 }, { action: 'close', stream: 'mine' },
   ]) expect(browserCommand(command)).toBeNull();
+});
+
+test('a cursor is a known kind at a real point of a real screen, and nothing else', () => {
+  const cursor = { kind: 'type', x: 12.5, y: 0, width: 1280, height: 800 };
+  expect(browserCursor({ ...cursor, text: 'typed value' })).toEqual(cursor);
+  for (const wrong of [{ kind: 'drag' }, { x: '12' }, { y: Infinity }, { y: undefined }, { width: 0 }, { height: -1 }]) expect(browserCursor({ ...cursor, ...wrong })).toBeNull();
+  for (const wrong of [null, [], 'move']) expect(browserCursor(wrong)).toBeNull();
 });
 
 test('the chat keeps no browser arguments, page content or screenshot bytes in tool parts', () => {
