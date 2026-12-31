@@ -102,7 +102,6 @@ export const CHAT_EFFORTS = ['low', 'medium', 'high', 'max'] as const;
 export type ChatEffort = (typeof CHAT_EFFORTS)[number] | 'persistent';
 export const supportsPersistent = (model: string | null): boolean => model === 'gpt-6.3-astra';
 export const isChatEffort = (value: unknown): value is ChatEffort => value === 'persistent' || (typeof value === 'string' && (CHAT_EFFORTS as readonly string[]).includes(value));
-
 export const CHAT_MODEL_HEADER = 'x-metro-model';
 const CHAT_MODEL_NAME_MAX = 128;
 
