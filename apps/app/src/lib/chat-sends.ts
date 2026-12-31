@@ -9,6 +9,8 @@ export interface Send {
   tried?: boolean;
 }
 
+export const heldAs = (id: string, agent?: string): string => (agent === undefined ? id : `${agent}:${id}`);
+
 const waiting = new Map<string, Send>();
 const forWatch = new Map<string, string>();
 const listeners = new Set<() => void>();

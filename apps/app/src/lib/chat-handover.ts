@@ -5,7 +5,7 @@ import { ForbiddenError, HttpError } from '@metro-labs/client/api/client';
 import { pollTurn, sendTurn, stopTurn, streamTurn, type TurnChoice, type TurnStart } from '@metro-labs/client/api/chat-turns';
 import { retryTicket, viewTicket } from '@metro-labs/client/api/chats';
 import { chatChoiceOf } from './chat-choice.js';
-import { hasSend, leaveForWatch, leftForWatch, leftInChat, takeSend, useSendsVersion, type Send } from './chat-sends.js';
+import { hasSend, heldAs, leaveForWatch, leftForWatch, leftInChat, takeSend, useSendsVersion, type Send } from './chat-sends.js';
 import { settleUploads, uploadAll } from './chat-uploads.js';
 import { logError } from './log.js';
 
@@ -26,8 +26,13 @@ export interface HandOptions {
   host: string;
   chat: string;
   message: string;
+  agent?: string;
   choice?: () => TurnChoice;
 }
+
+const heldBy = ({ message, agent }: HandOptions): string => heldAs(message, agent);
+
+const chainOf = ({ chat, agent }: HandOptions): string => heldAs(chat, agent);
 
 export const busyChat = (err: unknown): boolean => err instanceof HttpError && err.status === 409;
 
@@ -65,7 +70,7 @@ export async function withFreshTicket<T>(ticket: string, renew: () => Promise<st
 }
 
 const renewing = <T>(opts: HandOptions, ticket: string, run: (ticket: string) => Promise<T>): Promise<{ ticket: string; value: T }> =>
-  withFreshTicket(ticket, () => opts.api.resend(opts.chat, opts.message), run);
+  withFreshTicket(ticket, () => opts.api.resend(opts.chat, opts.message, opts.agent), run);
 
 async function uploadFiles(opts: HandOptions, send: Send): Promise<{ ticket: string; lost: string[] }> {
   let ticket = send.ticket;
@@ -76,7 +81,7 @@ async function uploadFiles(opts: HandOptions, send: Send): Promise<{ ticket: str
       if (!busyChat(err)) throw err;
     }
   };
-  const { lost } = await uploadAll(opts.message, send.files, put);
+  const { lost } = await uploadAll(heldBy(opts), send.files, put);
   return { ticket, lost };
 }
 
@@ -101,7 +106,7 @@ export class Handing {
 
   constructor(private readonly opts: HandOptions, private readonly send: Send) {
     this.phase = send.files.length === 0 ? 'starting' : 'uploading';
-    handings.set(opts.message, this);
+    handings.set(heldBy(opts), this);
     this.done = this.run();
   }
 
@@ -113,13 +118,13 @@ export class Handing {
       this.phase = 'starting';
       this.follower?.show();
       const started = await startTurn(opts, send, uploaded.ticket);
-      settleUploads(opts.message, send.files, uploaded.lost);
+      settleUploads(heldBy(opts), send.files, uploaded.lost);
       return started;
     } catch (err) {
-      if (this.follower?.keeps() !== true) leaveForWatch(opts.chat, opts.message, { ...send, ticket: uploaded.ticket });
+      if (this.follower?.keeps() !== true) leaveForWatch(chainOf(opts), heldBy(opts), { ...send, ticket: uploaded.ticket });
       throw err;
     } finally {
-      handings.delete(opts.message);
+      handings.delete(heldBy(opts));
     }
   }
 }
@@ -129,34 +134,36 @@ export const handingOf = (message: string): Handing | null => handings.get(messa
 export const beingHanded = (message: string): boolean => hasSend(message) || handings.has(message);
 
 async function handNow(opts: HandOptions): Promise<void> {
-  const send = leftInChat(opts.chat) ? null : takeSend(opts.message);
+  const send = leftInChat(chainOf(opts)) ? null : takeSend(heldBy(opts));
   if (send !== null) await new Handing(opts, send).done;
 }
 
-export const handQueued = (opts: HandOptions): Promise<void> => inOrder(opts.chat, () => handNow(opts));
+export const handQueued = (opts: HandOptions): Promise<void> => inOrder(chainOf(opts), () => handNow(opts));
 
 async function filesOnly(opts: HandOptions): Promise<void> {
-  const send = takeSend(opts.message);
+  const send = takeSend(heldBy(opts));
   if (send === null || send.files.length === 0) return;
   const { lost } = await uploadFiles(opts, send);
-  settleUploads(opts.message, send.files, lost);
+  settleUploads(heldBy(opts), send.files, lost);
 }
 
-const handAside = (opts: HandOptions): Promise<void> => inOrder(opts.chat, () => filesOnly(opts));
+const handAside = (opts: HandOptions): Promise<void> => inOrder(chainOf(opts), () => filesOnly(opts));
 
-export function handSent(host: string, chat: string, message: string, aside = false): void {
+export const choiceIn = (chat: string, agent?: string): (() => TurnChoice) => () => (agent === undefined ? chatChoiceOf(chat) : {});
+
+export function handSent(host: string, chat: string, message: string, aside = false, agent?: string): void {
   const hand = aside ? handAside : handQueued;
-  hand({ api: TURN_API, host, chat, message, choice: () => chatChoiceOf(chat) }).catch(logError('chat hand-off'));
+  hand({ api: TURN_API, host, chat, message, agent, choice: choiceIn(chat, agent) }).catch(logError('chat hand-off'));
 }
 
-export function useHandOver(on: boolean, host: string | null, chat: string, later: readonly string[]): void {
+export function useHandOver(on: boolean, host: string | null, chat: string, later: readonly string[], agent?: string): void {
   const version = useSendsVersion();
   const waiting = later.join(' ');
   useEffect(() => {
     if (!on || host === null || waiting === '') return;
     for (const message of waiting.split(' ')) {
-      if (leftForWatch(message)) return;
-      if (hasSend(message)) handSent(host, chat, message);
+      if (leftForWatch(heldAs(message, agent))) return;
+      if (hasSend(heldAs(message, agent))) handSent(host, chat, message, false, agent);
     }
-  }, [on, host, chat, waiting, version]);
+  }, [on, host, chat, waiting, version, agent]);
 }
