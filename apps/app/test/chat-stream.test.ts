@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { ForbiddenError, HttpError } from '@metro-labs/client/api/client';
-import type { LiveView, StreamHandlers, TurnView } from '@metro-labs/client/api/chat-turns';
+import { pollLive, streamLive, type LiveView, type StreamHandlers, type TurnView } from '@metro-labs/client/api/chat-turns';
 import { StreamUnavailableError } from '@metro-labs/client/api/event-stream';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
-import { LiveFollow, streamAllowed } from '../src/lib/chat-live.ts';
+import { signedIn } from '../../../packages/client/test/fetch-fixture.ts';
+import { LiveFollow, liveWatch, streamAllowed } from '../src/lib/chat-live.ts';
 import { TurnWatch, type LiveTurn } from '../src/lib/chat-turn.ts';
 import { turnApi } from './chat-fixtures.ts';
 
@@ -85,6 +86,44 @@ describe('a live reply read from the stream', () => {
 });
 
 describe('the live view of a chat read from the stream', () => {
+  signedIn();
+
+  for (const streams of [true, false]) {
+    test(`a writer renews a stale ${streams ? 'stream' : 'poll'} ticket and sees the browser open and close without losing the cursor`, async () => {
+      const host = 'box.example';
+      const chat = 'chat0000001';
+      const path = streams ? '/api/chat/live/stream' : '/api/chat/live';
+      const control = new AbortController();
+      const asked: unknown[] = [];
+      const shown: (string | undefined)[] = [];
+      let ticket = 'old';
+      const live = (seq: number, browser?: string): Response => {
+        const body = { seq, alive: true, workers: [], post: null, browser };
+        return streams ? new Response(`data: ${JSON.stringify(body)}\n\n`, { headers: { 'content-type': 'text/event-stream' } }) : Response.json(body);
+      };
+      const replies = [live(3), Response.json({ error: 'Ticket expired' }, { status: 403 }), Response.json({ ticket: 'fresh' }), live(4, 'browser0001'), live(5)];
+      globalThis.fetch = (url, init) => {
+        asked.push([new URL(String(url)).pathname, typeof init?.body === 'string' ? JSON.parse(init.body) : null]);
+        return Promise.resolve(replies.shift() ?? Response.error());
+      };
+      const follow = new LiveFollow({
+        host, ticket: () => ticket, streams: () => streams, signal: control.signal, stream: streamLive, poll: pollLive, watch: liveWatch(host, chat, false),
+        apply: (_last, next) => {
+          shown.push(next.browser);
+          if (next.browser) ticket = 'newer';
+          if (next.seq === 5) control.abort();
+          return next;
+        },
+      });
+      await follow.run();
+      expect(asked).toEqual([
+        [path, { ticket: 'old', after: -1 }], [path, { ticket: 'old', after: 3 }], [`/api/chats/${chat}/ticket`, null],
+        [path, { ticket: 'fresh', after: 3 }], [path, { ticket: 'newer', after: 4 }],
+      ]);
+      expect(shown).toEqual([undefined, 'browser0001', undefined]);
+    });
+  }
+
   test('it reconnects after the last view it read and falls back to the long poll when the stream cannot open', async () => {
     const control = new AbortController();
     const asked: string[] = [];
@@ -101,6 +140,7 @@ describe('the live view of a chat read from the stream', () => {
     ];
     const follow = new LiveFollow({
       host: 'box.ts.net',
+      watch: { renew: () => Promise.resolve('fresh') },
       ticket: () => 'view',
       streams: () => true,
       signal: control.signal,
