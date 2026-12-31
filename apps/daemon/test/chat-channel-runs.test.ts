@@ -1,4 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { ChatReply } from '@metro-labs/core/chat';
 import { newId } from '@metro-labs/core/ids';
 import { runEnd } from '../src/chat/runs.ts';
@@ -7,6 +10,7 @@ import { ALICE, ALICE_ID, only, rig, tick, until, type FakeChild, type Rig } fro
 const CHAT = 'chat0000001';
 const AFTER = 'msg00000009';
 const BOB_ID = 'user_01BOB';
+const HEARD = { name: 'Nova', email: null, text: 'I took the tests.', kind: 'agent' as const };
 
 type Told = Record<string, unknown>;
 
@@ -167,6 +171,32 @@ test('a draft that waits for its second look is posted as it is when that look f
   child.exit(1);
   await until(() => made.ends().length === 2);
   expect(made.ends()[1]).toMatchObject({ run: id, reply: { state: 'done', parts: [{ type: 'text', text: 'Done, see #12.' }] } });
+});
+
+test('a restarted server does not start a lost run by itself, and answers once the message that waited behind it', async () => {
+  const unfinished = join(mkdtempSync(join(tmpdir(), 'metro-runs-')), 'chat-unfinished.json');
+  const made = channel({ unfinished, goOnMs: 10 });
+  hear(made);
+  const alone = channel({ unfinished, goOnMs: 10 });
+  alone.turns.restore();
+  await tick(60);
+  expect(alone.children).toEqual([]);
+  made.turns.start({ id: 'msg00000001', chat: CHAT, author: ALICE_ID, prompt: 'and you?', from: ALICE, asides: [HEARD] });
+  const next = channel({ unfinished, goOnMs: 10 });
+  next.turns.restore();
+  await until(() => next.children.length === 1);
+  const child = only(next.children);
+  await until(() => turnsOf(child).length === 1);
+  expect(turnsOf(child)[0]).toMatchObject({ id: 'msg00000001', messages: [{}, { prompt: 'and you?', asides: [HEARD] }] });
+  expect(turnsOf(child)[0]?.quiet).toBeUndefined();
+  say(child, 'msg00000001', 'Me too.');
+  done(child, 'msg00000001');
+  child.say({ t: 'idle' });
+  await until(() => next.posted.length === 1);
+  await tick(60);
+  expect(next.posted).toMatchObject([{ message: 'msg00000001', answers: ['msg00000001'] }]);
+  expect(turnsOf(child)).toHaveLength(1);
+  expect([next.told, next.followed]).toEqual([[], []]);
 });
 
 test('Stop all ends the run, what waits behind it and the whole session', async () => {
