@@ -3,6 +3,7 @@ import { neutralTags } from './chat-tags-text.js';
 export const SESSION_LIST_TOOL = 'session_list';
 export const SESSION_READ_TOOL = 'session_read';
 export const SESSION_SEND_TOOL = 'session_send';
+export const OWN_CHAT = 'this';
 export const SESSION_TOOL_NAMES: readonly string[] = [SESSION_LIST_TOOL, SESSION_READ_TOOL, SESSION_SEND_TOOL];
 
 export const SESSIONS_LISTED_MAX = 50;
