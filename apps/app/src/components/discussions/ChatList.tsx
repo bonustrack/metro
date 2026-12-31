@@ -39,6 +39,7 @@ import { useUnreadOnly } from '../../lib/unread-filter.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { queryError } from '../../lib/queries.js';
 
+const LIST_TOP = 8;
 const LABEL_PENDING = 52;
 const ROWS_PENDING = [
   { title: 216, time: 22 },
@@ -215,7 +216,7 @@ function ChatsFrame({ query, ready, fixed, children }: FrameProps): ReactNode {
         <SearchButton />
         <Row align="center" gap={BAR_GAP}><ChatBar ready={ready} /></Row>
       </Row>
-      {fixed ? children : <PaneScroll top={0}>{children}</PaneScroll>}
+      {fixed ? children : <PaneScroll top={LIST_TOP}>{children}</PaneScroll>}
     </Column>
   );
 }
