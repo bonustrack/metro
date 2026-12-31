@@ -9,7 +9,7 @@ import { Icon } from '../Icon.js';
 import { Spinner } from '../Spinner.js';
 import { hideRailTip, topTip } from '../shell/RailTip.js';
 import { useHover } from '../ui/hover.js';
-import { GHOST_ICON_SIZE, ICON_SIZE, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
+import { ICON_SIZE, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
 import type { FieldMenu } from './ComposerMentions.js';
 import { AUTO_SPEECH_LANG, formatElapsed, langDisplayName, langTriggerLabel } from '../../lib/chat-dictation.js';
 import { GROW, NATIVE_DRIVER, NO_SHRINK, SHRINK, WEB, webOnly } from '../../lib/style.js';
@@ -131,7 +131,7 @@ export function DictateButton({ state, disabled }: { state: ComposerDictationSta
       onPressOut={state.pressOut}
       style={(hovered, pressed) => StyleSheet.flatten([styles.button, bg(hovered, pressed), disabled ? styles.dim : null])}
     >
-      {(hovered) => (state.phase === 'preparing' ? <Spinner /> : <Icon name="microphone" size={GHOST_ICON_SIZE} color={iconColor(hovered)} />)}
+      {(hovered) => (state.phase === 'preparing' ? <Spinner /> : <Icon name="microphone" size={ICON_SIZE.lg} color={iconColor(hovered)} />)}
     </TipPress>
   );
 }
@@ -197,7 +197,7 @@ export function DictationBar({ state }: { state: ComposerDictationState }): Reac
             onPress={state.discard}
             style={(hovered, pressed) => StyleSheet.flatten([styles.button, hovered || pressed ? { backgroundColor: palette.inputBg } : null])}
           >
-            {(hovered) => <Icon name="close" size={GHOST_ICON_SIZE} color={hovered ? palette.link : palette.text} />}
+            {(hovered) => <Icon name="close" size={ICON_SIZE.lg} color={hovered ? palette.link : palette.text} />}
           </TipPress>
         )}
       </Row>
@@ -220,7 +220,7 @@ export function DictationBar({ state }: { state: ComposerDictationState }): Reac
             onPress={state.discard}
             style={(hovered, pressed) => StyleSheet.flatten([styles.button, hovered || pressed ? { backgroundColor: palette.inputBg } : null])}
           >
-            {(hovered) => <Icon name="close" size={GHOST_ICON_SIZE} color={hovered ? palette.link : palette.text} />}
+            {(hovered) => <Icon name="close" size={ICON_SIZE.lg} color={hovered ? palette.link : palette.text} />}
           </TipPress>
           <TipPress
             label="Done dictating"

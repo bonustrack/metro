@@ -4,7 +4,6 @@ export const ICON_SIZE = { sm: 16, md: 20, lg: 24 } as const;
 
 export const ROUND_BUTTON_SIZE = 40;
 export const GHOST_BUTTON_WIDTH = 32;
-export const GHOST_ICON_SIZE = 22;
 
 export const PANE_GUTTER = 18;
 export const CHAT_TOP_BAR = 52;

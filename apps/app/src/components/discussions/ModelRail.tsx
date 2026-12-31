@@ -9,7 +9,7 @@ import { ALL_PLACE, FAVORITES_PLACE } from '../../lib/model-filters.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { hoverColor } from '../../lib/theme.js';
 
-const LOGO = 22;
+const LOGO = 24;
 
 const styles = StyleSheet.create({
   rail: { flexGrow: 0, flexShrink: 0, borderRightWidth: 1 },

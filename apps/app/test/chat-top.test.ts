@@ -38,7 +38,7 @@ mock.module('./src/components/RouteLink.js', () => ({ RouteLink: wrap }));
 mock.module('./src/components/Spinner.js', () => ({ Spinner: none }));
 mock.module('./src/components/Tip.js', () => ({ PassiveTip: wrap }));
 mock.module('./src/components/shell/RailTip.js', () => ({ underTip: () => undefined }));
-mock.module('./src/components/shell/TopBar.js', () => ({ InBar: ({ title, action }) => createElement('div', null, title, action), useBar: () => null }));
+mock.module('./src/components/shell/TopBar.js', () => ({ InBar: ({ title, action }) => createElement('div', null, title, action), useBar: () => null, useInBar: () => false }));
 mock.module('./src/components/ui/RoundButton.js', () => ({ RoundButton: none }));
 mock.module('./src/components/discussions/ChatMenu.js', () => ({ ChatMenu: none, useRenameChat: () => undefined }));
 mock.module('./src/components/discussions/WorkerPath.js', () => ({ useWorkerAt: () => ({ path: ['w1'], current: workerCurrent, parent: null, pending: false, subs: [], tokens: null }) }));

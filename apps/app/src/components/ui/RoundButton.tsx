@@ -2,8 +2,9 @@ import { type ReactNode } from 'react';
 import { Pressable, type ViewStyle } from 'react-native';
 import { useKitPalette, type KitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Icon, type IconName } from '../Icon.js';
+import { useInBar } from '../shell/TopBar.js';
 import { useHover } from './hover.js';
-import { GHOST_BUTTON_WIDTH, GHOST_ICON_SIZE, ICON_SIZE, ROUND_BUTTON_SIZE } from './sizes.js';
+import { GHOST_BUTTON_WIDTH, ICON_SIZE, ROUND_BUTTON_SIZE } from './sizes.js';
 
 const DIM = 0.4;
 
@@ -29,14 +30,16 @@ interface RoundButtonProps {
   tip?: Tip;
 }
 
-export function RoundButton({ label, icon, onPress, disabled = false, ghost = false, tip }: RoundButtonProps): ReactNode {
+export function RoundButton({ label, icon, onPress, disabled = false, ghost: bare = false, tip }: RoundButtonProps): ReactNode {
+  const inBar = useInBar();
+  const ghost = bare || inBar;
   const palette = useKitPalette();
   const [hovered, hover] = useHover();
   const lit = hovered && !disabled;
   const frame = { ...roundFrame(palette, ghost), ...(lit ? roundHover(palette, ghost) : null), opacity: disabled ? DIM : 1 };
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={() => { tip?.onHoverOut(); onPress(); }} onHoverIn={(event) => { hover.onHoverIn(); tip?.onHoverIn(event); }} onHoverOut={() => { hover.onHoverOut(); tip?.onHoverOut(); }} style={frame}>
-      <Icon name={icon} size={ghost ? GHOST_ICON_SIZE : ICON_SIZE.md} color={ghostColor(palette, lit || !ghost)} />
+      <Icon name={icon} size={ghost ? ICON_SIZE.lg : ICON_SIZE.md} color={ghostColor(palette, lit || !ghost)} />
     </Pressable>
   );
 }
