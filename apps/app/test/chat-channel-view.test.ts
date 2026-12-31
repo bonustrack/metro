@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ChatPart } from '@metro-labs/core/chat';
 import { toChannel, type ChannelAgent } from '@metro-labs/client/api/chat-channel';
 import { toChat, type ChatMessage, type ChatPage } from '@metro-labs/client/api/chats';
-import { busyAgents, isChannel, joinTalks, namesWords, pageFor, quietCount, quietWords, showsPost, workingAgents, workingWords, writerOf, type AgentTalk } from '../src/lib/chat-channel-view.ts';
+import { busyAgents, isChannel, joinTalks, namesWords, pageFor, quietCount, quietWords, showsPost, threadOf, workerAgent, workingAgents, workingWords, writerOf, type AgentTalk } from '../src/lib/chat-channel-view.ts';
 import type { Conversation } from '../src/lib/chat-conversation.ts';
 import { pendingRun } from '../src/lib/chat-order.ts';
 
@@ -49,6 +49,17 @@ describe('the part of a channel that one agent answers', () => {
     expect(writerOf(reply('r', 1, 'rex', null), 'nova')).toBe('rex');
     expect(writerOf(said('v', 1, { via: 'other', asked: { rex: null } }), 'nova')).toBe('rex');
     expect(writerOf(said('old', 1), 'nova')).toBe('nova');
+  });
+
+  test('a message shows whom it replies to, and is settled once every agent it asked answered', () => {
+    const asks = said('asks', 7, { repliesTo: 'n1', asked: { nova: 'n2', rex: null } });
+    const thread = threadOf([...messages, asks], 'nova', (agent) => ({ name: agent.toUpperCase(), seed: agent, avatar: null }));
+    expect(thread.to(asks)).toBe('NOVA');
+    expect(thread.to(said('gone', 8, { repliesTo: 'not-read' }))).toBeUndefined();
+    expect(thread.to(said('plain', 8))).toBeUndefined();
+    expect(thread.settled(asks)).toBe(false);
+    expect(thread.settled({ ...asks, asked: { nova: 'n2', rex: 'r2' } })).toBe(true);
+    expect(thread.settled(said('nobody', 9, { asked: {} }))).toBe(true);
   });
 });
 
@@ -126,5 +137,14 @@ describe('the talks of a channel as one conversation', () => {
     expect(showsPost(post)).toBe(false);
     expect(joinTalks(rex.talk, [rex], { messages: [], keyOf: (id: string) => id }, send).watched).toBe(false);
     expect(workingAgents(pageOf([], [seat('nova'), seat('rex')]), [rex])).toEqual(['rex']);
+  });
+
+  test('a worker belongs to the agent whose message started it, or whose live answer runs it', () => {
+    const page = pageOf([reply('r', 2, 'rex', null, [worker('w1')])], [seat('nova'), seat('rex'), seat('zed')]);
+    const zed = talkOf('zed', true, [], { workers: [{ id: 'w2', title: 'Dig', task: null, state: 'working', progress: '', at: 1, since: 1, ended: null, tokens: null, under: null, result: null, agent: null }] });
+    expect(workerAgent(page, [zed], 'w1/w5')).toBe('rex');
+    expect(workerAgent(page, [zed], 'w2')).toBe('zed');
+    expect(workerAgent(page, [zed], 'w9')).toBe('nova');
+    expect(workerAgent(page, [zed], undefined)).toBe('nova');
   });
 });

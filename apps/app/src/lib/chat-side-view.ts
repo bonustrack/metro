@@ -10,7 +10,7 @@ export type SideSectionId = (typeof SIDE_SECTIONS)[number];
 const PRIVATE_SECTIONS: readonly SideSectionId[] = ['members', 'workers', 'usage', 'machine'];
 
 export const sideSections = (isPrivate: boolean, channel: boolean): readonly SideSectionId[] =>
-  isPrivate ? PRIVATE_SECTIONS : SIDE_SECTIONS.filter((section) => channel || section !== 'notes');
+  isPrivate ? PRIVATE_SECTIONS : SIDE_SECTIONS.filter((section) => section !== (channel ? 'machine' : 'notes'));
 
 export interface SideView {
   hidden: ReadonlySet<SideSectionId>;

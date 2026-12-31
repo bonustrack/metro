@@ -94,11 +94,12 @@ export function ChannelDock({ page, channel, directory: { face }, people, notice
   const { status, reads } = talk;
   const me = activeAccount()?.user.id ?? null;
   const touch = useIsTouch();
+  const palette = useKitPalette();
   const gate = useReachableGate(reads ? READ_ONLY : OPEN);
   const chats = useSiblingChats(chat.agent, chat.tags.project, chat.id);
   const nameOf = (agent: string): string => face(agent).name;
   const above = (
-    <Column>
+    <Column background={palette.bg}>
       {notice}
       <WorkingBar chat={chat.id} names={workingAgents(page, talks).map(nameOf)} reads={reads} />
       <Question page={page} channel={channel} />

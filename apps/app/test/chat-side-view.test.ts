@@ -21,8 +21,10 @@ describe('the sections of the chat sidebar', () => {
     expect(parseSideView(sideViewWords(view))).toEqual(view);
   });
 
-  test('the notes are a section only of a chat with several agents', () => {
+  test('a chat with several agents has notes, and no machine of one agent', () => {
     expect(sideSections(false, true)).toContain('notes');
+    expect(sideSections(false, true)).not.toContain('machine');
+    expect(sideSections(false, false)).toContain('machine');
     expect(sideSections(false, false)).not.toContain('notes');
     expect(sideSections(true, false)).toEqual(['members', 'workers', 'usage', 'machine']);
   });

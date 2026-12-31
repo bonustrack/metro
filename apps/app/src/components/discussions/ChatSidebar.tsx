@@ -247,7 +247,7 @@ export function SidebarBody({ chat, people, agents, agentId, workers, current, s
         <ChatSections chat={chat} people={people} agents={agents} channel={channel} />
         {view.hidden.has('workers') ? null : <Workers chat={chat?.id ?? ''} workers={workers} current={current} stop={stop} />}
         {view.hidden.has('usage') ? null : <Usage tokens={tokens} spend={spend} models={models} names={names} chat={chat} channel={channel} />}
-        {view.hidden.has('machine') ? null : <ChatMachine agent={agentId} />}
+        {channel !== null || view.hidden.has('machine') ? null : <ChatMachine agent={agentId} />}
       </Column>
     </View>
   );
