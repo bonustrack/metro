@@ -78,6 +78,7 @@ import { machineGate } from './roles/machine.js';
 import { handleAgentMemoryRequest, type AgentMemoryDeps } from './memory/agent-api.js';
 import { moveAgentMemory } from './memory/move.js';
 import { handleLiveRequest, liveService } from './live/api.js';
+import { handleNewsRequest } from './news.js';
 
 const PORT = Number(process.env.METRO_WEBHOOK_PORT) || 8420;
 const HOST = process.env.METRO_HTTP_HOST ?? '127.0.0.1';
@@ -259,6 +260,7 @@ const HANDLERS: ((req: IncomingMessage, res: ServerResponse) => boolean)[] = [
   (req, res) => handleModeRequest(req, res, mode),
   (req, res) => handleAuthApiRequest(req, res, authApi),
   (req, res) => handleLiveRequest(req, res, { keys, hub: live.hub }),
+  (req, res) => handleNewsRequest(req, res, { keys, db: getDb }),
   (req, res) => handleAccessApiRequest(req, res, accessApi),
   (req, res) => handleMembersApiRequest(req, res, authApi),
   (req, res) => handleAdminApiRequest(req, res, adminApi),

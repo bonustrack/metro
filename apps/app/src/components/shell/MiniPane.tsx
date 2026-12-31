@@ -17,6 +17,7 @@ import { hideRailTip, sideTip, underTip } from './RailTip.js';
 import { openJump } from '../../lib/jump-store.js';
 import { toggleListPane } from '../../lib/list-pane-open.js';
 import { isScheduled } from '../../lib/shell-sections.js';
+import { useUnreadNews } from '../../lib/news.js';
 import { belowBanner, screenLess, webOnly } from '../../lib/style.js';
 
 const LOGO_MAX = 24;
@@ -53,7 +54,7 @@ function HomeLogo(): ReactNode {
 }
 
 function NavCell({ children }: { children: ReactNode }): ReactNode {
-  return <Column height={LINE_ROW} justify="center">{children}</Column>;
+  return <Column height={LINE_ROW} justify="center" align="center">{children}</Column>;
 }
 
 function MiniLink({ label, icon, to, selected }: { label: string; icon: IconName; to: string; selected: boolean }): ReactNode {
@@ -80,6 +81,7 @@ function MiniSearch(): ReactNode {
 export function MiniPane({ selection, board = false, onLock }: { selection: Selection; board?: boolean; onLock: () => void }): ReactNode {
   const palette = useKitPalette();
   const [over, strip] = useHover();
+  const changes = useUnreadNews();
   return (
     <Column width={MINI_WIDTH} border={{ right: side(palette.border) }} background={palette.bg} style={STICKY} onPointerEnter={strip.onHoverIn} onPointerLeave={strip.onHoverOut}>
       <Column height={CHAT_TOP_BAR} justify="center" align="center" border={{ bottom: side(palette.border) }}>
@@ -96,6 +98,11 @@ export function MiniPane({ selection, board = false, onLock }: { selection: Sele
           <MiniLink label="Scheduled" icon="clock" to={routeHash({ kind: 'org-scheduled' })} selected={isScheduled(selection)} />
         </NavCell>
       </Column>
+      {changes > 0 ? (
+        <NavCell>
+          <MiniLink label="What's new" icon="sparkles" to={routeHash({ kind: 'whats-new' })} selected={false} />
+        </NavCell>
+      ) : null}
       <Column height={CHAT_TOP_BAR} justify="center" align="center" border={{ top: side(palette.border) }}>
         <AccountSwitch onLock={onLock} compact />
       </Column>

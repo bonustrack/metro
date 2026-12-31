@@ -33,8 +33,6 @@ const ACTIVITY_AGENT_PATH = new RegExp(`^#?/activity/(${ID})$`);
 const MEMBERS_PATH = /^#?\/members$/;
 const ORGANIZATION_PATH = /^#?\/organization$/;
 const ORG_CONNECTORS_PATH = /^#?\/organization\/connectors$/;
-const MENU_PATH = /^#?\/organization\/menu$/;
-const ABOUT_PATH = /^#?\/organization\/about$/;
 const ORG_MODELS_PATH = /^#?\/organization\/models$/;
 const ORG_CONNECTOR_NEW_PATH = /^#?\/organization\/connectors\/new$/;
 const ORG_CONNECTOR_PATH = new RegExp(`^#?/organization/connectors/(${ID})(?:/(settings)|/(agents)(?:/(${ID}))?)?$`);
@@ -100,8 +98,10 @@ const EXACT: [RegExp, Selection][] = [
   [ACTIVITY_PATH, { kind: 'activity' }],
   [MEMBERS_PATH, { kind: 'members' }],
   [ORGANIZATION_PATH, { kind: 'organization' }],
-  [MENU_PATH, { kind: 'menu' }],
-  [ABOUT_PATH, { kind: 'about' }],
+  [/^#?\/organization\/menu$/, { kind: 'menu' }],
+  [/^#?\/organization\/about$/, { kind: 'about' }],
+  [/^#?\/organization\/whats-new$/, { kind: 'whats-new' }],
+  [/^#?\/organization\/whats-new\/all$/, { kind: 'all-changes' }],
   [ORG_CONNECTORS_PATH, { kind: 'org-connectors' }],
   [ORG_CONNECTOR_NEW_PATH, { kind: 'org-connector-new' }],
   [ORG_SKILLS_PATH, { kind: 'org-skills' }],
@@ -269,6 +269,8 @@ const ORGANIZATION_PAGES: Partial<Record<Selection['kind'], string>> = {
   organization: 'organization',
   menu: 'organization/menu',
   about: 'organization/about',
+  'whats-new': 'organization/whats-new',
+  'all-changes': 'organization/whats-new/all',
   'org-connectors': 'organization/connectors',
   'org-connector-new': 'organization/connectors/new',
   'org-models': 'organization/models',

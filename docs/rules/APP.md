@@ -1,5 +1,7 @@
 # The app (`apps/app`, `packages/client`)
 
+- **What's new**: Settings opens New when unread changes exist, otherwise All changes. A foreground visit saves the highest displayed change per membership across devices. Failed saves restore the badge and offer Retry.
+
 Moved out of `CLAUDE.md` on 2026-11-10 to keep that file short. These rules bind exactly like `CLAUDE.md`: read this file before changing anything in this area, and keep it up to date with the code.
 
 - **One Expo app for metro.box and the phones, like Stage** (Less, 2026-10-04: "only 1 code for both the mobile app and the web app"): Expo SDK 57, React Native 0.86, Expo Router, react-native-web, `@stage-labs/kit` for every screen. The web is the Expo web export (`bun run build`, served by the `metro-web` image, `deploy/web/`); Android and iOS run the same code in a dev client. A platform file (`*.web.tsx`, `*.web.ts`) only where the web and the phone must differ: the terminal (DOM and CSS on the web, a link to metro.box on the phone), storage, file save and pick, the picture picker, the document title, the transcript scroll.

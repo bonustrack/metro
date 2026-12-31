@@ -9,6 +9,7 @@ import { OrgConnectorPage } from './OrgConnectorPage.js';
 import { AddConnectorPage } from './connectors/AddConnectorPage.js';
 import { Settings } from './Settings.js';
 import { About } from './About.js';
+import { WhatsNew } from './WhatsNew.js';
 import { ServerGate } from './gates.js';
 import { AgentList } from './agents/AgentList.js';
 import { MachineList } from './machines/MachineList.js';
@@ -119,8 +120,9 @@ function organizationHome({ selection, narrow, onLock }: PageProps): ReactNode {
   if (selection.kind === 'org-role') return <RolePage id={selection.id} />;
   if (selection.kind === 'org-member') return <MemberPage id={selection.id} />;
   if (selection.kind === 'settings') return <Settings onLock={onLock} />;
-  if (selection.kind === 'access') return <AccessPage />;
   if (selection.kind === 'about') return <About />;
+  if (selection.kind === 'whats-new' || selection.kind === 'all-changes') return <WhatsNew view={selection.kind} />;
+  if (selection.kind === 'access') return <AccessPage />;
   if (selection.kind !== 'organization' && selection.kind !== 'members') return null;
   return narrow ? <OrganizationRoot /> : <Organization />;
 }

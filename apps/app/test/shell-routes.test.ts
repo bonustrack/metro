@@ -170,15 +170,6 @@ describe('the shell knows its section and what a phone shows', () => {
     expect(phoneBackLabel({ kind: 'settings' }, [])).toBe('Account');
   });
 
-  test('About opens from Settings, not an agent, and returns to Settings on the phone', () => {
-    const page = { kind: 'about' } as const;
-    expect(routeSelection('#/org_01FIXTUREORG00000/organization/about')).toEqual(page);
-    expect(routeHash(page)).toEndWith('/organization/about');
-    expect(shellSectionOf(page)).toBe('about');
-    expect(phoneTabOf(page)).toBeNull();
-    expect(phoneBackOf(page)).toEqual({ kind: 'menu' });
-  });
-
   test('the live activity sits under Connectors, and a phone goes back to the connectors list from it', () => {
     expect(shellSectionOf({ kind: 'activity' })).toBe('connectors');
     expect(phoneBackOf({ kind: 'activity' })).toEqual({ kind: 'org-connectors' });
@@ -240,14 +231,14 @@ describe('setup flows and an approval open full screen, like the launch', () => 
 
 describe('the organization skills are a section of their own', () => {
   test('Skills comes right after Connectors, and every skill page belongs to it', () => {
-    expect(SHELL_SECTIONS.map((section) => section.id)).toEqual(['chats', 'agents', 'machines', 'connectors', 'skills', 'memory', 'models', 'organization', 'about']);
+    expect(SHELL_SECTIONS.map((section) => section.id)).toEqual(['chats', 'agents', 'machines', 'connectors', 'skills', 'memory', 'models', 'organization', 'whats-new', 'about']);
     const pages: Selection[] = [{ kind: 'org-skills' }, { kind: 'org-skill', id: AGENT }, { kind: 'org-skill-revision', id: AGENT, revision: 2 }, { kind: 'org-skill-sources' }, { kind: 'org-skill-source-new' }, { kind: 'org-skills-copy' }];
     for (const page of pages) expect(shellSectionOf(page)).toBe('skills');
     expect(shellSectionOf({ kind: 'skills', project: AGENT })).toBe('agents');
   });
 
   test('the Settings list holds every section but Chats, Skills and Memory included', () => {
-    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(['agents', 'machines', 'connectors', 'skills', 'memory', 'models', 'organization', 'about']);
+    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(['agents', 'machines', 'connectors', 'skills', 'memory', 'models', 'organization', 'whats-new', 'about']);
     expect(phoneBackLabel({ kind: 'org-skills' }, [])).toBe('Skills');
     expect(phoneBackLabel({ kind: 'org-memory' }, [])).toBe('Memory');
   });
@@ -269,6 +260,27 @@ describe('the organization skills are a section of their own', () => {
     expect(isFocusPage({ kind: 'org-skills-copy' })).toBe(true);
     for (const page of [{ kind: 'org-skills' }, { kind: 'org-skill', id: AGENT }, { kind: 'org-skill-sources' }] as const) expect(isFocusPage(page)).toBe(false);
   });
+
+  test('About opens from Settings, not an agent, and returns to Settings on the phone', () => {
+    const page = { kind: 'about' } as const;
+    expect(routeSelection('#/org_01FIXTUREORG00000/organization/about')).toEqual(page);
+    expect(routeHash(page)).toEndWith('/organization/about');
+    expect(shellSectionOf(page)).toBe('about');
+    expect(phoneTabOf(page)).toBeNull();
+    expect(phoneBackOf(page)).toEqual({ kind: 'menu' });
+  });
+
+});
+
+test("What's new and All changes share one Settings row and go back to Settings on a phone", () => {
+  for (const kind of ['whats-new', 'all-changes'] as const) {
+    const page = { kind };
+    expect(routeSelection(routeHash(page))).toEqual(page);
+    expect(shellSectionOf(page)).toBe('whats-new');
+    expect(phoneBackOf(page)).toEqual({ kind: 'menu' });
+    expect(phoneTabOf(page)).toBeNull();
+    expect(isFocusPage(page)).toBe(false);
+  }
 });
 
 describe('machines are a section of their own', () => {

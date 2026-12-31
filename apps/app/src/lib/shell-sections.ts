@@ -3,7 +3,7 @@ import type { Selection } from '@metro-labs/client/selection';
 
 type Kind = Selection['kind'];
 
-export type ShellSectionId = 'agents' | 'machines' | 'chats' | 'connectors' | 'skills' | 'memory' | 'models' | 'organization' | 'about';
+export type ShellSectionId = 'agents' | 'machines' | 'chats' | 'connectors' | 'skills' | 'memory' | 'models' | 'organization' | 'whats-new' | 'about';
 
 export interface ShellSection {
   id: ShellSectionId;
@@ -20,6 +20,7 @@ export const SHELL_SECTIONS: readonly ShellSection[] = [
   { id: 'memory', label: 'Memory', target: { kind: 'org-memory' } },
   { id: 'models', label: 'Gateway', target: { kind: 'org-models' } },
   { id: 'organization', label: 'Organization', target: { kind: 'organization' } },
+  { id: 'whats-new', label: "What's new", target: { kind: 'whats-new' } },
   { id: 'about', label: 'About', target: { kind: 'about' } },
 ];
 
@@ -28,7 +29,6 @@ export const SETTINGS_SECTIONS: readonly ShellSection[] = SHELL_SECTIONS.filter(
 const SECTION_OF: Partial<Record<Kind, ShellSectionId>> = {
   servers: 'agents',
   menu: 'agents',
-  about: 'about',
   machines: 'machines',
   machine: 'machines',
   none: 'chats',
@@ -62,6 +62,9 @@ const SECTION_OF: Partial<Record<Kind, ShellSectionId>> = {
   chat: 'chats',
   organization: 'organization',
   members: 'organization',
+  about: 'about',
+  'whats-new': 'whats-new',
+  'all-changes': 'whats-new',
 };
 
 export type AdminSelection = Extract<Selection, { kind: 'admin' | 'admin-users' | 'admin-organizations' | 'admin-agents' | 'admin-user' | 'admin-organization' }>;
@@ -70,7 +73,7 @@ const ADMIN_KINDS = new Set<Kind>(['admin', 'admin-users', 'admin-organizations'
 
 export const isAdminSelection = (s: Selection): s is AdminSelection => ADMIN_KINDS.has(s.kind);
 
-const SECTION_ROOTS = new Set<Kind>(['machines', 'org-connectors', 'org-skills', 'org-memory', 'org-models', 'organization', 'members', 'about']);
+const SECTION_ROOTS = new Set<Kind>(['machines', 'org-connectors', 'org-skills', 'org-memory', 'org-models', 'organization', 'members', 'whats-new', 'all-changes', 'about']);
 
 const PHONE_PANES = new Set<Kind>(['none', 'chat-home', 'menu']);
 

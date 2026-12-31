@@ -15,7 +15,7 @@ import { useBannerSpace } from './OfflineBanner.js';
 import { PaneFooter } from './PaneFooter.js';
 import { PhoneFooter } from './PhoneFooter.js';
 import { PhoneBackBar } from './PhonePane.js';
-import { SettingsPane } from './SettingsPane.js';
+import { NewsRow, SettingsPane } from './SettingsPane.js';
 import { RailTipLayer } from './RailTipLayer.js';
 import { SwipeBack } from './SwipeBack.js';
 import { SwipeTabs } from './SwipeTabs.js';
@@ -64,6 +64,7 @@ function Sidebar({ selection, onLock, list, bare = false }: Pick<AppShellProps, 
       <Column weight={1} minHeight={0}>
         {bare ? null : pane}
       </Column>
+      {!bare && section === 'chats' ? <NewsRow notice /> : null}
       <PaneFooter onLock={onLock} />
       <PaneResizeHandle pane={listPaneWidth} edge="right" />
     </Column>

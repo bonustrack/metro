@@ -44,6 +44,16 @@ export interface MemberOrganization {
 
 const ofMember = (organization: string, user: string) => and(eq(memberships.organization, organization), eq(memberships.userId, user));
 
+export async function memberNews(db: Database, organization: string, user: string, through?: number): Promise<{ joined: number; read: number | null }> {
+  const member = ofMember(organization, user);
+  const fields = { joined: memberships.createdAt, read: memberships.newsRead };
+  const [row] = through === undefined
+    ? await db.select(fields).from(memberships).where(member)
+    : await db.update(memberships).set({ newsRead: sql`greatest(${memberships.newsRead}, ${through})` }).where(member).returning(fields);
+  if (row === undefined) throw new ApiError('not a member of this organization', 403);
+  return row;
+}
+
 const BY_NAME = sql`lower(coalesce(${organizations.name}, ${organizations.slug}))`;
 
 async function lockOrganization(tx: Database, organization: string): Promise<void> {

@@ -16,6 +16,7 @@ import { faceOf } from './OrgSwitch.js';
 import { useBoardShown } from '../../lib/board-shown.js';
 import { PHONE_TAB_TARGETS, type PhoneTab } from '../../lib/shell-sections.js';
 import { useUnreadChats } from '../../lib/shown-chats.js';
+import { useUnreadNews } from '../../lib/news.js';
 import { webOnly } from '../../lib/style.js';
 
 export const FOOTER_HEIGHT = 60;
@@ -53,6 +54,7 @@ export function PhoneFooter({ tab }: { tab: PhoneTab }): ReactNode {
   const palette = useKitPalette();
   const { bottom } = useSafeAreaInsets();
   const unread = useUnreadChats();
+  const changes = useUnreadNews();
   const board = useBoardShown();
   const { seed, src } = faceOf();
   return (
@@ -64,7 +66,7 @@ export function PhoneFooter({ tab }: { tab: PhoneTab }): ReactNode {
         <TabIcon icon="users" active={tab === 'agents'} />
       </Tab>
       <Tab label="Settings" to={PHONE_TAB_TARGETS.settings} active={tab === 'settings'}>
-        <TabIcon icon="cog" active={tab === 'settings'} />
+        <TabIcon icon="cog" active={tab === 'settings'} count={changes} />
       </Tab>
       <Tab label="Account" to={PHONE_TAB_TARGETS.account} active={tab === 'account'}>
         <AgentAvatar seed={seed} src={src} size={PICTURE} />

@@ -21,6 +21,8 @@ export type Selection =
   | { kind: 'organization' }
   | { kind: 'menu' }
   | { kind: 'about' }
+  | { kind: 'whats-new' }
+  | { kind: 'all-changes' }
   | { kind: 'machines' }
   | { kind: 'machine'; id: string; tab?: MachineTab; path?: string }
   | { kind: 'org-connectors' }
