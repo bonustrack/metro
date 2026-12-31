@@ -75,7 +75,7 @@ function Compact({ server, avatar, line, tabs }: { server: RemoteServer; avatar:
   return (
     <Column gap={20}>
       <Row align="center" gap={12}>
-        <RouteLink to={routeHash({ kind: 'servers' })} label="All agents">
+        <RouteLink to={routeHash({ kind: 'servers' })} label="All contacts">
           <Icon name="arrowLeft" size={ICON_SIZE.lg} color={palette.link} />
         </RouteLink>
         {avatar}

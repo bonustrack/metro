@@ -17,7 +17,7 @@ export function Notice({ text, onRetry, retryLabel }: { text: string; onRetry: (
           {text}
         </Text>
         <Button color="secondary" label={retryLabel} onPress={onRetry} style={CENTER_SELF} />
-        <TextLink to={routeHash({ kind: 'servers' })}>All agents</TextLink>
+        <TextLink to={routeHash({ kind: 'servers' })}>All contacts</TextLink>
       </Column>
     </Row>
   );

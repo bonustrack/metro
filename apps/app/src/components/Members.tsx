@@ -63,25 +63,38 @@ export function MemberMenu({ member, self, onError, onRemoved }: { member: Membe
   );
 }
 
-function MemberRow({ member, org, roles }: { member: Member; org: Organization; roles: readonly OrgRole[] }): ReactNode {
+function MemberRow({ member, org, roles, size = AVATAR_SIZE.row }: { member: Member; org: Organization; roles: readonly OrgRole[]; size?: number }): ReactNode {
   const self = member.userId === org.self;
   const email = member.email ?? member.userId;
   const subtitle = [member.name === null ? null : email, self ? 'you' : null].filter((part): part is string => part !== null).join(' · ');
   return (
-    <Item title={member.name ?? email} subtitle={subtitle === '' ? undefined : subtitle} detail={memberRolesLine(memberRoles(roles, member.membershipId))} leading={<AgentAvatar seed={member.userId} src={member.picture} size={AVATAR_SIZE.row} />}
+    <Item title={member.name ?? email} subtitle={subtitle === '' ? undefined : subtitle} detail={memberRolesLine(memberRoles(roles, member.membershipId))} leading={<AgentAvatar seed={member.userId} src={member.picture} size={size} />}
       value={ROLE_WORD[member.role]} href={org.role === 'admin' ? routeHash({ kind: 'org-member', id: member.membershipId }) : undefined} />
   );
 }
 
-function MemberRowsSkeleton(): ReactNode {
+function MemberRowsSkeleton({ size = AVATAR_SIZE.row }: { size?: number }): ReactNode {
   const admin = activeAccount()?.role === 'admin';
   return (
     <Skeleton>
       {MEMBERS_PENDING.map((row) => (
-        <ItemSkeleton key={row.name} title={row.name} subtitle={row.email} leading={<SkeletonBlock width={AVATAR_SIZE.row} height={AVATAR_SIZE.row} radius={AVATAR_SIZE.row / 2} />}
+        <ItemSkeleton key={row.name} title={row.name} subtitle={row.email} leading={<SkeletonBlock width={size} height={size} radius={size / 2} />}
           value={row.role} chevron={admin} />
       ))}
     </Skeleton>
+  );
+}
+
+export function MemberContacts(): ReactNode {
+  const { data, error, refetch } = useOrganizationQuery();
+  const roles = useRolesQuery();
+  const pending = data === undefined || (roles.data === undefined && roles.error === null);
+  return (
+    <Group label="Members">
+      {!pending ? data.members.map((m) => <MemberRow key={m.membershipId} member={m} org={data} roles={roles.data ?? []} size={AVATAR_SIZE.list} />)
+        : error === null ? <MemberRowsSkeleton size={AVATAR_SIZE.list} />
+        : <ErrorState title="Could not read the members" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />}
+    </Group>
   );
 }
 

@@ -8,9 +8,10 @@ import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
 import { Spinner } from '../Spinner.js';
 import { CountPill } from '../ui/CountPill.js';
-import { Groups, Rows } from '../ui/Group.js';
+import { Group, Groups } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { TabRoot } from '../shell/TabRoot.js';
+import { MemberContacts } from '../Members.js';
 import { NoAgents } from './AgentsIdle.js';
 import { useAgentRows, type AgentRow } from '../../lib/agent-rows.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
@@ -42,19 +43,15 @@ function AgentRows({ servers }: { servers: Server[] }): ReactNode {
     const row = rows[at];
     if (row !== undefined) go({ kind: 'home', project: row.server.id });
   }, !narrow, rows.map((row) => row.server.id).join(' '));
-  return <Rows>{rows.map((row, at) => <AgentRowView key={row.server.id} row={row} selected={at === cursor} />)}</Rows>;
+  return rows.map((row, at) => <AgentRowView key={row.server.id} row={row} selected={at === cursor} />);
 }
 
-function Body(): ReactNode {
+function Agents(): ReactNode {
   const { data, error, isPending, refetch } = useServersQuery();
   if (isPending) return <RowsSkeleton rows={4} title={PENDING.title} subtitle={PENDING.subtitle} leading={<AgentFaceSkeleton size={AVATAR_SIZE.list} />} />;
   if (error !== null) return <ErrorState title="Could not list your agents" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />;
   if (data.length === 0) return <NoAgents />;
-  return (
-    <Groups>
-      <AgentRows servers={data} />
-    </Groups>
-  );
+  return <AgentRows servers={data} />;
 }
 
 function NewAgent(): ReactNode {
@@ -64,10 +61,15 @@ function NewAgent(): ReactNode {
 
 export function AgentList(): ReactNode {
   const narrow = useIsNarrow();
-  useDocumentTitle('Agents');
+  useDocumentTitle('Contacts');
   return (
-    <TabRoot title="Agents" action={<>{narrow ? <RoundButton label="Jump" icon="search" onPress={openJump} /> : null}<NewAgent /></>}>
-      <Body />
+    <TabRoot title="Contacts" action={<>{narrow ? <RoundButton label="Jump" icon="search" onPress={openJump} /> : null}<NewAgent /></>}>
+      <Groups>
+        <Group label="Agents">
+          <Agents />
+        </Group>
+        <MemberContacts />
+      </Groups>
     </TabRoot>
   );
 }

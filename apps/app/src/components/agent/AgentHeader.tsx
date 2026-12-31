@@ -46,7 +46,7 @@ function CompactHeader({ server, avatar, status, tabs }: { server: BoxServer; av
   return (
     <Column gap={20}>
       <Row align="center" gap={12}>
-        <RouteLink to={routeHash({ kind: 'servers' })} label="All agents">
+        <RouteLink to={routeHash({ kind: 'servers' })} label="All contacts">
           <Icon name="arrowLeft" size={BACK} color={palette.link} />
         </RouteLink>
         {avatar}

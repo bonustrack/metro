@@ -43,7 +43,7 @@ function RailLinks({ tab }: { tab: RailTab }): ReactNode {
   return (
     <>
       <RailLink label={board ? 'Board' : 'Chats'} icon={board ? 'board' : 'chat'} to={{ kind: 'chat-home' }} active={tab === 'chats'} count={unread} />
-      <RailLink label="Agents" icon="users" to={{ kind: 'servers' }} active={tab === 'agents'} count={waiting} />
+      <RailLink label="Contacts" icon="users" to={{ kind: 'servers' }} active={tab === 'agents'} count={waiting} />
       <RailLink label="Settings" icon="cog" to={{ kind: 'machines' }} active={tab === 'settings'} count={changes} />
     </>
   );

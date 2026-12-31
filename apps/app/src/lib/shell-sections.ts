@@ -13,7 +13,7 @@ export interface ShellSection {
 
 export const SHELL_SECTIONS: readonly ShellSection[] = [
   { id: 'chats', label: 'Chats', target: { kind: 'chat-home' } },
-  { id: 'agents', label: 'Agents', target: { kind: 'servers' } },
+  { id: 'agents', label: 'Contacts', target: { kind: 'servers' } },
   { id: 'machines', label: 'Machines', target: { kind: 'machines' } },
   { id: 'connectors', label: 'Connectors', target: { kind: 'org-connectors' } },
   { id: 'skills', label: 'Skills', target: { kind: 'org-skills' } },

@@ -46,7 +46,7 @@ export function PhoneFooter({ tab }: { tab: PhoneTab }): ReactNode {
       <Tab label={board ? 'Board' : 'Chats'} to={tab === 'chats' ? { kind: 'chat-new' } : PHONE_TAB_TARGETS.chats} active={tab === 'chats'}>
         <TabIcon icon={board ? 'board' : 'chat'} active={tab === 'chats'} count={unread} />
       </Tab>
-      <Tab label="Agents" to={PHONE_TAB_TARGETS.agents} active={tab === 'agents'}>
+      <Tab label="Contacts" to={PHONE_TAB_TARGETS.agents} active={tab === 'agents'}>
         <TabIcon icon="users" active={tab === 'agents'} />
       </Tab>
       <Tab label="Settings" to={PHONE_TAB_TARGETS.settings} active={tab === 'settings'}>

@@ -124,7 +124,7 @@ describe('every page of an agent has a place under one of its seven tabs', () =>
 });
 
 describe('the shell knows its section and what a phone shows', () => {
-  test('agent pages belong to Agents, organization pages to their own section', () => {
+  test('agent pages belong to Contacts, organization pages to their own section', () => {
     expect(shellSectionOf({ kind: 'servers' })).toBe('agents');
     expect(shellSectionOf({ kind: 'model', project: AGENT })).toBe('agents');
     expect(shellSectionOf({ kind: 'org-connector', id: AGENT })).toBe('connectors');
@@ -184,7 +184,7 @@ describe('the shell knows its section and what a phone shows', () => {
     expect(phoneBackLabel(back, [emma])).toBe('Emma');
     expect(phoneBackLabel(back, [{ ...emma, name: null }])).toBe('metro-emma.ts.net');
     expect(phoneBackLabel(back, undefined)).toBe('Back');
-    expect(phoneBackLabel({ kind: 'servers' }, [emma])).toBe('Agents');
+    expect(phoneBackLabel({ kind: 'servers' }, [emma])).toBe('Contacts');
     expect(phoneBackLabel({ kind: 'org-model', id: AGENT }, [emma])).toBe('Back');
   });
 
@@ -243,7 +243,7 @@ describe('the organization skills are a section of their own', () => {
     expect(phoneBackLabel({ kind: 'org-memory' }, [])).toBe('Memory');
   });
 
-  test("the organization's Memory is its own section, and an agent's Memory stays under Agents", () => {
+  test("the organization's Memory is its own section, and an agent's Memory stays under Contacts", () => {
     expect(shellSectionOf({ kind: 'org-memory' })).toBe('memory');
     expect(shellSectionOf({ kind: 'memory', project: AGENT, claudeProject: null, file: null })).toBe('agents');
     expect(isFocusPage({ kind: 'org-memory' })).toBe(false);
@@ -306,7 +306,7 @@ describe('machines are a section of their own', () => {
   });
 });
 
-test('the rail lights Chats, Agents or Settings on every page', () => {
+test('the rail lights Chats, Contacts or Settings on every page', () => {
   const tabs: [Selection, string][] = [
     [{ kind: 'chat-home' }, 'chats'], [{ kind: 'chat', id: AGENT }, 'chats'], [{ kind: 'org-scheduled' }, 'chats'],
     [{ kind: 'servers' }, 'agents'], [{ kind: 'model', project: AGENT }, 'agents'],

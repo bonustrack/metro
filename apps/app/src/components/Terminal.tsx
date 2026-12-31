@@ -16,7 +16,7 @@ export function TerminalPage(): ReactNode {
           The terminal needs a keyboard and opens in a browser for now.
         </Text>
         <TextLink url={`https://metro.box/${location().hash()}`}>Open the terminal on metro.box</TextLink>
-        <TextLink to={routeHash({ kind: 'servers' })}>All agents</TextLink>
+        <TextLink to={routeHash({ kind: 'servers' })}>All contacts</TextLink>
       </Column>
     </PageScroll>
   );
