@@ -18,21 +18,21 @@ const styles = StyleSheet.create({
   stage: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   away: { opacity: 0.005 },
   fill: { flex: 1 },
-  none: { display: 'none' },
 });
 const AWAY: ViewProps = { pointerEvents: 'none', accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' };
 
-function useBackButton({ phone }: PhoneSession, on: boolean): void {
+function useBackButton({ phone }: PhoneSession, on: boolean, sites: boolean, setSites: (open: boolean) => void): void {
   useEffect(() => {
     if (!on) return undefined;
     const listening = BackHandler.addEventListener('hardwareBackPress', () => {
       const { active, view } = phone;
-      if (view.control === 'person' && active?.canGoBack === true) phone.io.go(active.id, 'back');
+      if (sites) setSites(false);
+      else if (view.control === 'person' && active?.canGoBack === true) phone.io.go(active.id, 'back');
       else showPhoneBrowser(false);
       return true;
     });
     return () => { listening.remove(); };
-  }, [phone, on]);
+  }, [phone, on, sites, setSites]);
 }
 
 function Ended({ session, why }: { session: PhoneSession; why: string }): ReactNode {
@@ -50,7 +50,7 @@ export function PhoneBrowser({ stage: { session, state, why, full }, top }: { st
   const [sites, setSites] = useState(false);
   const clear = useConfirm(() => clearPhoneData(session), 'The browsing data was not cleared.');
   usePhoneFollow(session, state === 'on');
-  useBackButton(session, full);
+  useBackButton(session, full, sites, setSites);
   const menu: MenuItem[] = [
     { label: 'Sites', icon: 'shield', onSelect: () => { setSites(true); } },
     { label: 'Clear browsing data', icon: 'trash', danger: true, onSelect: clear.show },
@@ -60,8 +60,10 @@ export function PhoneBrowser({ stage: { session, state, why, full }, top }: { st
     <View {...(full ? null : AWAY)} style={StyleSheet.flatten([styles.stage, frame, full ? null : styles.away])}>
       <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={top} enabled={full && view.control === 'person'} style={styles.fill}>
         <PhoneHeader session={session} view={view} mood={phoneMood(view, state)} menu={menu} />
-        {state === 'ended' ? <Ended session={session} why={why} /> : <PhonePages session={session} view={view} />}
-        {sites ? <PhoneSites sites={session.phone.sites} agent={session.chat.name} onClose={() => { setSites(false); }} /> : null}
+        <View style={styles.fill}>
+          {state === 'ended' ? <Ended session={session} why={why} /> : <PhonePages session={session} view={view} />}
+          {sites && view.prompt === null ? <PhoneSites sites={session.phone.sites} agent={session.chat.name} onClose={() => { setSites(false); }} /> : null}
+        </View>
       </KeyboardAvoidingView>
       {clear.open ? <ConfirmDialog confirming={clear} title="Clear browsing data?" lines={['Every tab closes, and you are signed out of every site you used in a phone browser on this phone. The list of allowed sites stays.']} action="Clear" /> : null}
     </View>

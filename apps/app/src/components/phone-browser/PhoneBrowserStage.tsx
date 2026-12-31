@@ -31,7 +31,7 @@ function Bar({ stage, top }: { stage: PhoneStage; top: number }): ReactNode {
           <Row><PhoneStatus mood={phoneMood(view, stage.state)} step={view.step} /></Row>
         </Column>
       </Pressable>
-      <Button size="sm" color="secondary" label="Stop" accessibilityLabel="Stop the phone browser" onPress={closePhoneBrowser} />
+      <Row><Button size="sm" color="secondary" label="Stop" accessibilityLabel="Stop the phone browser" onPress={closePhoneBrowser} /></Row>
     </Row>
   );
 }

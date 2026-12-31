@@ -15,7 +15,7 @@ import { PhoneTab } from './PhoneTab.js';
 const MARK_MS = 900;
 
 const styles = StyleSheet.create({
-  frame: { flex: 1, borderWidth: 2 },
+  frame: { flex: 1, borderWidth: 3 },
   page: { flex: 1, overflow: 'hidden' },
   mark: { ...StyleSheet.absoluteFill, pointerEvents: 'none' },
   unseen: { opacity: 0 },
@@ -54,7 +54,7 @@ export function PhonePages({ session, view }: { session: PhoneSession; view: Pho
   const { tabs, active, control, prompt, tap } = view;
   const person = control === 'person';
   return (
-    <View style={StyleSheet.flatten([styles.frame, { borderColor: person ? palette.border : palette.link }])}>
+    <View style={StyleSheet.flatten([styles.frame, { borderColor: person ? palette.border : palette.success }])}>
       <View pointerEvents={person ? 'auto' : 'none'} style={styles.page} onLayout={({ nativeEvent: { layout } }) => { setArea({ width: layout.width, height: layout.height }); }}>
         {tabs.filter((tab) => !tab.asleep).map((tab) => <PhoneTab key={tab.id} tab={tab} session={session} shown={tab.id === active} person={person} />)}
         {area === null || person ? null : <TapMark tap={tap} area={area} />}
