@@ -26,6 +26,13 @@ export interface SettledEvent {
   receivedAt: number;
 }
 
+export interface EventAssignment {
+  id: string;
+  name: string;
+  events: string[];
+  senders: string | null;
+}
+
 export interface EventStore {
   keep: (row: NewEvent) => Promise<boolean>;
   waiting: (identity: EventAgent) => Promise<number>;
@@ -34,8 +41,7 @@ export interface EventStore {
   dueAgents: (agents: readonly EventAgent[], now: number) => Promise<EventAgent[]>;
   claim: (identity: EventAgent, now: number) => Promise<EventRow[]>;
   settle: (identity: EventAgent, ids: string[]) => Promise<SettledEvent[]>;
-  connectorNames: (owner: string, agent: string) => Promise<{ id: string; name: string }[]>;
-  hears: (identity: EventAgent, connector: string) => Promise<boolean>;
+  assignments: (identity: EventAgent) => Promise<EventAssignment[]>;
 }
 
 const SETTLED = {
@@ -63,7 +69,7 @@ async function dueAgents(db: Database, agents: readonly EventAgent[], now: numbe
 
 async function claim(db: Database, identity: EventAgent, now: number): Promise<EventRow[]> {
   const ids = db.select({ id: connectorEvents.id }).from(connectorEvents).where(dueFor(identity, now)).orderBy(asc(connectorEvents.seq)).limit(EVENTS_PER_POLL);
-  const rows = await db.update(connectorEvents).set({ deliveredAt: now }).where(and(inArray(connectorEvents.id, ids), isNotNull(connectorEvents.body))).returning();
+  const rows = await db.update(connectorEvents).set({ deliveredAt: now }).where(and(inArray(connectorEvents.id, ids), dueFor(identity, now))).returning();
   return rows.sort((a, b) => a.seq - b.seq);
 }
 
@@ -85,19 +91,13 @@ export function eventStore(db: () => Database): EventStore {
       if (ids.length === 0) return [];
       return db().update(connectorEvents).set({ body: null }).where(and(waitingFor(identity), inArray(connectorEvents.id, ids))).returning(SETTLED);
     },
-    connectorNames: (owner, agent) =>
-      db()
-        .select({ id: connectors.id, name: connectors.name })
+    assignments: async ({ owner, agent }) => {
+      const rows = await db()
+        .select({ id: connectors.id, name: connectors.name, events: connectorAgents.events, senders: connectorAgents.senders })
         .from(connectorAgents)
         .innerJoin(connectors, and(eq(connectors.id, connectorAgents.connector), eq(connectors.owner, owner)))
-        .where(eq(connectorAgents.agent, agent)),
-    hears: async (identity, connector) => {
-      const [row] = await db()
-        .select({ events: connectorAgents.events })
-        .from(connectorAgents)
-        .innerJoin(connectors, and(eq(connectors.id, connectorAgents.connector), eq(connectors.owner, identity.owner)))
-        .where(and(eq(connectorAgents.agent, identity.agent), eq(connectorAgents.connector, connector)));
-      return row !== undefined && eventNamesOf(row.events).length > 0;
+        .where(eq(connectorAgents.agent, agent));
+      return rows.map((row) => ({ ...row, events: eventNamesOf(row.events) }));
     },
   };
 }

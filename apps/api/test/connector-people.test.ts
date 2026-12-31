@@ -3,7 +3,7 @@ import type { RemoteEvent } from '@metro-labs/http/connector-tools';
 import { saveToolListing } from '@metro-labs/connectors/db/connector-tools';
 import type { ConnectorRow } from '@metro-labs/connectors/db/connectors';
 import { sealConnectorSecret } from '@metro-labs/connectors/model';
-import { connectorAgents, connectors } from '../src/db/schema.ts';
+import { connectorAgents, connectors, itemGrants, organizations, roles } from '../src/db/schema.ts';
 import { auth, request, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 import { startApi, type Api } from './org-connectors-fixture.ts';
@@ -36,7 +36,7 @@ async function vendor(_url: string, init?: RequestInit): Promise<Response> {
   return Response.json({ jsonrpc: '2.0', id: body.id, result: await answer(String(body.params.arguments.user_id)) });
 }
 
-async function setUp(senders: string[], event = CHAT): Promise<void> {
+async function setUp(senders: string[], event = CHAT, readOnly = true): Promise<void> {
   serial += 1;
   connector = `conn${String(serial).padStart(7, '0')}`;
   const row: ConnectorRow = { id: connector, owner: TEST_OWNER, name: 'Chat', url: 'https://chat.example', auth: 'header', authGeneration: 'gen00000001', policy: null, secret: null, detail: null, createdBy: 'user_01TEST', createdAt: AT, updatedAt: AT };
@@ -44,7 +44,7 @@ async function setUp(senders: string[], event = CHAT): Promise<void> {
   if (key === null) throw new Error('no key');
   await held.db.insert(connectors).values({ ...row, secret: sealConnectorSecret(key, row, { kind: 'header', name: 'Authorization', value: 'Bearer vendor-secret-fixture', targetUrl: TARGET }) });
   await held.db.insert(connectorAgents).values({ connector, agent: AGENT, createdBy: 'user_01TEST', createdAt: AT, senders: JSON.stringify(senders) });
-  await saveToolListing(held.db, connector, { tools: [], icons: [], events: [event], listedAt: now, failure: null, failedAt: 0 });
+  await saveToolListing(held.db, connector, { tools: [{ name: 'get_profile', title: 'Get a profile', description: '', readOnly }], icons: [], events: [event], listedAt: now, failure: null, failedAt: 0 });
 }
 
 const read = async (owner = TEST_OWNER, role: 'admin' | 'member' = 'admin'): Promise<Response> => request(`${api.base}/api/connectors/${connector}/agents/${AGENT}/people`, 'GET', await auth(owner, role));
@@ -119,12 +119,16 @@ test('a connector that never answers holds the page 8 seconds at most, and keeps
   expect(Date.now() - from).toBeLessThan(9_500);
 }, 15_000);
 
-test('nothing is asked when the list names nobody or the connector declares no profile tool', async () => {
+test('nothing is asked when the list names nobody or the connector declares no read tool for it', async () => {
   for (const senders of [[], ['*'], ['@example.com']]) {
     await setUp(senders);
     expect(await people()).toEqual([]);
   }
   await setUp(['1'], { ...CHAT, sender: { id: '/from/id' } });
+  expect(await people()).toEqual([]);
+  await setUp(['1'], CHAT, false);
+  expect(await people()).toEqual([]);
+  await setUp(['1'], { ...CHAT, sender: { id: '/from/id', profile: { tool: 'delete_person', argument: 'user_id' } } });
   expect(await people()).toEqual([]);
   expect(requests).toBe(0);
 });
@@ -149,4 +153,15 @@ test('another organization, and a member it is not shared with, learn nothing', 
   expect((await read(TEST_STRANGER)).status).toBe(404);
   expect((await read(TEST_OWNER, 'member')).status).toBe(404);
   expect(requests).toBe(0);
+});
+
+test('a member who may open the connector but not the agent does not learn who writes to that agent', async () => {
+  await setUp(['1']);
+  await held.db.insert(organizations).values({ id: TEST_OWNER, slug: 'test', name: 'Test', createdAt: AT, updatedAt: AT }).onConflictDoNothing();
+  await held.db.insert(roles).values({ id: 'role_everyone', owner: TEST_OWNER, name: 'Everyone', builtin: 'everyone', createdAt: now, updatedAt: now });
+  await held.db.insert(itemGrants).values({ id: 'grant000001', owner: TEST_OWNER, connector, role: 'role_everyone', createdAt: now });
+  expect((await read(TEST_OWNER, 'member')).status).toBe(404);
+  expect(requests).toBe(0);
+  await held.db.insert(itemGrants).values({ id: 'grant000002', owner: TEST_OWNER, agent: AGENT, role: 'role_everyone', createdAt: now });
+  expect((await read(TEST_OWNER, 'member')).status).toBe(200);
 });

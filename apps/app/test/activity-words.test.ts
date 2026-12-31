@@ -18,7 +18,7 @@ describe('a connector call in words', () => {
     expect(outcomeWords('dropped_sender', 'event').word).toBe('Dropped: not on the list');
     expect(outcomeWords('dropped_unverified', 'event').word).toBe('Dropped: sender not verified');
     expect(outcomeWords('dropped_paused', 'event').word).toBe('Dropped: messages paused');
-    expect(outcomeWords('dropped_unassigned', 'event').word).toBe('Dropped: connector removed');
+    expect(outcomeWords('dropped_unassigned', 'event').word).toBe('Dropped: connector or event turned off');
     expect(outcomeWords('expired', 'event')).toEqual({ word: 'Expired', dot: null, quiet: true });
     expect(outcomeWords('skipped', 'event').word).toBe('Events skipped');
     for (const outcome of ['delivered', 'dropped_sender', 'dropped_unverified', 'dropped_paused', 'dropped_unassigned', 'expired', 'skipped', 'something_new', 'ok', 'blocked']) {

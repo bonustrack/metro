@@ -100,10 +100,16 @@ export function toolTitleReader(db: () => Database): ToolTitles {
   };
 }
 
+function askedByReading(event: RemoteEvent, tools: RemoteTool[]): RemoteEvent {
+  if (event.sender?.profile === undefined) return event;
+  const { profile, ...sender } = event.sender;
+  return { ...event, sender: tools.some((tool) => tool.name === profile.tool && tool.readOnly) ? { ...sender, profile } : sender };
+}
+
 export async function readOfferedEvents(db: Database, connectors: string[]): Promise<Map<string, RemoteEvent[]>> {
   if (connectors.length === 0) return new Map();
-  const rows = await db.select({ connector: connectorTools.connector, events: connectorTools.events }).from(connectorTools).where(inArray(connectorTools.connector, connectors));
-  return new Map(rows.map((row) => [row.connector, (listOf(row.events, isEvent) ?? []).filter(deliversByWebhook)]));
+  const rows = await db.select({ connector: connectorTools.connector, events: connectorTools.events, tools: connectorTools.tools }).from(connectorTools).where(inArray(connectorTools.connector, connectors));
+  return new Map(rows.map((row) => [row.connector, (listOf(row.events, isEvent) ?? []).filter(deliversByWebhook).map((event) => askedByReading(event, listOf(row.tools, isTool) ?? []))]));
 }
 
 export async function declaredIcons(db: Database, origin: string): Promise<ConnectorIcon[]> {

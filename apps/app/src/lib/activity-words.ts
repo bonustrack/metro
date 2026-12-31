@@ -30,7 +30,7 @@ const EVENT_OUTCOMES: Record<string, OutcomeWords> = {
   dropped_sender: { word: 'Dropped: not on the list', dot: null },
   dropped_unverified: { word: 'Dropped: sender not verified', dot: null },
   dropped_paused: { word: 'Dropped: messages paused', dot: null },
-  dropped_unassigned: { word: 'Dropped: connector removed', dot: null },
+  dropped_unassigned: { word: 'Dropped: connector or event turned off', dot: null },
   expired: { word: 'Expired', dot: null, quiet: true },
   skipped: { word: 'Events skipped', dot: null },
 };

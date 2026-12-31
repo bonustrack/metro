@@ -5,15 +5,18 @@ import { eventChatOf, eventSenderOf, type EventSender, type SenderPointers, type
 import type { McpConnectorEvent, McpSettled } from '@metro-labs/http/mcp-server-protocol';
 import { senderListOf, senderVerdict } from '@metro-labs/http/sender-list';
 import type { AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';
-import { EVENTS_WAITING_MAX, type EventRow } from '@metro-labs/connectors/db/connector-events';
+import { EVENTS_WAITING_MAX, type EventAssignment, type EventRow } from '@metro-labs/connectors/db/connector-events';
 import type { Receiver } from '@metro-labs/connectors/db/connector-subscriptions';
 import { failureText } from '@metro-labs/connectors/db/errors';
 import { connectorKeys } from '@metro-labs/core/connector-keys';
 import { openSecret, sealSecret } from '@metro-labs/connectors/secrets';
-import { agentConnectors } from './catalog.js';
+import { agentConnectors, type AgentConnector } from './catalog.js';
 import type { McpDeps } from './deps.js';
+import { canSayIn } from './say.js';
 
 type EventOutcome = 'delivered' | 'skipped' | 'dropped_sender' | 'dropped_unverified' | 'dropped_paused' | 'dropped_unassigned' | 'expired';
+
+const REFUSED = { not_listed: 'dropped_sender', not_verified: 'dropped_unverified' } as const;
 
 type EventDeps = Pick<McpDeps, 'key' | 'events' | 'calls' | 'inboxWatch' | 'now'>;
 
@@ -35,7 +38,7 @@ function senderPointersIn(text: string | null): SenderPointers | null {
 }
 
 async function record(deps: Pick<McpDeps, 'events' | 'calls' | 'now'>, row: Owned, outcome: EventOutcome, ms: number): Promise<void> {
-  const assigned = await deps.events.connectorNames(row.owner, row.agent);
+  const assigned = await deps.events.assignments(row);
   const name = assigned.find((connector) => connector.id === row.connector)?.name ?? null;
   deps.calls.record(row, { kind: 'event', connector: row.connector, connectorKey: connectorKeys(assigned).get(row.connector) ?? row.connector, connectorName: name, tool: row.event, outcome, ms, at: deps.now() });
 }
@@ -68,7 +71,7 @@ export async function receiveEvent(deps: EventDeps, receiver: Receiver, event: O
     log.info({ agent: sub.agent, connector: sub.connector, event: id }, 'mcp: a connector event waits for the agent');
     return 'kept';
   }
-  recordEvent(deps, sub, verdict === 'not_verified' ? 'dropped_unverified' : 'dropped_sender', 0);
+  recordEvent(deps, sub, REFUSED[verdict], 0);
   log.info({ agent: sub.agent, connector: sub.connector, verdict }, 'mcp: a connector event was dropped by who can write');
   return 'dropped';
 }
@@ -84,21 +87,41 @@ function opened(deps: Pick<McpDeps, 'key'>, row: EventRow): Kept | null {
   }
 }
 
-export async function waitingEvents(deps: EventDeps & Pick<McpDeps, 'store'>, identity: AgentKeyRow): Promise<McpConnectorEvent[]> {
+function refusalOf(event: string, kept: Kept, held: EventAssignment | undefined): EventOutcome | null {
+  if (held?.events.includes(event) !== true) return 'dropped_unassigned';
+  const verdict = senderVerdict(senderListOf(held.senders), { id: kept.sender ?? null, ...(kept.senderVerified === undefined ? {} : { verified: kept.senderVerified }) });
+  return verdict === 'allow' ? null : REFUSED[verdict];
+}
+
+async function handedOver(deps: Pick<McpDeps, 'key' | 'toolLists'>, row: EventRow, connector: AgentConnector | undefined, held: EventAssignment | undefined): Promise<McpConnectorEvent | EventOutcome | null> {
+  if (connector === undefined) return 'dropped_unassigned';
+  const kept = opened(deps, row);
+  if (kept === null) return null;
+  const refused = refusalOf(row.event, kept, held);
+  if (refused !== null) return refused;
+  const { chat, ...rest } = kept;
+  const { id, key, name } = connector;
+  return { id: row.id, connector: { id, key, name }, event: row.event, eventId: row.eventId, ...rest, ...(chat !== undefined && (await canSayIn(deps, connector)) ? { chat } : {}) };
+}
+
+export async function waitingEvents(deps: EventDeps & Pick<McpDeps, 'store' | 'toolLists'>, identity: AgentKeyRow): Promise<McpConnectorEvent[]> {
   const now = deps.now();
   if (!(await deps.events.due(identity, now))) return [];
   const rows = await deps.events.claim(identity, now);
   if (rows.length === 0) return [];
-  const connectors = new Map((await agentConnectors(deps, identity)).map((connector) => [connector.id, { id: connector.id, key: connector.key, name: connector.name }]));
+  const [connectors, assignments] = await Promise.all([agentConnectors(deps, identity), deps.events.assignments(identity)]);
   const out: McpConnectorEvent[] = [];
-  const unusable: string[] = [];
+  const dropped = new Map<string, EventOutcome | null>();
   for (const row of rows) {
-    const connector = connectors.get(row.connector);
-    const kept = connector === undefined ? null : opened(deps, row);
-    if (connector === undefined || kept === null) unusable.push(row.id);
-    else out.push({ id: row.id, connector, event: row.event, eventId: row.eventId, ...kept });
+    const of = ({ id }: { id: string }): boolean => id === row.connector;
+    const event = await handedOver(deps, row, connectors.find(of), assignments.find(of));
+    if (event === null || typeof event === 'string') dropped.set(row.id, event);
+    else out.push(event);
   }
-  for (const row of await deps.events.settle(identity, unusable)) if (!connectors.has(row.connector)) recordEvent(deps, row, 'dropped_unassigned', 0);
+  for (const row of await deps.events.settle(identity, [...dropped.keys()])) {
+    const outcome = dropped.get(row.id) ?? null;
+    if (outcome !== null) recordEvent(deps, row, outcome, 0);
+  }
   return out;
 }
 

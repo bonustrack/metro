@@ -24,7 +24,9 @@ const named = (key: string): string => (PLAIN_KEY_RE.test(key) ? key : JSON.stri
 
 const fitting = (text: string): string => (text.length > ITEM_MAX ? `(${String(text.length)} characters, too long to show here)` : text);
 
-const inline = (value: unknown): string => fitting(isPlain(value) ? String(value) : JSON.stringify(value));
+const written = (value: unknown): string => (isPlain(value) ? String(value) : JSON.stringify(value));
+
+const inline = (value: unknown): string => fitting(written(value));
 
 const pairs = (value: Record<string, unknown>): string[] => Object.entries(value).map(([key, item]) => `${named(key)}: ${inline(item)}`);
 
@@ -38,20 +40,24 @@ function listLines(key: string, items: unknown[]): string[] {
   return [`${key}:`, ...shown, ...(items.length > ITEMS_MAX ? [`- (${String(items.length - ITEMS_MAX)} more)`] : [])];
 }
 
-function fieldLines(key: string, value: unknown): string[] {
-  if (Array.isArray(value)) return listLines(key, value);
-  if (isRecord(value) && Object.keys(value).length > 0) return pairs(value).map((pair) => `${key}.${pair}`);
-  return [`${key}: ${inline(value)}`];
-}
-
 const indented = (text: string): string => text.replace(BREAK_RE, '\n').replace(/[^\P{Cc}\n\t]/gu, ' ').split('\n').map((line) => `  ${line}`).join('\n');
+
+const block = (key: string, text: string): string => `${key}:\n${indented(text)}`;
 
 export function renderEventData(data: Record<string, unknown>): string {
   const lines: string[] = [];
   const blocks: string[] = [];
   for (const [raw, value] of Object.entries(data)) {
-    if (isText(value)) blocks.push(`${named(raw)}:\n${indented(value)}`);
-    else lines.push(...fieldLines(named(raw), value));
+    const key = named(raw);
+    if (isText(value)) blocks.push(block(key, value));
+    else if (Array.isArray(value)) lines.push(...listLines(key, value));
+    else if (!isRecord(value) || Object.keys(value).length === 0) lines.push(`${key}: ${inline(value)}`);
+    else
+      for (const [name, item] of Object.entries(value)) {
+        const field = `${key}.${named(name)}`;
+        if (typeof item === 'string' && written(item).length > ITEM_MAX) blocks.push(block(field, item));
+        else lines.push(`${field}: ${inline(item)}`);
+      }
   }
   return [lines.join('\n'), ...blocks].filter((part) => part !== '').join('\n\n');
 }

@@ -215,7 +215,8 @@ The gate runs on mcp.metro.box, for every event, from what the server declared:
   event type that names its sender joins them or when all are turned off (`sendersFor`).
 - **Names and pictures**: `box.metro/sender` may carry `profile: {tool, argument}`, a read tool
   of that server that takes one sender id and answers `structuredContent` with `name`, `username`
-  and `avatar` (https). api.metro.box calls it for the page; nothing else depends on it.
+  and `avatar` (https). api.metro.box calls it for the page, and only when the server's tool list
+  marks that tool read-only; nothing else depends on it.
 
 A dropped event is settled (200) and gets its activity row. Nothing of its content is kept:
 its `connector_events` row holds only the ids, so the same event sent again is a duplicate.
@@ -238,6 +239,9 @@ agent's `tool_search` uses), the event name, `eventId`, `timestamp`, `data` as i
 `sender` and `senderVerified` when declared. The request is held up to 25 seconds.
 
 - An event is sent again after a minute until it is settled, so a lost answer loses nothing.
+- **Who can write and which events are on are judged again when an event is handed over**
+  (`waitingEvents`), so an event that waited is dropped when its sender was removed or its event
+  turned off since.
 - **A quiet box costs almost nothing.** With no subscription for that agent the request makes
   two small reads and is then only held. With one, it joins the copy's shared watch
   (`watch.ts`, 2026-12-18): once a second one query asks which of the waiting agents have an
@@ -283,7 +287,9 @@ A connector event is its own kind of bus event, like a metro notice, not a stati
 - mcp.metro.box reads the chat id of each event through the declared pointer (a string of at
   most 200 characters, no control character), keeps it in the sealed body and hands it to the
   box as `chat`. The pointer is stored with the sender pointers of the subscription, so an
-  existing subscription learns it at its next refresh, within about 12 hours.
+  existing subscription learns it at its next refresh, within about 12 hours. **No `chat` when
+  Metro could not write there** (`canSayIn`): sending is blocked for the agent, or the server
+  lists no `send`, as a read-only sign-in. The link then goes to the last chat that can take it.
 - The box remembers it as its last chat, on the line
   `metro://connector/<agent id>/<connector id>/chat/<chat id, url encoded>`
   (`Line.connectorChat`), in `last-chat.json` like any chat, **unless `senderVerified` is
@@ -321,7 +327,9 @@ text:
   (an object item as `k: v, k: v`), 50 items at most and then `- (N more)`.
 - A top-level string over 200 characters or with a line break goes last, as a block under
   `key:`, **every line indented by two spaces**, so no line of it can look like a field.
-- **Nothing is cut in the middle**: a line over 2,000 characters is replaced by
+- **A nested string over 2,000 characters** (a long chat message is `message.text`) goes last as
+  a block too, under `key.sub:`.
+- **Nothing is cut in the middle**: another line over 2,000 characters is replaced by
   `(N characters, too long to show here)`, and a text over 60,000 characters is cut at a line
   with a note. A link is whole or absent.
 - **Everything from outside is neutralized where it lands.** A value with a control character
@@ -335,7 +343,7 @@ text:
 
 Each received event is one `mcp_calls` row with `kind = 'event'` (a tool call is `call`),
 `tool` the event name, and `outcome`: `delivered`, `dropped_sender` (not on the list),
-`dropped_unverified`, `dropped_paused`, `dropped_unassigned` (the agent lost the connector),
+`dropped_unverified`, `dropped_paused`, `dropped_unassigned` (the agent lost the connector or the event was turned off),
 `expired`, or `skipped` (the server skipped events it could no longer read). Never `data`, the
 sender or the cursor. The stats (tiles, chart, failed share) count calls only.
 
