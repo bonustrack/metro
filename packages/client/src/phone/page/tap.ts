@@ -1,5 +1,6 @@
 import type { PageSpot } from './calls.js';
 import { clean, deepest, isEditable, isField, isSecret, nameOf, plain, roleOf, secretFrame, textOf, up } from './dom.js';
+import { tellFocus } from './focus.js';
 import { pause } from './settle.js';
 import { elementOf, named, PageError, type PageState } from './state.js';
 
@@ -105,7 +106,7 @@ function focusAt(el: Element): void {
   else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 }
 
-export async function click(x: number, y: number, hold: number): Promise<void> {
+export async function click(state: PageState, x: number, y: number, hold: number): Promise<void> {
   const el = deepest(x, y);
   if (el === null) throw new PageError('That point is outside the visible page.');
   for (const type of ['pointerover', 'pointerenter', 'pointerdown']) pointer(el, type, x, y, type === 'pointerdown');
@@ -119,6 +120,7 @@ export async function click(x: number, y: number, hold: number): Promise<void> {
   mouse(el, 'mouseover', x, y, false);
   mouse(el, 'mousemove', x, y, false);
   if (mouse(el, 'mousedown', x, y, true)) focusAt(el);
+  tellFocus(state);
   mouse(el, 'mouseup', x, y, false);
   mouse(el, 'click', x, y, false);
 }

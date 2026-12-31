@@ -33,6 +33,7 @@ export interface PageShot {
 
 export interface PageMeasure extends PageShot {
   content: boolean;
+  drawn: boolean;
   secrets: PageBox[];
   marks: (PageBox & { ref: string; text: string })[];
 }

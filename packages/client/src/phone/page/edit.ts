@@ -1,4 +1,5 @@
 import { clean, deepest, isEditable, isField, isSecret, nameOf, plain, roleOf, textOf, up, type Field } from './dom.js';
+import { focused, tellFocus } from './focus.js';
 import { pause } from './settle.js';
 import { elementOf, named, PageError, type PageState } from './state.js';
 import { paymentForm, PEOPLE, reveal, type Spot } from './tap.js';
@@ -45,6 +46,7 @@ export async function type(state: PageState, ref: string, text: string, clear: b
   const field = fieldOf(state, elementOf(state, ref));
   await reveal(field);
   field.focus({ preventScroll: true });
+  tellFocus(state);
   const key = { key: text.slice(-1), bubbles: true, composed: true, cancelable: true };
   field.dispatchEvent(new KeyboardEvent('keydown', key));
   if (isField(field)) typeInto(field, text, clear);
@@ -98,12 +100,6 @@ export async function set(state: PageState, ref: string, value: string): Promise
   else if (TOGGLES.includes(roleOf(el))) await toggle(state, el, value);
   else fill(state, el, value);
   return `Set ${named(state, el)}.`;
-}
-
-function focused(): Element {
-  let el = document.activeElement;
-  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
-  return el ?? document.body;
 }
 
 function enter(el: Element): void {

@@ -40,7 +40,7 @@ const mark = (raw: unknown): (PageBox & { ref: string; text: string }) | null =>
 function measure(raw: unknown): PageMeasure | null {
   if (!isRecord(raw)) return null;
   const [doc, time, seen, secrets, marks] = [text(raw.doc, 40), num(raw.time), view(raw.view), list(raw.secrets, box), list(raw.marks, mark)];
-  return doc === null || time === null || seen === null || secrets === null || marks === null ? null : { doc, time, view: seen, secrets, marks, content: raw.content === true };
+  return doc === null || time === null || seen === null || secrets === null || marks === null ? null : { doc, time, view: seen, secrets, marks, content: raw.content === true, drawn: raw.drawn === true };
 }
 
 export const ANSWERS: { [K in keyof PageCalls]: (raw: unknown) => PageCalls[K]['result'] | null } = {

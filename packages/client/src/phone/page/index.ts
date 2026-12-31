@@ -1,6 +1,7 @@
 import { clean, isSecret, plain, secretFrame, textOf } from './dom.js';
 import { enterSpot, key, scroll, set, type } from './edit.js';
 import { find } from './find.js';
+import { tellFocus } from './focus.js';
 import { outlineOf, windowed } from './outline.js';
 import { acting, changed, page, pause, settle } from './settle.js';
 import { elementOf, named, newState, PageError, type PageState } from './state.js';
@@ -40,7 +41,8 @@ function measure(state: PageState, marks: boolean): PageMeasure {
   const secrets = every(document, 'input,textarea,select,iframe,[contenteditable]').filter((el) => (isSecret(el) || secretFrame(el)) && visible(el)).map(boxIn);
   const tokens = marks ? outlineOf(state, 'interactive').lines.flatMap((line) => line.tokens).filter(({ el }) => visible(el)).slice(0, MARKS_MAX) : [];
   const content = visible(document.body) && (textOf(document.body, 40).trim() !== '' || document.querySelector('img,canvas,video,svg,iframe') !== null);
-  return { doc: state.doc, time: performance.now(), view: view(), secrets, content, marks: tokens.map(({ el, text }) => ({ ref: /e\d+/.exec(text)?.[0] ?? '', text: text.slice(0, 120), ...boxIn(el) })) };
+  const drawn = every(document, 'canvas,video').some(visible);
+  return { doc: state.doc, time: performance.now(), view: view(), secrets, content, drawn, marks: tokens.map(({ el, text }) => ({ ref: /e\d+/.exec(text)?.[0] ?? '', text: text.slice(0, 120), ...boxIn(el) })) };
 }
 
 function still(state: PageState, { doc, view: old, time }: PageShot): void {
@@ -76,9 +78,9 @@ const CALLS: Calls = {
   targetAt: (state, { x, y, shot }) => { still(state, shot); acting(state); return spot(targetAt(state, x, y, shot.time)); },
   still: (state, { shot }) => { still(state, shot); return ''; },
   enter: (state) => spot(enterSpot(state)),
-  click: async (_state, { x, y, hold }) => { await click(x, y, hold); return ''; },
+  click: async (state, { x, y, hold }) => { await click(state, x, y, hold); return ''; },
   drag: async (_state, { x, y, toX, toY }) => { await drag(x, y, toX, toY); return ''; },
-  landed: async (state) => { for (let i = 0; i < 6 && state.trusted < state.actedAt; i += 1) await pause(50); return state.trusted >= state.actedAt; },
+  landed: async (state) => { for (let i = 0; i < 6 && state.trusted < state.actedAt; i += 1) await pause(50); tellFocus(state); return state.trusted >= state.actedAt; },
   type: (state, { ref, text, clear }) => { acting(state); return type(state, ref, text, clear); },
   set: (state, { ref, value }) => { acting(state); return set(state, ref, value); },
   key: (state, { key: name }) => { acting(state); return key(state, name); },

@@ -7,6 +7,7 @@ export interface CaptureAsk {
   masks: PageBox[];
   marks: (PageBox & { ref: string })[];
   maxEdge: number;
+  drawn: boolean;
 }
 
 export interface Capture {

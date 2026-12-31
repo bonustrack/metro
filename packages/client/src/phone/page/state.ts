@@ -7,6 +7,7 @@ export interface PageState {
   next: number;
   seen: WeakMap<Element, string[]>;
   root: Element | null;
+  focused: Element | null;
   path: string;
   actedAt: number;
   changedAt: number;
@@ -26,7 +27,7 @@ export function newState(note: (kind: string, text: string) => void): PageState 
   const observer = new MutationObserver(() => { state.changedAt = performance.now(); });
   const watched = new WeakSet<Node>();
   const state: PageState = {
-    doc: Math.random().toString(36).slice(2, 12), refs: new WeakMap(), byRef: new Map(), next: 1, seen: new WeakMap(), root: null, path: '',
+    doc: Math.random().toString(36).slice(2, 12), refs: new WeakMap(), byRef: new Map(), next: 1, seen: new WeakMap(), root: null, focused: null, path: '',
     actedAt: 0, changedAt: 0, busy: 0, trusted: 0, leaving: 0, scrolled: new WeakMap(), scrolledAt: 0, lookedAt: 0, shown: '',
     watch: (root) => {
       if (watched.has(root)) return;

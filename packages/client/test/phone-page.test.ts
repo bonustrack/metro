@@ -78,6 +78,10 @@ describe.skipIf(!hasChromium)('the page script in Chromium', () => {
     await expect(call('type', { ref: refOf(text, 'Password'), text: 'x', clear: true })).rejects.toThrow('Take over');
     await expect(call('set', { ref: refOf(text, 'Card number'), value: '1' })).rejects.toThrow('Take over');
     expect(await page.run('document.querySelector("[name=password]").value')).toBe('hunter2');
+    await page.run('document.hasFocus = () => false; window.told = []; for (const type of ["focus", "blur", "focusout"]) addEventListener(type, (event) => { if (!event.isTrusted) told.push(type + " " + event.target.id); }, true)');
+    await call('type', { ref: refOf(text, 'Name'), text: 'Eve', clear: true });
+    await call('type', { ref: refOf(text, 'Bio'), text: '.', clear: false });
+    expect(await page.run('told.join()')).toBe('blur rich,focusout rich,focus name,blur name,focusout name,focus rich');
   });
 
   test('set changes a checkbox, a select and a date, and explains a wrong value', async () => {

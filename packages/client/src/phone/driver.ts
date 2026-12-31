@@ -233,7 +233,7 @@ export class Driver {
     for (let i = 0; i < 2; i += 1) {
       const before = await this.call('measure', { marks });
       const { view } = before;
-      const ask: CaptureAsk = { region, masks: before.secrets.map((box) => maskOf(box, view)), marks: before.marks.map((mark) => ({ ref: mark.ref, ...shareOf(mark, view) })), maxEdge: EDGE_MAX };
+      const ask: CaptureAsk = { region, masks: before.secrets.map((box) => maskOf(box, view)), marks: before.marks.map((mark) => ({ ref: mark.ref, ...shareOf(mark, view) })), maxEdge: EDGE_MAX, drawn: before.drawn };
       const picture = await this.turn.until(() => this.phone.io.capture(tab.id, ask));
       if (picture === null) throw new StepError('The phone could not take the picture. Use snapshot, or ask the person to tap the phone browser’s bar so the page is in full view, then try again.');
       const after = await this.call('measure', { marks: false });
