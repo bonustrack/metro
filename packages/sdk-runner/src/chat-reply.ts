@@ -74,6 +74,8 @@ export class Reply {
   readonly parts: ChatParts;
   uuid: string | null = null;
   nudged = false;
+  checks = 0;
+  worked = false;
   stopping = false;
   ended = false;
   asks = 0;

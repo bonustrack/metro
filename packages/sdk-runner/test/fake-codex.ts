@@ -24,6 +24,8 @@ const notify = (method: string, params: Json): void => { out({ method, params })
 note({ argv: process.argv.slice(2), env: { ...process.env } });
 
 let turns = 0;
+let checks = 0;
+let plan = '';
 let waiting: { thread: string; turn: string } | null = null;
 
 const textOf = (params: Json): string => ((params.input as Json[] | undefined) ?? []).map((input) => (typeof input.text === 'string' ? input.text : '')).join('\n');
@@ -68,6 +70,23 @@ const GATEWAY_ERROR = 'unexpected status 400 Bad Request: {"type":"error","error
 
 function play(thread: string, turn: string, text: string): void {
   notify('turn/started', { threadId: thread, turn: { id: turn, status: 'inProgress' } });
+  if (text.includes('Metro: Persistent mode is on')) {
+    checks += 1;
+    if (plan === 'HOLD' || (plan === 'JOB' && checks === 2)) {
+      waiting = { thread, turn };
+      return;
+    }
+    if (plan === 'LOOP' || (plan === 'ONE' && checks === 1)) {
+      tool(thread, turn, `call_check_${String(checks)}`, 'bash');
+      say(thread, turn, `msg-${turn}`, ['Tested.']);
+    } else say(thread, turn, `msg-${turn}`, ['No response', ' requested.']);
+    return finish(thread, turn);
+  }
+  const planned = /PLAN-(\w+)/.exec(text)?.[1];
+  if (planned !== undefined) {
+    plan = planned;
+    checks = 0;
+  }
   if (text.includes('DIE')) process.exit(1);
   if (text.includes('SLOW')) {
     say(thread, turn, `msg-${turn}`, ['Working']);

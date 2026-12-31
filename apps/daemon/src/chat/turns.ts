@@ -170,7 +170,7 @@ export class ChatTurns {
     proc.wrote(input);
     if (turn.kind === 'post') this.live.post(input.chat, turn);
     this.kept.handed(proc, input);
-    this.caps.set(input.id, setTimeout(() => { proc.halt(turn); }, this.deps.turnMaxMs ?? TURN_MAX_MS));
+    this.caps.set(input.id, setTimeout(() => { proc.halt(turn); }, input.effort === 'persistent' ? (this.deps.liveMaxMs ?? LIVE_MAX_MS) : (this.deps.turnMaxMs ?? TURN_MAX_MS)));
     return turn;
   }
 

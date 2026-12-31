@@ -3,7 +3,7 @@ import { rmSync } from 'node:fs';
 import { ApiError } from '@metro-labs/http/api-error';
 import { RUNNING_MAX } from '../src/chat/turns.ts';
 import { NOT_ASKER } from '../src/chat/askers.ts';
-import { ALICE_ID, only, rig as makeRig, startTurn as start, tick, type Rig } from './chat-rig.ts';
+import { ALICE, ALICE_ID, only, rig as makeRig, startTurn as start, tick, type Rig } from './chat-rig.ts';
 
 const rigs: Rig[] = [];
 const fresh = (...args: Parameters<typeof makeRig>): Rig => {
@@ -198,6 +198,14 @@ describe('a chat turn on the box', () => {
     expect(turn.done).toBe(true);
     expect(lingering.signals).toEqual([]);
     expect(lingering.posted).toHaveLength(1);
+  });
+
+  test('a persistent reply runs past the turn cap, up to the 24 hours of its session', async () => {
+    const made = fresh({ turnMaxMs: 20 });
+    made.turns.start({ id: 'msg00000001', chat: 'chat0000001', author: ALICE_ID, prompt: 'go', from: ALICE, effort: 'persistent' });
+    await tick(70);
+    expect(only(made.children).sent.at(-1)).toMatchObject({ t: 'turn' });
+    expect(made.signals).toEqual([]);
   });
 
   test('a process that cannot start ends the reply, and a signal error alone never does', async () => {

@@ -309,6 +309,62 @@ describe('a Codex chat process', () => {
   });
 });
 
+describe('a persistent Codex chat', () => {
+  const ASTRA = { METRO_RUNNER_PICK: 'connCodex01/gpt-6.3-astra' };
+  const checksOf = (run: Run): Line[] => requests(run, 'turn/start').filter((start) => inputText(start).startsWith('Metro: Persistent mode is on'));
+  const idle = (run: Run): boolean => run.lines.some((line) => line.t === 'idle');
+
+  test('a turn that ends with work left goes on in the same reply, and the closing check shows nothing', async () => {
+    const run = startChat(turn('msg00000001', 'PLAN-ONE', { effort: 'persistent' }), ASTRA);
+    await until(() => idle(run), 'idle');
+    expect(checksOf(run)).toHaveLength(2);
+    expect(checksOf(run)[0]).toMatchObject({ effort: 'persistent' });
+    expect(toolsOf(run, 'msg00000001').length).toBeGreaterThan(0);
+    expect(textOf(run, 'msg00000001')).toBe('Hello thereTested.');
+    expect(run.lines.filter((line) => line.t === 'done')).toHaveLength(1);
+    expect(doneOf(run, 'msg00000001')).toMatchObject({ state: 'done' });
+    await ended(run);
+  });
+
+  test('another effort or a failed turn gets no check, and an agent that never finishes is asked 20 times at most', async () => {
+    const low = startChat(turn('msg00000001', 'PLAN-ONE', { effort: 'high' }), ASTRA);
+    const failed = startChat(turn('msg00000001', 'FAIL', { effort: 'persistent' }), ASTRA);
+    const loop = startChat(turn('msg00000001', 'PLAN-LOOP', { effort: 'persistent' }), ASTRA);
+    await until(() => [low, failed, loop].every(idle), 'idle');
+    expect([low, failed, loop].map((run) => checksOf(run).length)).toEqual([0, 0, 20]);
+    await Promise.all([low, failed, loop].map(ended));
+  });
+
+  test('a stop ends the reply during a check, and a new message joins it', async () => {
+    const run = startChat(turn('msg00000001', 'PLAN-HOLD', { effort: 'persistent' }), ASTRA);
+    await until(() => checksOf(run).length === 1, 'the check');
+    run.send({ t: 'stop' });
+    await until(() => idle(run), 'idle');
+    expect(doneOf(run, 'msg00000001')).toMatchObject({ state: 'stopped' });
+    expect(checksOf(run)).toHaveLength(1);
+    run.send(turn('msg00000002', 'PLAN-HOLD', { effort: 'persistent' }));
+    await until(() => checksOf(run).length === 2, 'the second check');
+    run.send(turn('msg00000003', 'Still running?', { effort: 'persistent' }));
+    await until(() => textOf(run, 'msg00000003') !== '', 'the steered answer');
+    expect(doneOf(run, 'msg00000002')).toMatchObject({ state: 'done' });
+    expect(textOf(run, 'msg00000003')).toBe('Steered answer');
+    run.send({ t: 'stop' });
+    await until(() => doneOf(run, 'msg00000003') !== undefined, 'done');
+    await ended(run);
+  });
+
+  test('a turn about a background job is checked too, and a message joins it', async () => {
+    const run = startChat(turn('msg00000001', 'PLAN-JOB', { effort: 'persistent' }), ASTRA);
+    await until(() => idle(run), 'idle');
+    run.send({ t: 'job', id: 'job-1', status: 0, signal: null, ms: 5 });
+    await until(() => checksOf(run).length === 2, 'the check of the job turn');
+    run.send(turn('msg00000002', 'Still running?', { effort: 'persistent' }));
+    await until(() => textOf(run, 'msg00000002') !== '', 'the steered answer');
+    expect(textOf(run, 'msg00000002')).toBe('Steered answer');
+    await ended(run);
+  });
+});
+
 describe('the Codex settings', () => {
   test('the config quotes every value and the environment keeps only what Codex needs', () => {
     const places = codexPlaces('/home/runner', CHAT);

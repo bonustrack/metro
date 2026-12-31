@@ -13,6 +13,7 @@ import { settled, turnContent, type ChatRequest, type TurnRequest } from './chat
 import { CODEX_CHAT_RULES, EPHEMERAL_CHAT_RULE } from './chat-rules.js';
 import { personLoader, skillLoader, type SkillLoader } from './chat-skill-load.js';
 import { codexConfig, codexEnv, codexPlaces, writeCodexHome, type CodexPlaces, type CodexSettings } from './codex-config.js';
+import { checkAfter } from './codex-check.js';
 import { choiceParams, openThread, startCodex } from './codex-start.js';
 import { codexInput, type CodexInput } from './codex-input.js';
 import { CodexItems } from './codex-items.js';
@@ -183,7 +184,7 @@ export class CodexChat {
   }
 
   private canSteer(entry: Entry, turn: CodexTurn): boolean {
-    return entry.steerable && entry.request !== null && turn.id !== null && turn.person && !turn.reply.stopping && sameChoice(entry.choice, turn.choice);
+    return entry.steerable && entry.request !== null && turn.id !== null && !turn.reply.stopping && sameChoice(entry.choice, turn.choice);
   }
 
   private async inputOf(entry: Entry): Promise<CodexInput[]> {
@@ -341,7 +342,9 @@ export class CodexChat {
     if (turn === null) return;
     this.active = null;
     const outcome = turnOutcome(info, turn.reply.stopping, this.lastError);
-    if (turn.person) this.answered(turn, outcome);
+    const check = this.queue.length > 0 ? null : checkAfter(turn, outcome, this.settingsOf());
+    if (check !== null) this.queue.push(check);
+    else if (turn.person) this.answered(turn, outcome);
     else if (turn.reply === this.post) this.closePost(outcome);
     else turn.reply.finish(outcome);
     this.pump();

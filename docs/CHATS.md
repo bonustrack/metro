@@ -326,7 +326,7 @@ guest who writes, below).
   the reply it belongs to (`r`, see Reply now, post later). The text may be empty only when the ticket
   has files. **Files never hold a turn back**: it
   starts with the files that arrived and names the others as missing (see Files), since a message that
-  never starts is never answered and a reload loses the bytes. A reply runs 8 hours at most. In a shared chat
+  never starts is never answered and a reload loses the bytes. A reply runs 8 hours at most (24 in Persistent mode). In a shared chat
   the prompt starts with `<name>: `. **A box that expects an agent user and has none refuses (503)**,
   so a chat never runs as `metro`. The ticket's `jti` is spent only once the turn started or the
   message waits, so a 409 or 429 leaves the same ticket usable.
@@ -947,7 +947,7 @@ networks.
   for the shells and monitors Claude Code runs in the background, 4 hours each at most
   (`shellMaxMs`). Until then the session was idle while a test or a render ran, so it was closed
   10 minutes later and the command died with no word.
-- **Limits, said in the chat**: a reply runs 8 hours at most (then it is stopped). A
+- **Limits, said in the chat**: a reply runs 8 hours at most, 24 in Persistent mode (then it is stopped). A
   worker runs 8 hours at most (`workerMaxMs` in `chat-timers.ts`): Metro stops it and posts "Metro
   stopped the worker "<description>" after 8 hours, the most a worker can run in a chat. Its work is
   not finished.", and the agent's turn about it follows in the same post. A session stays open 24

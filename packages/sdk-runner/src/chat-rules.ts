@@ -25,7 +25,7 @@ export const CLAUDE_WORKERS_RULE = `- ${OTHER_WORKERS} For a Claude worker, or o
 const CHAT_WORKERS_RULE = `- ${OTHER_WORKERS}`;
 
 const CODEX_WORK_RULES = `- Answer here in Markdown; people see your text and tool calls as you work. Use your tools here. For long or parallel work you may start subagents: wait for their results in the same turn and answer with them, never end your turn while they run. (A worker_start worker is different: see below.)
-- Do the work this turn instead of promising results later. Look up what you can with your tools rather than asking the person. End the turn with work unfinished only if a background job is running or you are truly blocked. Say plainly what you need and why.
+- Do the work this turn instead of promising results later. Look up what you can with your tools rather than asking the person. End the turn with work unfinished only if a worker or a background job is running or you are truly blocked. Never end a turn on what you will do next: do it. Say plainly what you need and why.
 - Each person's message gets its own answer. A message sent while you work joins your current turn: from then on, answer it there.`;
 
 const CODEX_FILE_RULES = `- A file sent to you is listed as [file: "name" (type, size) at path], a path on your computer; images are also shown to you. [file not received: "name" (type, size)] is a file that did not reach the computer: say so, and they can send it again. To send a file or an image back in this chat, call share_file with its absolute path; it shows in your reply.

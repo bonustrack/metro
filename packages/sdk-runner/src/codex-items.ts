@@ -93,6 +93,7 @@ export class CodexItems {
     const tool = item === null ? null : toolOf(item, false);
     if (tool === null) return;
     const reply = this.host.replyFor();
+    reply.worked = true;
     this.shown.set(tool.id, reply);
     reply.parts.toolStarted(tool.id, tool.name, tool.input);
     if (tool.metro) this.host.called(tool.id);
