@@ -13,7 +13,8 @@ import { RouteLink } from '../RouteLink.js';
 import { usePicker } from '../jump/Jump.js';
 import { JumpList } from '../jump/JumpList.js';
 import { chatJumpKey, useJumpEntries } from '../jump/jump-entries.js';
-import { BAR_ICON_PRESS, BarIcon } from '../shell/PhonePane.js';
+import { BAR_ICON_PRESS } from '../shell/PhonePane.js';
+import { ShellIcon } from '../shell/ShellIcon.js';
 import { useHover } from '../ui/hover.js';
 import { ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { ViewBarButton } from './ChatViewMenu.js';
@@ -29,7 +30,7 @@ function NewChatButton(): ReactNode {
   const [lit, hover] = useHover();
   return (
     <RouteLink to={routeHash({ kind: 'chat-new' })} label="New chat" style={BAR_ICON_PRESS} {...hover}>
-      <BarIcon name="newChat" lit={lit} />
+      <ShellIcon name="newChat" lit={lit} />
     </RouteLink>
   );
 }
@@ -40,7 +41,7 @@ export function ChatBar({ ready }: { ready: boolean }): ReactNode {
       <NewChatButton />
       <ViewBarButton ready={ready} />
       <Dropdown label="More" style={BAR_ICON_PRESS} items={[{ label: 'Scheduled', icon: 'clock', onSelect: () => { go({ kind: 'org-scheduled' }); } }]}>
-        {(lit: boolean) => <BarIcon name="dotsVertical" lit={lit} />}
+        {(lit: boolean) => <ShellIcon name="dotsVertical" lit={lit} />}
       </Dropdown>
     </>
   );

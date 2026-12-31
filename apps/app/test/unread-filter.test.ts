@@ -52,7 +52,7 @@ replace('discussions/ChatRow', { ChatRow: ({ chat }) => chat.id + ' ' });
 replace('discussions/ChatViewMenu', { ViewOptions: ({ saved, children }) => children(saved, none, null) });
 replace('discussions/PhoneChatTop', { ChatBar: none, ChatSearchField: () => 'field ', OtherMatches: ({ query, listed }) => 'more for ' + query + ' than ' + listed.length });
 replace('shell/ListPane', { PaneScroll: wrap });
-replace('shell/PhonePane', { PhonePane: wrap, BAR_GAP: 0, BAR_ICON_PRESS: {}, BarIcon: ({ name }) => name + ' ' });
+replace('shell/PhonePane', { PhonePane: wrap, BAR_GAP: 0, BAR_ICON_PRESS: {} });
 replace('board/Board', { Board: none, BoardSkeleton: none });
 mock.module('./src/lib/use-now.js', () => ({ useNow: () => 1 }));
 let chats = [];
@@ -114,12 +114,12 @@ assert.equal(readItem('metro.chats.search'), null);
 `);
 });
 
-test('a wide screen has a search button instead of the field, and a search typed on a narrow one never narrows its list', () => {
+test('a wide screen has no search field in its list, and a search typed on a narrow one never narrows its list', () => {
   run(`
 globalThis.wide = true;
 const list = [chat('plan', null, true), chat('two')];
 installTestAccount();
 setChatSearch('PLAN');
-assert.equal(shows(list), 'search Pinned plan Recent two');
+assert.equal(shows(list), 'Pinned plan Recent two');
 `);
 });

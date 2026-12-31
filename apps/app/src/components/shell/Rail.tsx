@@ -12,6 +12,7 @@ import { hideRailTip, sideTip } from './RailTip.js';
 import { TabIcon } from './TabIcon.js';
 import { useWaitingTotal } from '../../lib/agent-status.js';
 import { useBoardShown } from '../../lib/board-shown.js';
+import { openJump } from '../../lib/jump-store.js';
 import { toggleListPane, useListPaneOpen } from '../../lib/list-pane-open.js';
 import { useUnreadNews } from '../../lib/news.js';
 import { type RailTab, railTabOf } from '../../lib/shell-sections.js';
@@ -35,6 +36,14 @@ function RailLink({ label, icon, to, active, count }: { label: string; icon: Ico
   );
 }
 
+function RailButton({ label, icon, onPress }: { label: string; icon: IconName; onPress: () => void }): ReactNode {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} style={BUTTON} onPress={() => { hideRailTip(); onPress(); }} {...sideTip(label)}>
+      <TabIcon icon={icon} active={false} />
+    </Pressable>
+  );
+}
+
 function RailLinks({ tab }: { tab: RailTab }): ReactNode {
   const board = useBoardShown();
   const unread = useUnreadChats();
@@ -43,6 +52,7 @@ function RailLinks({ tab }: { tab: RailTab }): ReactNode {
   return (
     <>
       <RailLink label={board ? 'Board' : 'Chats'} icon={board ? 'board' : 'chat'} to={{ kind: 'chat-home' }} active={tab === 'chats'} count={unread} />
+      <RailButton label="Search" icon="search" onPress={openJump} />
       <RailLink label="Contacts" icon="users" to={{ kind: 'servers' }} active={tab === 'agents'} count={waiting} />
       <RailLink label="Settings" icon="cog" to={{ kind: 'machines' }} active={tab === 'settings'} count={changes} />
     </>
@@ -51,11 +61,7 @@ function RailLinks({ tab }: { tab: RailTab }): ReactNode {
 
 function ListToggle(): ReactNode {
   const label = useListPaneOpen() ? 'Close sidebar' : 'Open sidebar';
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} style={BUTTON} onPress={() => { hideRailTip(); toggleListPane(); }} {...sideTip(label)}>
-      <TabIcon icon="sidebarLeft" active={false} />
-    </Pressable>
-  );
+  return <RailButton label={label} icon="sidebarLeft" onPress={toggleListPane} />;
 }
 
 export function Rail({ selection, bare, closes, onLock }: { selection: Selection; bare: boolean; closes: boolean; onLock: () => void }): ReactNode {

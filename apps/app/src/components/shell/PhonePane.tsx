@@ -4,11 +4,11 @@ import { Defs, LinearGradient, Rect, Stop, Svg } from 'react-native-svg';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { Icon, type IconName } from '../Icon.js';
 import { RouteLink } from '../RouteLink.js';
 import { useHover } from '../ui/hover.js';
-import { ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
+import { PANE_GUTTER } from '../ui/sizes.js';
 import { PaneScroll } from './ListPane.js';
+import { ShellIcon } from './ShellIcon.js';
 import { belowBanner, webOnly } from '../../lib/style.js';
 
 const BAR_HEIGHT = 52;
@@ -25,11 +25,6 @@ const styles = StyleSheet.create({
 });
 
 export const BAR_ICON_PRESS = { padding: TOUCH, margin: -TOUCH } as const;
-
-export function BarIcon({ name, lit }: { name: IconName; lit: boolean }): ReactNode {
-  const palette = useKitPalette();
-  return <Icon name={name} size={ICON_SIZE.lg} color={lit ? palette.link : palette.text} />;
-}
 
 function BarFade({ top = 0 }: { top?: number }): ReactNode {
   const { bg } = useKitPalette();
@@ -68,7 +63,7 @@ export function PhoneBackBar({ to, label }: { to: string; label: string }): Reac
     <Column background={bg} style={PINNED}>
       <Row height={BAR_HEIGHT} align="stretch">
         <RouteLink to={to} label={label} style={styles.back} {...hover}>
-          <BarIcon name="arrowLeft" lit={lit} />
+          <ShellIcon name="arrowLeft" lit={lit} />
         </RouteLink>
       </Row>
       <BarFade top={BAR_HEIGHT} />

@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -14,8 +14,7 @@ import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { side } from '../ui/edges.js';
 import { CHAT_TOP_BAR, PANE_GUTTER } from '../ui/sizes.js';
 import { PaneScroll } from '../shell/ListPane.js';
-import { BAR_GAP, BAR_ICON_PRESS, BarIcon, PhonePane } from '../shell/PhonePane.js';
-import { hideRailTip, underTip } from '../shell/RailTip.js';
+import { BAR_GAP, PhonePane } from '../shell/PhonePane.js';
 import { matchingChats } from '../jump/jump-entries.js';
 import { ChatBar, ChatSearchField, OtherMatches } from './PhoneChatTop.js';
 import { ChatLine, type RowContext, useRowContext } from './ChatLine.js';
@@ -30,7 +29,6 @@ import { isBoard, shownView, withBoard } from '../../lib/chat-board.js';
 import { useChatSearch } from '../../lib/chat-search.js';
 import { chatListSections, type ChatListSection } from '../../lib/chat-groups.js';
 import { useChatsQuery, useChatViewQuery, useTagOptionsQuery } from '../../lib/chat-queries.js';
-import { openJump } from '../../lib/jump-store.js';
 import { tokensOf } from '../../lib/jump.js';
 import { useKeptUnread } from '../../lib/kept-unread.js';
 import { toggleChatSection, useCollapsedSections } from '../../lib/chat-sections.js';
@@ -183,17 +181,6 @@ function Body({ view, pending, children }: { view: ListView | null; pending: Rea
   return data === undefined || view === null ? pending : children(data);
 }
 
-function SearchButton(): ReactNode {
-  const [lit, hover] = useHover();
-  const tip = underTip('Search');
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Search" style={BAR_ICON_PRESS} onPress={() => { hideRailTip(); openJump(); }}
-      onHoverIn={(event) => { hover.onHoverIn(); tip.onHoverIn(event); }} onHoverOut={() => { hover.onHoverOut(); tip.onHoverOut(); }}>
-      <BarIcon name="search" lit={lit} />
-    </Pressable>
-  );
-}
-
 interface FrameProps {
   query: string;
   ready: boolean;
@@ -212,9 +199,8 @@ function ChatsFrame({ query, ready, fixed, children }: FrameProps): ReactNode {
     );
   return (
     <Column weight={1} minHeight={0}>
-      <Row height={CHAT_TOP_BAR} align="center" justify="spaceBetween" padding={{ x: PANE_GUTTER }} surface="toolbar" border={{ bottom: side(palette.border) }}>
-        <SearchButton />
-        <Row align="center" gap={BAR_GAP}><ChatBar ready={ready} /></Row>
+      <Row height={CHAT_TOP_BAR} align="center" justify="end" gap={BAR_GAP} padding={{ x: PANE_GUTTER }} surface="toolbar" border={{ bottom: side(palette.border) }}>
+        <ChatBar ready={ready} />
       </Row>
       {fixed ? children : <PaneScroll top={LIST_TOP}>{children}</PaneScroll>}
     </Column>

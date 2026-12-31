@@ -7,7 +7,8 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { CHAT_LIST_FIELDS, CHAT_SORT_DIRECTIONS, CHAT_SORT_KEYS, type ChatListView, type ChatSortBy, type ChatSortDirection } from '@metro-labs/core/chat-tags';
 import { DropdownPanels, DropdownTrigger, type MenuPosition, type MenuSide } from '../Dropdown.js';
 import { type IconName } from '../Icon.js';
-import { BAR_ICON_PRESS, BarIcon } from '../shell/PhonePane.js';
+import { BAR_ICON_PRESS } from '../shell/PhonePane.js';
+import { ShellIcon } from '../shell/ShellIcon.js';
 import { PANE_GUTTER } from '../ui/sizes.js';
 import { ChatFilterMenu } from './ChatFilterMenu.js';
 import { CHAT_FIELD_ICONS } from './ChatRowFields.js';
@@ -168,7 +169,7 @@ export function ViewBarButton({ ready }: { ready: boolean }): ReactNode {
   if (controls === null) return null;
   return (
     <DropdownTrigger label={buttonLabel(controls.count)} style={BAR_ICON_PRESS} opened={controls.opened} onOpen={(at) => { if (ready) controls.open(at); }}>
-      {(lit: boolean) => <BarIcon name="sliders" lit={lit} />}
+      {(lit: boolean) => <ShellIcon name="sliders" lit={lit} />}
     </DropdownTrigger>
   );
 }
