@@ -1,7 +1,5 @@
 import type { IncomingMessage } from 'node:http';
 
-export const WEBHOOK_BODY_MAX = 25 * 1024 * 1024;
-
 export class BodyTooLargeError extends Error {
   constructor(readonly limit: number) {
     super(`request body exceeds ${limit} bytes`);

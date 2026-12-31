@@ -60,10 +60,10 @@ const numbers: Record<string, unknown> = { route: REAL ? 'anthropic API key rout
 async function ask(name: string, text: string): Promise<void> {
   const before = marks();
   const at = h.now();
-  h.chat(h.LESS, text);
-  await h.until(`${name} answer`, () => h.sendsOn(h.LINE, at).length > 0, 180_000);
-  numbers[`${name}_answer_ms`] = (h.sendsOn(h.LINE, at)[0]?.t ?? 0) - at;
-  numbers[`${name}_answer`] = h.sendsOn(h.LINE, at)[0]?.args.text;
+  h.chat(text);
+  await h.until(`${name} answer`, () => h.answersSince(at).length > 0, 180_000);
+  numbers[`${name}_answer_ms`] = (h.answersSince(at)[0]?.t ?? 0) - at;
+  numbers[`${name}_answer`] = h.answersSince(at)[0]?.text;
   await h.until(`${name} turn end`, () => h.turnsSince(at) > 0);
   numbers[`${name}_upstream`] = seenSince(before.mark, before.counts);
 }
@@ -81,11 +81,11 @@ const modelsUsed = (): string[] => [...new Set(h.events.filter((e) => e.kind ===
 async function delegate(name: string): Promise<void> {
   const at = h.now();
   const before = marks();
-  h.chat(h.LESS, 'DELEGATE: have a background worker compute 17 times 23, then post the result here in one line.');
+  h.chat('DELEGATE: have a background worker compute 17 times 23, then post the result here in one line.');
   await h.until(`${name} done`, () => h.events.some((e) => e.t >= at && e.kind === 'task_notification'), 300_000);
-  await h.until(`${name} relayed`, () => h.sendsOn(h.LINE, at).length > 0, 120_000);
+  await h.until(`${name} relayed`, () => h.answersSince(at).length > 0, 120_000);
   numbers[`${name}_upstream`] = seenSince(before.mark, before.counts);
-  numbers[`${name}_relayed`] = h.sendsOn(h.LINE, at).at(-1)?.args.text;
+  numbers[`${name}_relayed`] = h.answersSince(at).at(-1)?.text;
   await h.settled();
 }
 

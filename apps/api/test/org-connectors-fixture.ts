@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { OwnerTickets } from '../src/agents/tickets.ts';
 import { handleConnectorsApiRequest, type ConnectorsApiDeps } from '../src/connectors/api.ts';
 import { accessReader } from '../src/roles/access.ts';

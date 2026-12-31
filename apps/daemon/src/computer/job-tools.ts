@@ -1,4 +1,4 @@
-import type { ToolResult } from '@metro-labs/core/stations/types';
+import type { ToolResult } from '@metro-labs/core/tool';
 import { errResult, ok } from '../mcp/ctx.js';
 import type { ComputerHost } from './host.js';
 import { JOBS_LIVE_MAX, type JobState } from './jobs.js';

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { discoverPublicOAuth, OAuthResourceRequired } from '../src/connector-resource.js';
 import { parsePublicConnectorUrl, publicOAuthResource } from '../src/connector-public-url.js';
 

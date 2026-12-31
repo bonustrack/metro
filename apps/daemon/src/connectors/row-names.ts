@@ -5,14 +5,12 @@ import { agentCall, agentKeyMissing, enrolledKey, type MetroApi } from './metro-
 
 const SESSION_PATH = '/api/agents/session';
 const EVERY_MS = 15 * 60_000;
-const NAME_MAX = 120;
 
 export interface RowNames {
   server: string;
   organization: string;
   organizationSlug: string | null;
   agentSlug: string | null;
-  agentName: string | null;
 }
 
 export interface RowNamesDeps {
@@ -33,15 +31,9 @@ export const rowNames = (): RowNames | null => kept;
 
 const slugOf = (raw: unknown): string | null => (typeof raw === 'string' && isSlugSegment(raw) ? raw : null);
 
-function nameOf(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null;
-  const name = raw.replace(/[\p{Cc}\s]+/gu, ' ').trim().slice(0, NAME_MAX).trim();
-  return name === '' ? null : name;
-}
-
 function rowNamesOf(answer: Record<string, unknown>, expected: Expected): RowNames | null {
   if (answer.server !== expected.server || answer.organization !== expected.organization || answer.keyId !== expected.keyId) return null;
-  return { server: expected.server, organization: expected.organization, organizationSlug: slugOf(answer.organizationSlug), agentSlug: slugOf(answer.agentSlug), agentName: nameOf(answer.agentName) };
+  return { server: expected.server, organization: expected.organization, organizationSlug: slugOf(answer.organizationSlug), agentSlug: slugOf(answer.agentSlug) };
 }
 
 export function noteRowNames(answer: Record<string, unknown>, expected: Expected): void {

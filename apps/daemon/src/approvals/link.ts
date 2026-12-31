@@ -1,14 +1,10 @@
 import { log } from '@metro-labs/core/log';
 import { APP_ORIGIN, appOriginOf, approvalLink, type ApprovalAgent } from '@metro-labs/http/approval-rules';
 
-export interface ApprovalRow extends ApprovalAgent {
-  name?: string | null;
-}
-
-let where = (): ApprovalRow => ({ owner: null, agent: null });
+let where = (): ApprovalAgent => ({ owner: null, agent: null });
 let origin: string | undefined;
 
-export function setApprovalAgent(next: () => ApprovalRow): void {
+export function setApprovalAgent(next: () => ApprovalAgent): void {
   where = next;
 }
 
@@ -22,8 +18,6 @@ function appOrigin(): string {
 
 export const approvalLinkOf = (id: string): string => approvalLink(appOrigin(), where(), id);
 
-export const approvalAgentName = (): string | null => where().name ?? null;
-
 export interface EnrolledRow {
   server: string;
   organization: string;
@@ -32,7 +26,6 @@ export interface EnrolledRow {
 export interface RowNamesOf extends EnrolledRow {
   organizationSlug: string | null;
   agentSlug: string | null;
-  agentName: string | null;
 }
 
 const enrolledAgent = (owner: string | null, enrolled: EnrolledRow | null | undefined): string | null =>
@@ -43,9 +36,9 @@ function namesOf(owner: string | null, agent: string | null, names: RowNamesOf |
   return names.server === agent && names.organization === owner ? names : null;
 }
 
-export function approvalAgentOf(owner: string | null, enrolled: EnrolledRow | null | undefined, names?: RowNamesOf | null): ApprovalRow {
+export function approvalAgentOf(owner: string | null, enrolled: EnrolledRow | null | undefined, names?: RowNamesOf | null): ApprovalAgent {
   const agent = enrolledAgent(owner, enrolled);
   const named = namesOf(owner, agent, names);
   if (named === null) return { owner, agent };
-  return { owner, agent, ownerSlug: named.organizationSlug, agentSlug: named.agentSlug, name: named.agentName };
+  return { owner, agent, ownerSlug: named.organizationSlug, agentSlug: named.agentSlug };
 }

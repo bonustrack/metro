@@ -1,4 +1,4 @@
-import type { ToolGroup } from '@metro-labs/core/stations/types';
+import type { ToolGroup } from '@metro-labs/core/tool';
 
 export interface ToolDef {
   name: string;

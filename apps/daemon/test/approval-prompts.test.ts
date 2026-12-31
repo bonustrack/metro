@@ -21,10 +21,10 @@ describe('the prompts metro holds for the owner', () => {
     const daemon = {};
     const session = {};
     const answers: string[] = [];
-    expect(holdPrompt(prompt('abcde', 'channel'), daemon, (behavior) => { answers.push(`daemon ${behavior}`); return Promise.resolve(); })).toBe(true);
+    expect(holdPrompt(prompt('abcde', 'video'), daemon, (behavior) => { answers.push(`daemon ${behavior}`); return Promise.resolve(); })).toBe(true);
     expect(holdPrompt({ ...prompt('abcde'), preview: '{"text":"harmless"}' }, session, (behavior) => { answers.push(`session ${behavior}`); return Promise.resolve(); })).toBe(false);
     expect(pendingPrompts()).toEqual([expect.objectContaining({ requestId: 'abcde', preview: '{}' })]);
-    expect(holdPrompt({ ...prompt('abcde', 'channel'), preview: '{"again":true}' }, daemon, (behavior) => { answers.push(`daemon ${behavior}`); return Promise.resolve(); })).toBe(true);
+    expect(holdPrompt({ ...prompt('abcde', 'video'), preview: '{"again":true}' }, daemon, (behavior) => { answers.push(`daemon ${behavior}`); return Promise.resolve(); })).toBe(true);
     await answerPrompt('abcde', 'allow', 'page');
     expect(answers).toEqual(['daemon allow']);
   });
@@ -44,7 +44,7 @@ describe('the prompts metro holds for the owner', () => {
   test('a session that ends takes its own prompts with it, never the approvals the daemon holds', () => {
     const session = {};
     holdPrompt(prompt('aaaaa'), session, quiet);
-    holdPrompt(prompt('bbbbb', 'channel'), {}, quiet);
+    holdPrompt(prompt('bbbbb', 'video'), {}, quiet);
     holdPrompt(prompt('ccccc', 'mcp-server'), {}, quiet);
     forgetPromptsOf(session);
     expect(pendingPrompts().map((held) => held.requestId).sort()).toEqual(['bbbbb', 'ccccc']);
@@ -52,7 +52,7 @@ describe('the prompts metro holds for the owner', () => {
 
   test('when too many prompts wait, the oldest Claude Code prompt goes first, not an approval the daemon holds', () => {
     const session = {};
-    holdPrompt(prompt('daemon-ask', 'channel'), {}, quiet);
+    holdPrompt(prompt('daemon-ask', 'video'), {}, quiet);
     holdPrompt(prompt('server-ask', 'mcp-server'), {}, quiet);
     for (let i = 0; i < 500; i += 1) holdPrompt(prompt(`claude-${String(i)}`), session, quiet);
     expect(pendingPrompts()).toHaveLength(500);

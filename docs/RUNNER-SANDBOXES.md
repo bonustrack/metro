@@ -74,7 +74,7 @@ What the test showed beyond the table:
 
 ```
 agent sandbox (gVisor, today's box)            runner sandbox (gVisor, one per agent)
-  metro daemon: channels, trains, approvals      runner service: turns in, lines out
+  metro daemon: events, chats, approvals         runner service: turns in, lines out
   /mcp: metro tools + computer tools    <------  Claude Code, Codex, agy: one image
     (bash, files, jobs) run as the agent         their own machine tools off
   the agent's files (/home/agent)                agy's Google login, nothing else
@@ -119,8 +119,9 @@ agent sandbox (gVisor, today's box)            runner sandbox (gVisor, one per a
    because they need nothing on the machine. Codex keeps its plan tool and web search; `agy` keeps
    its pure tools once their registry names are known. The guard stays.
 8. **What moves, one surface at a time**: metro.box chats first, then the main session (`metro
-   agent` and the session watcher), then the memory routine. Channels, trains and voice calls stay
-   in the agent's sandbox. There is no runner switch (`docs/rules/REMOVED.md`): a surface moves
+   agent` and the session watcher), then the memory routine. Connector
+   events reach the daemon in the agent's sandbox, as channels, trains and voice calls did until they
+   were removed. There is no runner switch (`docs/rules/REMOVED.md`): a surface moves
    when it is proven, and its old path is removed then, never kept behind a setting.
 
 ## Faster, as free, no tool lost (Less, 2026-12-19)
@@ -298,8 +299,8 @@ below works.
   `unknown tool: <name>`, as for a name Metro does not know, and so does `apply_patch` in a session
   that is not Codex's. Today's runner, chats and side sessions send no such header, so nothing
   changes for any agent.
-- **No channel rule**: they are in `UNGATED` (no station, no account, no `approval` field) and skip
-  the scope check and the policy gate, since no station or account is involved. Groups:
+- **No rule and no approval on the box**: the daemon applies none to its own tools
+  (`docs/rules/TOOL-POLICIES.md`). Groups:
   `read_file`, `glob`, `grep` and `bash_output` are read; `bash`, `bash_kill`, `write_file`,
   `edit_file` and `apply_patch` are write, `bash` and `bash_kill` destructive.
 - **Reads at the same time, checked**: the read tools publish `readOnlyHint: true`, the runner's
@@ -393,9 +394,9 @@ measurements below, on one test agent.
 
 - **A job's end reaches its session**: the runner's MCP session names its turn stream (a header),
   so when a background job ends the daemon sends a `job` line on that stream, and the runner
-  service hands it to the session as a message, the way the main runner hands it channel
-  messages. With `bash_output`'s wait, the model never polls.
-- **`web_fetch`**: a computer tool that fetches a page as the agent (`curl`, like a `send` by url)
+  service hands it to the session as a message, the way the main runner hands it connector
+  events. With `bash_output`'s wait, the model never polls.
+- **`web_fetch`**: a computer tool that fetches a page as the agent (`curl`)
   and answers it as text, cut to a size. It replaces WebFetch, which the runner sandbox cannot
   run with no internet.
 
@@ -1041,8 +1042,8 @@ Less's report: an agent in a Codex chat said it could not send a picture, while 
 could. Decision 7 says no tool is lost, so Codex and `agy` chats get `share_file`, `rename_chat`
 and `chat_tags` (Less: "All three, one way").
 
-- **The daemon serves them** on `/mcp` (`apps/daemon/src/mcp/chat-tools.ts`), listed, always
-  loaded and `UNGATED`, only in a chat session whose `x-metro-computer` is `codex` or `agy`
+- **The daemon serves them** on `/mcp` (`apps/daemon/src/mcp/chat-tools.ts`), listed and always
+  loaded, only in a chat session whose `x-metro-computer` is `codex` or `agy`
   (`servesChatTools` in `@metro-labs/core/chat-tools`) and that names its turn stream. A Claude
   chat sends `base` and keeps its own in-process tools; a call there is an unknown tool. Codex and
   `agy` reach them through the `metro` server they already use, so one build covers both.

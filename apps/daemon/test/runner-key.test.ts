@@ -8,10 +8,6 @@ import { agentIdForKey, setKeyMap, setRunnerKey } from '../src/agents/keys.ts';
 import { authenticate } from '../src/mcp/request-identity.ts';
 import { boxGatewayHandler } from '../src/gateway/relay.ts';
 import { viewFiles } from '../src/agent-user/view.ts';
-import { localSessionApis } from '../src/routes/local-mode.ts';
-import { handleSessionApis } from '../src/routes/session-apis.ts';
-import { localCreateAgent, setLocalOwner } from '../src/agents/file-admin.ts';
-import { auth } from './identity-helper.ts';
 import { keepEnv } from './env.ts';
 import { serve, serveApi, type Served } from './serve.ts';
 
@@ -133,32 +129,5 @@ describe('the runner key never leaves Metro', () => {
     expect(view.has(RUNNER_KEY_FILE)).toBe(true);
     expect(view.get(RUNNER_KEY_FILE)).toBeNull();
     expect([...view.values()].join('\n')).not.toContain(key);
-  });
-
-  test('the bundle of the agent does not carry it', async () => {
-    const restore = keepEnv('METRO_AGENTS_DIR');
-    const dir = fresh();
-    process.env.METRO_AGENTS_DIR = dir;
-    const owner = 'org_01TESTOWNER000000';
-    setLocalOwner(owner, dir);
-    const made = await localCreateAgent('Tony', dir);
-    const key = ensureRunnerKey(dir);
-    const apis = localSessionApis({
-      syncStations: () => Promise.resolve(),
-      restart: () => undefined,
-      stop: () => undefined,
-      gatherAccounts: () => Promise.resolve({ accounts: {}, unavailable: [] }),
-      capabilities: () => ({}),
-      prepareAccount: () => Promise.resolve({ config: {}, identity: {} }),
-    });
-    const server = await serveApi((request, res) => handleSessionApis(request, res, apis));
-    try {
-      const res = await fetch(`${server.base}/api/agents/${made.id}/bundle`, { headers: { authorization: await auth(owner) } });
-      expect(res.status).toBe(200);
-      expect(await res.text()).not.toContain(key);
-    } finally {
-      await server.close();
-      restore();
-    }
   });
 });

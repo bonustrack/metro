@@ -155,16 +155,12 @@ export class McpServerLink {
 
 let active: McpServerLink | null = null;
 
-export interface McpServerWatch {
-  owner: () => string | null;
-  hold: HoldApproval;
-  registered?: () => void;
-}
+export type McpServerWatch = Pick<McpLinkDeps, 'owner' | 'hold' | 'registered' | 'timing'>;
 
 export function watchMcpServer(watch: McpServerWatch, env: NodeJS.ProcessEnv = process.env): boolean {
   const url = mcpServerUrl(env);
   if (url === null || active !== null) return false;
-  active = new McpServerLink({ url, owner: watch.owner, key: () => readAgentKey(), dir: agentsDir, hold: watch.hold, ...(watch.registered === undefined ? {} : { registered: watch.registered }) });
+  active = new McpServerLink({ url, key: () => readAgentKey(), dir: agentsDir, ...watch });
   active.start();
   log.info({ server: url }, 'mcp-server: connector approvals relay from this server once the agent is enrolled');
   return true;

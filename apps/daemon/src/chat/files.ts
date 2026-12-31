@@ -16,6 +16,9 @@ const SIDECAR_MAX = 4096;
 const PATH_MAX = 4096;
 const DRAIN_MAX = 2 * CHAT_FILE_MAX;
 const EMPTY_FOLDER_MINUTES = 10;
+const KEPT_MS = 7 * 24 * 60 * 60_000;
+const KEPT_MAX_BYTES = 2048 * 1024 * 1024;
+const SWEEP_MS = 10 * 60_000;
 const NO_HOME = 'This box has no agent user to keep chat files, so nothing is kept. Reinstall Metro on this box, then try again.';
 const SIDECAR = '.meta.json';
 const EXT_RE = /^[a-z0-9]{1,10}$/;
@@ -245,11 +248,11 @@ export class ChatFiles {
   }
 }
 
-export function startChatFileReaper(files: ChatFiles, ttlMs: () => number, maxBytes: () => number, everyMs: number): void {
+export function startChatFileReaper(files: ChatFiles): void {
   files.clearEphemeral();
   const run = (): void => {
     files
-      .sweep(ttlMs(), maxBytes())
+      .sweep(KEPT_MS, KEPT_MAX_BYTES)
       .then((removed) => {
         if (removed > 0) log.info({ removed }, 'chat: old chat files were removed');
       })
@@ -258,5 +261,5 @@ export function startChatFileReaper(files: ChatFiles, ttlMs: () => number, maxBy
       });
   };
   run();
-  setInterval(run, everyMs).unref?.();
+  setInterval(run, SWEEP_MS).unref?.();
 }

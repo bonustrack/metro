@@ -10,7 +10,7 @@ export interface FakeRelay {
   notifs: Notif[];
 }
 
-export function makeRelay(stations: string[], notify: (n: Notif) => Promise<void> = () => Promise.resolve()): FakeRelay {
+export function makeRelay(notify: (n: Notif) => Promise<void> = () => Promise.resolve()): FakeRelay {
   const notifs: Notif[] = [];
   const relay = new InboundRelay({
     mcp: {
@@ -20,8 +20,6 @@ export function makeRelay(stations: string[], notify: (n: Notif) => Promise<void
       },
     } as never,
     log: () => undefined,
-    getStations: () => new Set(stations),
-    senderAllowed: () => true,
   });
   return { relay, notifs };
 }

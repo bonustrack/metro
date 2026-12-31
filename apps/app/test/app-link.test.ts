@@ -7,8 +7,9 @@ import { configurePlatform, memoryKeyValue } from '@metro-labs/client/platform';
 import { routeHash, routeSelection } from '@metro-labs/client/route';
 import type { Selection } from '@metro-labs/client/selection';
 import { Line } from '@metro-labs/core/lines';
-import { RETIRED_STATIONS, STATIONS } from '@metro-labs/core/station-names';
 import { linkHash } from '../src/lib/app-link.ts';
+
+const OLD_LINES = ['xmtp', 'telegram-bot', 'telegram', 'discord-bot', 'whatsapp', 'threema', 'webhook', 'outlook', 'gmail'];
 
 const cwd = fileURLToPath(new URL('..', import.meta.url));
 const ID = 'chat0000001';
@@ -56,11 +57,9 @@ describe('a link of the app opens the page metro.box has at the same address', (
 describe('a link that is not a page', () => {
   test('a channel line address opens home, whatever its station', () => {
     const lines = [
-      Line.webhook('hook1'),
-      Line.telegram('telegram-bot', 'a1', -100123, 7),
-      Line.telegram('telegram', 'a1', 42),
+      'metro://telegram-bot/a1/-100123/7',
       Line.connector(AGENT, ID),
-      ...[...STATIONS, ...RETIRED_STATIONS, 'metro', 'claude', 'user', 'attachment'].map((station) => `metro://${station}/a1/0123456789abcdef`),
+      ...[...OLD_LINES, 'metro', 'claude', 'user', 'attachment'].map((station) => `metro://${station}/a1/0123456789abcdef`),
       'metro://whatsapp/a1/41790000000@s.whatsapp.net',
       'metro://user',
     ];

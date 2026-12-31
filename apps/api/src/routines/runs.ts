@@ -1,7 +1,7 @@
 import { newId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
 import { nextRun, ROUTINE_RUNS_KEPT, routineRuleOf, type RoutineRule } from '@metro-labs/core/routine';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { mayUseAgent } from '@metro-labs/connectors/db/agent-access';
 import { membershipOf } from '@metro-labs/connectors/db/member-tokens';
 import { openSecret, sealSecret } from '@metro-labs/connectors/secrets';

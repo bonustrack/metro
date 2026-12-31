@@ -1,6 +1,6 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { log } from '@metro-labs/core/log';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { EXPO_PUSH_URL, MEMBERS_TTL_MS, PUSH_BATCH_MAX, PushSender, type PushNote } from '../src/push/sender.ts';
 
 const OWNER = 'org_01TESTOWNER000000';

@@ -84,23 +84,6 @@ function startTailStream(
   req.on('error', cleanup);
 }
 
-function routeApi(
-  req: IncomingMessage,
-  res: ServerResponse,
-  path: string,
-  allowed: Set<string>,
-): void {
-  if (path === '/api/tail') {
-    if (req.method !== 'GET') {
-      sendJson(res, req, 405, { error: 'method not allowed' });
-      return;
-    }
-    startTailStream(req, res, allowed);
-    return;
-  }
-  sendJson(res, req, 404, { error: 'not found' });
-}
-
 function preflight(req: IncomingMessage, res: ServerResponse): boolean {
   if (!hasAnyKey()) {
     sendJson(res, req, 404, { error: 'not found' });
@@ -120,11 +103,16 @@ export function handleMonitorRequest(
   const path = (req.url ?? '').split('?', 2)[0] ?? '';
   if (!path.startsWith('/api/')) return false;
   if (preflight(req, res)) return true;
+  if (path !== '/api/tail') {
+    sendJson(res, req, 404, { error: 'not found' });
+    return true;
+  }
   const identity = authenticate(req);
   if (!identity) {
     sendJson(res, req, 401, { error: 'unauthorized' });
     return true;
   }
-  routeApi(req, res, path, allowedAgents(identity));
+  if (req.method === 'GET') startTailStream(req, res, allowedAgents(identity));
+  else sendJson(res, req, 405, { error: 'method not allowed' });
   return true;
 }

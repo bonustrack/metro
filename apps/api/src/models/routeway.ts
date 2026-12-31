@@ -1,5 +1,5 @@
 import { errMsg, log } from '@metro-labs/core/log';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { ApiError } from '@metro-labs/http/api-error';
 import { headers, isJson, ROUTEWAY_API } from '@metro-labs/connectors/model-lists';
 

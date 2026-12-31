@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { localAgent, localDaemonUp, localStations } from '../src/local.ts';
+import { localAgent, localDaemonUp } from '../src/local.ts';
 
 const KEEP = { dir: process.env.METRO_AGENTS_DIR, port: process.env.METRO_WEBHOOK_PORT };
 let dir = '';
@@ -41,11 +41,9 @@ afterAll(() => {
 });
 
 describe('the agents a local daemon owns, as the CLI sees them', () => {
-  test('the agent.json carries the id, key and stations, and a broken one is no agent', () => {
+  test('the agent.json carries the id and key, and a broken one is no agent', () => {
     expect(localAgent(fixed)).toEqual({ id: 'agentOnly001', key: `mk_${'f'.repeat(43)}` });
-    expect(localStations(fixed)).toEqual(['xmtp']);
     expect(localAgent(dir)).toBeNull();
-    expect(localStations(dir)).toEqual([]);
   });
 
   test('the local daemon is detected', async () => {

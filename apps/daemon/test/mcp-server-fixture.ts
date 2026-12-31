@@ -6,7 +6,6 @@ import { readBodyBytes } from '@metro-labs/http/api-http';
 import { agentKeyId, agentSignatureValid, readAgentProof } from '@metro-labs/http/agent-signature';
 import type { McpApproval, McpConnectorEvent } from '@metro-labs/http/mcp-server-protocol';
 import { McpEventLink, type EventTiming, type TakeEvent } from '../src/mcp-server/event-link.ts';
-
 import { McpServerLink, type HoldApproval, type McpTiming } from '../src/mcp-server/link.ts';
 import { readAgentKey } from '../src/connectors/agent-key.ts';
 import { registerToolHandlers } from '../src/mcp/tool-dispatch.ts';
@@ -47,7 +46,7 @@ function send(res: ServerResponse, status: number, body: unknown): void {
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 async function answerOf(fake: FakeMcpServer, path: string, body: Record<string, unknown>): Promise<Reply> {
-  if (path === '/v1/token') return { status: 200, body: { ok: true } };
+  if (path === '/v1/token' || path === '/v1/approvals/say') return { status: 200, body: { ok: true } };
   if (path === '/v1/approvals') {
     if (fake.pending.length === 0) await sleep(fake.holdMs);
     return { status: 200, body: { approvals: fake.pending } };

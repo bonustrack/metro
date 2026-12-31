@@ -23,8 +23,9 @@ Now:
 - Every connector call runs from mcp.metro.box. Credentials never leave Metro's servers.
 - The endpoint stays a plain MCP server: any MCP client holding a token can use it.
 
-Claude Code has one Metro server, `metro` (the daemon on the box: chats, channels, sending
-messages, and the two connector tools). Claude Code names the connector tools
+Claude Code has one Metro server, `metro` (the daemon on the box: the two connector tools,
+and its own tools for chats, workers, memory and the machine). Claude Code names the connector
+tools
 `mcp__metro__tool_search` and `mcp__metro__tool_call`.
 
 ## The agent's view
@@ -145,7 +146,7 @@ a box reads the tool list again after a save that worked. An organization admin'
 Allow / Ask / Block per connector, for Read, Write and each tool, at the organization and
 the agent level (the stricter wins). Read means the vendor marked the tool read-only;
 anything else is Write. mcp.metro.box reads the policies from the database on every call.
-The daemon applies no station policy to the two tools.
+The daemon applies no rule of its own to the two tools.
 
 - **Block**: hidden from `tool_search`; `tool_call` answers
   `Blocked by the owner's policy for <connector> (<tool>).` (a member key reads `your
@@ -157,13 +158,15 @@ The daemon applies no station policy to the two tools.
   post it there again or send a message only to say it waits, and give it only to someone outside
   that chat, or when no chat asked.
   mcp.metro.box records the request (tool, a digest of the arguments, a short preview)
-  and hands it to the agent's daemon, which posts the same link on the agent's last chat
-  line (`Approval needed: Lisa wants to run update_page on Notion.` then the link, never
-  the arguments; the connector name comes as `connectorName` on `/v1/approvals`) and lists it on the page. A call made with an access key is posted in no
+  and hands it to the agent's daemon, which lists it on the page (with the connector's name,
+  `connectorName` on `/v1/approvals`) and asks mcp.metro.box to post the same link in the last
+  connector chat that wrote to the agent (`POST /v1/approvals/say`, `say.ts`: `Approval needed:
+  Lisa wants to run update_page.` then the link, never the arguments). A call made with an access key
+  is posted in no
   chat (it belongs to whoever holds the key, not to the agent's conversations): it waits on
   the page only, and its `needs_approval` tells the caller to give the person the link. Since 2026-11-15 only metro.box answers it, by
   any member of the organization. The answer goes back to mcp.metro.box, and when the agent's own
-  session made the call (not an access key) the daemon tells the agent in its channel
+  session made the call (not an access key) the daemon tells the agent in its session
   (`Approved: notion.update_page (abcde)` or `Denied: …`). The agent
   then calls `tool_call` again with the same tool and arguments and `approval: "abcde"`.
   An approval works once, for exactly that tool and those arguments, within 10 minutes of
@@ -188,7 +191,7 @@ The daemon applies no station policy to the two tools.
   speed, and a failed write is one warning. **mcp.metro.box never calls Expo and never reads
   the members of an organization**: it is the service every agent and access key reaches, so
   it holds nothing that lists every user and organization. Agents with and without a
-  server get it. The Claude Code prompts and channel approvals a box asks itself do not
+  server get it. The Claude Code prompts and the videos a box asks about itself do not
   notify yet; the box will queue them through a signed api.metro.box route into the same
   outbox.
 - The agent can never approve its own call: answers come only from the daemon's signed
@@ -232,8 +235,8 @@ with a server or not, can have access keys.
   `mcp_approvals` rows and the `mcp_calls` activity; a key of an agent with a server works as
   that agent. Only the words differ: `initialize` answers instructions without the worker
   rule, and the `needs_approval` line of `tool_call` and of a result says where the owner
-  answers: on the agent's page on metro.box for an agent without a server, in chat and on the
-  agent's page for a key of an agent with a server, whose request goes through its daemon's
+  answers: on the agent's page on metro.box for an agent without a server, and on the
+  same page for a key of an agent with a server, whose request goes through its daemon's
   approval relay as any other. The request row records who made the call (`origin`: `box` for
   the daemon's MCP token, `key` with the access key's id in `token`, migration `0020`), and the
   daemon gets `origin` and the key's label: its chat prompt reads

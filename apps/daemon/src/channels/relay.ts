@@ -38,7 +38,7 @@ export class ChannelRelay {
   start(): () => void {
     if (this.ledger.startAt < 0) this.ledger.startAt = currentBusSeq();
     return subscribeEvents((event, busSeq) => {
-      this.enqueue(event, busSeq, false);
+      this.enqueue(event, busSeq);
     });
   }
 
@@ -59,10 +59,10 @@ export class ChannelRelay {
       'range',
       `${first.busSeq}..${last.busSeq}`,
     );
-    for (const b of missed) this.enqueue(b.event, b.busSeq, true);
+    for (const b of missed) this.enqueue(b.event, b.busSeq);
   }
 
-  private enqueue(event: MetroEvent, busSeq: number, replay: boolean): void {
+  private enqueue(event: MetroEvent, busSeq: number): void {
     const { delivered } = this.ledger;
     if (delivered.has(busSeq)) return;
     delivered.add(busSeq);
@@ -71,7 +71,7 @@ export class ChannelRelay {
       for (const s of delivered) if (s <= cutoff) delivered.delete(s);
     }
     this.chain = this.chain.then(() =>
-      this.deliver(event, busSeq, replay).catch((err: unknown) => {
+      this.deliver(event, busSeq).catch((err: unknown) => {
         this.deps.log(
           'relay: delivery step failed; chain kept alive',
           'busSeq',
@@ -95,11 +95,7 @@ export class ChannelRelay {
     );
   }
 
-  private async deliver(
-    event: MetroEvent,
-    busSeq: number,
-    replay: boolean,
-  ): Promise<void> {
+  private async deliver(event: MetroEvent, busSeq: number): Promise<void> {
     if (!this.deps.inScope(event.line)) {
       this.withhold(event, busSeq);
       return;
@@ -110,14 +106,9 @@ export class ChannelRelay {
       busSeq,
       'id',
       event.id,
-      'replay',
-      replay,
     );
     try {
-      await this.deps.relay.handleEvent(
-        event as unknown as Record<string, unknown>,
-        replay,
-      );
+      await this.deps.relay.handleEvent(event);
     } catch (err) {
       this.ledger.delivered.delete(busSeq);
       this.deps.log(

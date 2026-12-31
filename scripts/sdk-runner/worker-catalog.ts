@@ -70,18 +70,18 @@ const prompt = (choice: string): string => `EXACT ${choice}`;
 async function persistent(): Promise<void> {
   const agent = await h.boot(10_000_000);
   try {
-    h.chat(h.LESS, 'BROWSE WORKERS');
+    h.chat('BROWSE WORKERS');
     await h.until('a real worker_models result', () => seen.some((row) => row.searched), 20_000);
     assert(seen[0]?.catalog && !seen[0].searched && Object.keys(seen[0].workers).length === 0);
     await h.settled(500);
-    h.chat(h.LESS, prompt(`openrouter:${outside}`));
+    h.chat(prompt(`openrouter:${outside}`));
     await h.until('off-route worker', () => models(0).length === 1, 20_000);
     assert.deepEqual(models(0), [outside]);
     await h.settled(500);
     h.say('verified', { path: 'persistent', catalog: data.length, upstream: outside });
     data.push({ id: live, created: 2000 });
     now += 3_600_001;
-    h.chat(h.LESS, prompt(`openrouter:${live}`));
+    h.chat(prompt(`openrouter:${live}`));
     await h.until('new provider model on the same session', () => models(0).length === 2, 20_000);
     assert.deepEqual(models(0), [outside, live]);
     await h.settled(500);

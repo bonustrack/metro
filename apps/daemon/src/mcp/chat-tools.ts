@@ -23,7 +23,7 @@ import {
   type ToolAnswer,
 } from '@metro-labs/core/chat-tools';
 import { errMsg, log } from '@metro-labs/core/log';
-import type { ToolResult } from '@metro-labs/core/stations/types';
+import type { ToolResult } from '@metro-labs/core/tool';
 import { ApiError } from '@metro-labs/http/api-error';
 import { errResult, ok } from './ctx.js';
 import type { ToolDef } from './tool-def.js';

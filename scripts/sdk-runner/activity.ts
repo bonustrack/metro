@@ -43,11 +43,11 @@ const activity = new Activity(path);
 const agent = await h.boot(10_000_000, activity);
 try {
   const started = await waitFor((state) => state.mainPhase === 'idle');
-  h.chat(h.LESS, 'DELEGATE a background worker. PRIVATE-FIXTURE-CONTENT');
+  h.chat('DELEGATE a background worker. PRIVATE-FIXTURE-CONTENT');
   const running = await waitFor((state) => state.workers > 0 && state.tasks.some((task) => task.status === 'running'));
   const parallel = await waitFor((state) => state.mainPhase === 'idle' && state.workers > 0);
-  h.chat(h.LESS, 'Answer this chat while the worker runs.');
-  await h.until('chat during background work', () => h.sendsOn(h.LINE, 0).length > 0, 30_000);
+  h.chat('Answer this chat while the worker runs.');
+  await h.until('chat during background work', () => h.answersSince(0).length > 0, 30_000);
   const finished = await waitFor((state) => state.tasks.some((task) => task.status === 'completed') && state.workers === 0);
   assert.equal(running.sessionId, finished.sessionId);
   assert.ok(running.updatedAt > started.updatedAt);

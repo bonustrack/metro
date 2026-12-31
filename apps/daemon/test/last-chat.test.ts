@@ -2,25 +2,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { publishEvent } from '@metro-labs/core/events';
-import { createMetroMcp } from '../src/mcp/index.ts';
+import { randomUUID } from 'node:crypto';
 import { forgetLastChat, lastChat, noteLastChat, removeOldOwnerChat, setLastChatFile } from '../src/channels/last-chat.ts';
 import { viewFiles } from '../src/agent-user/view.ts';
-import { setKeyMap } from '../src/agents/keys.ts';
-import { setAgentMap, setAllowlistMap, setDisabledAccounts } from '../src/agents/map.ts';
-import { setTrainCallBackend } from '../src/stations/train-call.ts';
-import { forgetAllPrompts, pendingPrompts } from '../src/approvals/pending.ts';
-import { setApprovalAgent } from '../src/approvals/link.ts';
-import { initSession, mcpHeaders, msgOn, openGet, type GetStream } from './mcp-probe.ts';
-import { serve, type Served } from './serve.ts';
+import { asked, ChatsRig, FOREIGN_LINE, LINE, OTHER_LINE } from './chats-rig.ts';
 import { settle, waitFor } from './wait.ts';
-
-const AGENT = 'agent000001';
-const TOKEN = 'mk_last_chat';
-const TG = 'tb000000001';
-const LINE = `metro://telegram-bot/${TG}/-100777`;
-const OTHER_LINE = `metro://telegram-bot/${TG}/-100888`;
-const SENDER = `metro://telegram-bot/${TG}/user/111`;
 
 let dir = '';
 let file = '';
@@ -92,7 +78,7 @@ describe('the last chat file', () => {
 
 describe('the old owner chat file', () => {
   test('is removed at boot with its temp file, and nothing else is touched', () => {
-    writeFileSync(join(dir, 'approval-line.json'), JSON.stringify({ line: LINE, from: SENDER }));
+    writeFileSync(join(dir, 'approval-line.json'), JSON.stringify({ line: LINE }));
     writeFileSync(join(dir, 'approval-line.json.tmp-123'), '{');
     writeFileSync(join(dir, 'approval-line.json.bak'), '{}');
     writeFileSync(join(dir, '.tail-lock'), '1');
@@ -121,114 +107,54 @@ describe('the old owner chat file', () => {
 });
 
 describe('a permission prompt after a restart', () => {
-  let sends: Record<string, unknown>[] = [];
-  let handler: Awaited<ReturnType<typeof createMetroMcp>> | undefined;
-  let server: Served | undefined;
-  let url = '';
-  let sessionId = '';
-  let stream: GetStream | undefined;
+  const rig = new ChatsRig();
+  const kept = (): unknown => JSON.parse(readFileSync(rig.lastChatFile, 'utf8'));
 
-  const chat = async (line: string, text: string): Promise<void> => {
-    publishEvent(msgOn(line, text, SENDER));
-    await waitFor(() => stream?.raw().includes(text) === true);
-  };
+  beforeAll(() => rig.start());
 
-  async function restart(): Promise<void> {
-    await stream?.stop();
-    forgetLastChat();
-    setLastChatFile(file);
-    handler = await createMetroMcp();
-    handler.startInbound();
-    sessionId = await initSession(url);
-    stream = await openGet(url, sessionId);
-  }
-
-  async function ask(requestId: string): Promise<string | undefined> {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: mcpHeaders(sessionId),
-      body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/claude/channel/permission_request', params: { request_id: requestId, tool_name: 'Bash', description: 'Run a command', input_preview: '{"command":"ls"}' } }),
-    });
-    await res.body?.cancel();
-    await waitFor(() => pendingPrompts().some((p) => p.requestId === requestId));
-    await settle(30);
-    return pendingPrompts().find((p) => p.requestId === requestId)?.line;
-  }
-
-  beforeAll(async () => {
-    forgetAllPrompts();
-    setApprovalAgent(() => ({ owner: 'org_01LASTCHAT0000000', agent: 'row00000001' }));
-    setKeyMap([{ key: TOKEN, agentId: AGENT }]);
-    setAgentMap({ [`telegram-bot/${TG}`]: AGENT }, { [AGENT]: 'Andy' });
-    setAllowlistMap({ [`telegram-bot/${TG}`]: ['111'] });
-    server = await serve((req, res) => {
-      handler?.httpHandler(req, res).catch(() => undefined);
-    });
-    url = `${server.base}/mcp?token=${TOKEN}`;
-  });
-
-  afterAll(async () => {
-    await stream?.stop();
-    await server?.close();
-    setKeyMap([]);
-    setAgentMap({}, {});
-    setAllowlistMap({});
-    setApprovalAgent(() => ({ owner: null, agent: null }));
-    forgetAllPrompts();
-  });
+  afterAll(() => rig.stop());
 
   beforeEach(async () => {
-    sends = [];
-    setTrainCallBackend((_train, action, args) => {
-      if (action === 'send') sends.push(args as Record<string, unknown>);
-      return Promise.resolve({ result: { messageId: `m-${String(sends.length)}` } });
-    });
-    await restart();
-    await chat(LINE, 'hello before the restart');
-    expect(saved()).toEqual({ version: 1, line: LINE });
-    await restart();
-    sends = [];
+    await rig.restart();
+    await rig.chat(LINE, `hello before the restart ${randomUUID()}`);
+    expect(kept()).toEqual({ version: 1, line: LINE });
+    await rig.restart();
+    rig.reset();
   });
 
-  afterEach(() => {
-    forgetAllPrompts();
-  });
+  afterEach(() => rig.unlink());
 
   test('posts its link to the last chat seen before the restart, and a new chat then replaces it', async () => {
-    expect(await ask('abcde')).toBe(LINE);
-    await waitFor(() => sends.length === 1);
-    expect(sends.map((args) => args.line)).toEqual([LINE]);
-    await chat(OTHER_LINE, 'a new chat');
-    expect(saved()).toEqual({ version: 1, line: OTHER_LINE });
-    expect(await ask('bcdef')).toBe(OTHER_LINE);
+    expect(await rig.ask('abcde', { command: 'ls' })).toBe(LINE);
+    await waitFor(() => rig.says().length === 1);
+    expect(rig.says()).toEqual([asked('abcde', LINE, 'Bash')]);
+    await rig.chat(OTHER_LINE, 'a new chat');
+    expect(kept()).toEqual({ version: 1, line: OTHER_LINE });
+    expect(await rig.ask('bcdef', { command: 'ls' })).toBe(OTHER_LINE);
   });
 
-  test('still waits on metro.box only when that chat left the scope, stopped receiving, or messages are paused', async () => {
-    setAgentMap({ [`telegram-bot/${TG}`]: 'agent000002' }, { [AGENT]: 'Andy', agent000002: 'Other' });
+  test('still waits on metro.box only when that chat is of another agent, or messages are paused', async () => {
+    writeFileSync(rig.lastChatFile, JSON.stringify({ version: 1, line: FOREIGN_LINE }));
+    await rig.restart();
+    expect(await rig.ask('cdefg', { command: 'ls' })).toBeUndefined();
+    await rig.chat(LINE, 'back on its own chat');
+    rig.live(false);
     try {
-      expect(await ask('cdefg')).toBeUndefined();
+      expect(await rig.ask('efghk', { command: 'ls' })).toBeUndefined();
     } finally {
-      setAgentMap({ [`telegram-bot/${TG}`]: AGENT }, { [AGENT]: 'Andy' });
+      rig.live(true);
     }
-    setDisabledAccounts(new Set([`telegram-bot/${TG}`]));
-    try {
-      expect(await ask('defgh')).toBeUndefined();
-    } finally {
-      setDisabledAccounts(new Set());
-    }
-    handler?.setLiveEvents(false);
-    try {
-      expect(await ask('efghk')).toBeUndefined();
-    } finally {
-      handler?.setLiveEvents(true);
-    }
-    expect(sends).toEqual([]);
+    await settle(50);
+    expect(rig.says()).toEqual([]);
   });
 
-  test('a broken file after the restart only means no chat is known', async () => {
-    writeFileSync(file, '{broken');
-    await restart();
-    expect(await ask('fghkm')).toBeUndefined();
-    expect(sends).toEqual([]);
+  test('a broken file after the restart, or a chat of a removed channel, only means no chat is known', async () => {
+    for (const [id, text] of [['fghkm', '{broken'], ['ghkmn', JSON.stringify({ version: 1, line: 'metro://telegram-bot/tb000000001/-100777' })]] as const) {
+      writeFileSync(rig.lastChatFile, text);
+      await rig.restart();
+      expect(await rig.ask(id, { command: 'ls' })).toBeUndefined();
+    }
+    await settle(50);
+    expect(rig.says()).toEqual([]);
   });
 });

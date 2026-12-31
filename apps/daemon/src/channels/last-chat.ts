@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { errMsg, log } from '@metro-labs/core/log';
 import { isRecord } from '@metro-labs/core/is-record';
+import { Line } from '@metro-labs/core/lines';
 import { readJson, writeSecure } from '@metro-labs/core/secure-fs';
 import { leftoverNames, removeLeftoverFile } from '../boot/leftover-files.js';
 
@@ -13,7 +14,7 @@ let file: string | undefined;
 let known: string | undefined;
 
 const isChatLine = (value: unknown): value is string =>
-  typeof value === 'string' && value.startsWith('metro://') && value.length <= LINE_MAX;
+  typeof value === 'string' && value.length <= LINE_MAX && Line.parseConnectorChat(value) !== null;
 
 const parse = (raw: unknown): string | undefined =>
   isRecord(raw) && raw.version === 1 && isChatLine(raw.line) ? raw.line : undefined;

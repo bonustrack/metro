@@ -3,7 +3,7 @@ import { hostname, homedir } from 'node:os';
 import { statfs } from 'node:fs/promises';
 import { errMsg, log } from '@metro-labs/core/log';
 import { sessionRoute } from '@metro-labs/http/api-http';
-import { publicBaseUrl, webhookPort } from '../files/attach-serve.js';
+import { localPort, publicBaseUrl } from './address.js';
 import { claudeDir } from '../claude/files.js';
 import { METRO_VERSION } from '@metro-labs/core/version';
 import { agentsDir } from '../agents/files.js';
@@ -42,7 +42,7 @@ export async function machineInfo(startedAt = bootedAt): Promise<Record<string, 
     hostname: hostname(),
     platform: process.platform,
     arch: process.arch,
-    port: webhookPort(),
+    port: localPort(),
     publicUrl: publicBaseUrl(),
     uptimeSeconds: Math.round(process.uptime()),
     startedAt,

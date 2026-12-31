@@ -1,7 +1,7 @@
 import { brandIcons, type ConnectorIcon } from '@metro-labs/core/brands';
 import { checkedFaviconUrl } from '@metro-labs/core/favicon';
 import { errMsg, log } from '@metro-labs/core/log';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 
 export const FAVICON_SIZE = 64;
 const CHECK_MS = 3_000;

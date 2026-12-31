@@ -1,5 +1,5 @@
 import { errMsg } from '@metro-labs/core/log';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { deliversByWebhook, listRemoteEvents } from '@metro-labs/http/connector-tools';
 import { declaresEvents, EVENTS_LIST, EVENTS_SUBSCRIBE, EVENTS_UNSUBSCRIBE, subscribeParams, subscribeResultOf, unsubscribeParams, type SenderPointers, type SubscribeRequest, type SubscribeResult } from '@metro-labs/http/mcp-events';
 import type { VendorTarget } from './credential.js';

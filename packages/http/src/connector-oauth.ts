@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { isRecord } from '@metro-labs/core/is-record';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { whyUnreachable } from './connector-reach.js';
 import { ConnectorVerifyError, refused } from './connector-url.js';
 import type { OAuthTokens } from './connector-mcp.js';

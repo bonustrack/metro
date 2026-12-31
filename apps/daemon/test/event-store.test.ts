@@ -7,18 +7,18 @@
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 import { BoundedEventStore } from '../src/mcp/event-store.ts';
-import { setAgentMap } from '../src/agents/map.ts';
+import { setSoleAgent } from '../src/agents/load.ts';
 
 const STREAM = '_GET_stream';
 const TONY = new Set(['agent000001']);
 
-const TONY_LINE = 'metro://whatsapp/a1-tony/111@lid';
-const GHOST_LINE = 'metro://whatsapp/a99-ghost/333@lid';
+const TONY_LINE = 'metro://connector/agent000001/conn0000001';
+const GHOST_LINE = 'metro://connector/agent000009/conn0000001';
 
 beforeEach(() =>
-  setAgentMap({ 'whatsapp/a1-tony': 'agent000001' }, { ['agent000001']: 'Tony' }),
+  setSoleAgent({ id: 'agent000001', name: 'Tony' }),
 );
-afterAll(() => setAgentMap({}, {}));
+afterAll(() => setSoleAgent(null));
 
 const note = (n: number, line?: string): JSONRPCMessage =>
   ({

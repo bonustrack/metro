@@ -1,14 +1,13 @@
+import { dropOldest } from '@metro-labs/core/bounded';
 import { errMsg, log } from '@metro-labs/core/log';
 import { keyAsker } from '@metro-labs/core/approval-fields';
 import { approvalIdsOf, type McpApproval, type McpDecision } from '@metro-labs/http/mcp-server-protocol';
 import { APPROVAL_USE_MS } from '@metro-labs/http/approval-rules';
 import { followAudience, holdPrompt, isPromptHeld, openAudience, promptAudience, widenAudience, type Behavior, type PendingPrompt } from '../approvals/pending.js';
-import { capSize } from '../channels/pending.js';
 import { announcedLine, noteAnnounced } from '../mcp-server/announced.js';
 import { askedByChat, chatCallAnswered, sessionCallAnswered } from '../mcp-server/chat-marks.js';
 import type { AnswerOutcome } from '../mcp-server/link.js';
 import { ownerPromptLine, tellAgent } from './owner-route.js';
-import { serverNotice } from './permission-prompt.js';
 import { chatTeller, postAsk } from './permission-relay.js';
 
 const RECENT_MAX = 1_000;
@@ -19,7 +18,7 @@ const recent = new Map<string, number>();
 function remember(id: string, now = Date.now()): void {
   for (const [seen, at] of recent) if (now - at >= APPROVAL_USE_MS) recent.delete(seen);
   recent.set(id, now);
-  capSize(recent, RECENT_MAX);
+  dropOldest(recent, RECENT_MAX);
 }
 
 const answeredRecently = (id: string, now = Date.now()): boolean => now - (recent.get(id) ?? -Infinity) < APPROVAL_USE_MS;
@@ -81,7 +80,7 @@ function sender(held: Held): (behavior: Behavior) => Promise<void> {
 
 function announce(approval: McpApproval, line: string): void {
   const { id } = approval;
-  postAsk(line, id, approval.tool, serverNotice(approval)).then(() => {
+  postAsk(line, id, approval.tool).then(() => {
     noteAnnounced(id, line);
   }).catch((err: unknown) => {
     log.warn({ id, err: errMsg(err) }, 'mcp-server: the approval prompt could not be posted');

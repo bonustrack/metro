@@ -33,7 +33,7 @@ const CONNECTOR_CALL = 'mcp__metro__tool_call';
 const COMPUTER = new Set(['bash', 'bash_output', 'bash_kill', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'apply_patch', 'web_fetch'].map((name) => `mcp__metro__${name}`));
 
 const connectorWork = (tool) =>
-  `A connector call is work, not orchestration: ${tool} reads somebody's files, mail or records, and its answer can be long enough to crowd out the chat you are here to follow. Only metro's own tools run on this thread. Delegate it to a subagent with the Agent tool (run_in_background: true; the worker reaches every connector) and relay what it finds.`;
+  `A connector call is work, not orchestration: ${tool} reads somebody's files, mail or records, and its answer can be long enough to crowd out what you are here to follow. Only metro's own tools run on this thread. Delegate it to a subagent with the Agent tool (run_in_background: true; the worker reaches every connector) and relay what it finds.`;
 
 const SKILLS_HERE =
   "Skills live in Metro, not on this server: nothing reads this folder, so a skill kept here is in no other session and not in the chat's / list. Save it with the skill_save tool (mcp__metro__skill_save) instead; it is then everywhere at once. To look at an old skill kept here, use Read or Glob.";
@@ -107,17 +107,17 @@ function answer(decision, reason) {
 }
 
 const orchestratorOnly = (tool) =>
-  `The main thread is orchestrator-only, so ${tool === '' ? 'this tool' : tool} is not available here. Delegate the work to a subagent with the Agent tool (run_in_background: true; the worker agent has full tool access) or to a Workflow, and report the result over metro.`;
+  `The main thread is orchestrator-only, so ${tool === '' ? 'this tool' : tool} is not available here. Delegate the work to a subagent with the Agent tool (run_in_background: true; the worker agent has full tool access) or to a Workflow; a worker also writes the answer in the chat that asked.`;
 
 function verdict(payload, input) {
   const tool = typeof payload.tool_name === 'string' ? payload.tool_name : '';
   if (BLOCKING.has(tool))
-    return `${tool} blocks the session waiting on the terminal, and nobody is watching it. Decide with your best judgement and state the assumption, or ask over chat with the metro tools and keep working in the meantime.`;
+    return `${tool} blocks the session waiting on the terminal, and nobody is watching it. Decide with your best judgement and state the assumption, or have a worker ask in the chat the request came from, and keep working in the meantime.`;
   const store = storeRefusal(payload, tool, input);
   if (store !== null) return store;
   if (typeof payload.agent_id === 'string' && payload.agent_id !== '') return null;
   if (tool === 'Agent' && input.run_in_background === false)
-    return 'A foreground subagent blinds the main thread: it cannot see or acknowledge inbound metro messages until the agent finishes. Re-issue the identical Agent call with run_in_background: true, then wait for the task notification.';
+    return 'A foreground subagent blinds the main thread: it cannot see what arrives until the agent finishes. Re-issue the identical Agent call with run_in_background: true, then wait for the task notification.';
   if (ORCHESTRATION.has(tool)) return null;
   if (tool === CONNECTOR_CALL) return connectorWork(tool);
   if (tool === COMPUTER_READ && typeof input.path === 'string' && IMAGE.test(input.path)) return null;

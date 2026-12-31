@@ -233,7 +233,7 @@ guest who writes, below).
     for a guest's message has no asker (`proc.outsiders`, `noteAsk` in `chat/askers.ts`), so any
     member with a ticket of the chat answers it; the page shows a guest "Only a member of the
     organization can answer this." and shows members the buttons (`onlyAnswerer`). **A connector
-    or channel Ask caused by a guest's message can be approved by nobody** (it belongs to its
+    Ask caused by a guest's message can be approved by nobody** (it belongs to its
     asker, who cannot reach the box's approvals) and expires: a member asks the agent for it
     themselves.
   - **The effort and model headers of a guest ticket are dropped** on the box (`start` in
@@ -384,8 +384,8 @@ guest who writes, below).
   the page reads them from api.metro.box, where a chat's sessions go only to the chat's readers.
 - **An approval a chat causes waits on metro.box only**: the chat's link to the daemon (its
   in-process `metro` server's client, and the `/<skill>` loader's) sends `x-metro-chat: 1` and always
-  gets a side session, never the agent's slot, whatever the runner is doing. A channel Ask
-  it makes and a connector approval its `tool_call` causes are listed on `GET /api/approvals` but
+  gets a side session, never the agent's slot, whatever the runner is doing. A connector approval
+  its `tool_call` causes, and a video it asks for, are listed on `GET /api/approvals` but
   posted in no chat network and never told to the agent's own session (see
   `docs/rules/TOOL-POLICIES.md`).
 - **The agent asks a person a question with Claude Code's own `AskUserQuestion`** (Less, 2026-12-18:
@@ -411,8 +411,9 @@ guest who writes, below).
   question with one choice answers at the first click. Whoever may not answer sees it read only with
   the sentence that says who can. In the feed it is each question with its answer under it, or
   `Waiting for an answer.`, `Not answered.`, `No answer was given.`.
-- **An approval a chat asks for is the asker's only** (Less, 2026-12-04; connector and channel
-  alike): it is listed, answered and notified only for the person whose message the call works for,
+- **An approval a chat asks for is the asker's only** (Less, 2026-12-04; a connector's
+  and a video's alike): it is listed, answered and notified only for the person whose message the
+  call works for,
   never for other members or admins (404 `no such approval`, as for an unknown id). `metro chat`
   names the message for each metro tool call (`{t: 'call', id, of}`, keyed by Claude Code's tool use
   id; workers, resumed workers and posts included), the box turns it into that message's author (the
@@ -1154,10 +1155,10 @@ networks.
   `PUT` and `GET` and the `authorization`, `content-type` and `x-metro-chat-ticket` headers.
   The page reads two files at a time, and a file the person clicked goes first (`fetchChatFile`), so
   a chat full of images never holds every other call to the server behind it.
-- **Cleanup**: on the attachment reaper's schedule (at start, then every 10 minutes), `find -P` as the
-  agent removes everything under `chat-files` older than `METRO_ATTACH_TTL_DAYS` (7 days), then empty
-  folders unchanged for 10 minutes; it never follows a link. Then the folder is held to the
-  attachment cache's budget (`METRO_ATTACH_MAX_MB`, 2048 by default): the oldest files go first, each
+- **Cleanup** (`startChatFileReaper` in `chat/files.ts`): at start, then every 10 minutes, `find -P` as
+  the agent removes everything under `chat-files` older than 7 days (`KEPT_MS`), then empty
+  folders unchanged for 10 minutes; it never follows a link. Then the folder is held to
+  2 GiB (`KEPT_MAX_BYTES`): the oldest files go first, each
   with its sidecar, removed as the agent (`capFolder` in `chat/files-cap.ts`, links neither counted
   nor followed). Files also go when the server is
   replaced: the page then says the file is no longer on the agent's server.
@@ -1174,8 +1175,8 @@ networks.
   `metro-chat` and `x-metro-chat: 1`, opened before the SDK session, beside the memory section and
   the stage, and closed with it; a link that cannot open ends the reply as an error rather than
   answering without Metro's tools). The side session serves tools only, with
-  `CHAT_MCP_INSTRUCTIONS` instead of `MCP_INSTRUCTIONS`, since no channel message reaches a chat,
-  and `react`, `typing`, `send` and `reply` loaded on demand; the proxy passes its instructions, the
+  `CHAT_MCP_INSTRUCTIONS` instead of `MCP_INSTRUCTIONS`, since no connector event reaches a chat;
+  the proxy passes its instructions, the
   tools with their annotations and `_meta`, every call's `_meta` (Claude Code's tool use id) and
   every answer through as they are. Claude Code lists an in-process server's tools before the first
   call, so the chat waits for no server (`CLAUDE_CODE_MCP_STARTUP_WAIT_MS=0`, as the runner; a value
@@ -1188,7 +1189,7 @@ networks.
   (`live` false: the single reply a daemon older than its CLI gets). Every message reaches the agent
   as `<chat-message from="<name>" email="<address>" verified="true">` (`chatMessageText` in
   `sdk-runner/src/channel-text.ts`): the box passes the ticket's sender in the turn line (`from`),
-  the attributes are escaped like a channel's meta, and a `<chat-message` or `</chat-message` in the
+  the attributes are escaped like a connector event's meta, and a `<chat-message` or `</chat-message` in the
   text is broken up (also look-alikes: other hyphens, invisible characters, spaces, full-width
   brackets), so nobody can write as someone else. `CHAT_RULES` tell the agent that Metro verified
   that person (signed in on metro.box with that email, a member of the organization) and that the
@@ -1280,7 +1281,8 @@ networks.
   skipped: workers then use the route's main model). A running worker follows a new pick from its
   next request. No choice means the route: its own chain, and the route's main-thread effort
   (`low` by default).
-  The agent's own session, its channels and routines never carry the headers: they are other
+  The agent's own session, which its connector events reach, and its routines never carry the
+  headers: they are other
   processes. The change with work running is checked by `bun scripts/sdk-runner/chat-switch.ts
   request|approval` (outside the gate, no cost; what it showed on 2026-12-16 is in
   `docs/HISTORY.md`).
@@ -2330,7 +2332,7 @@ its timers (an open chat every 10 s, the chat list and approvals every 30 s, rou
   asked or answered in the last 15 s (`watchApprovals` in `live/approvals.ts`; a row is told once per
   state). No stream open, no query.
 - **What a box holds is not covered**: the approvals the agent's own server keeps (Claude Code prompts
-  and channel approvals, `GET /api/approvals` on the box) are written by no service of Metro's, so the
+  and videos, `GET /api/approvals` on the box) are written by no service of Metro's, so the
   page keeps polling them every 30 s, and an approval card in a chat also reads them when it appears and
   when the tab is shown again. An approval mcp.metro.box asked for a box's agent re-reads that
   box's list 2 s after the notice, once the box had the time to fetch it. A guest's or a public page
@@ -2415,7 +2417,7 @@ it to in another conversation, and the daily memory routine may file facts from 
 memory, which members can read. Private means other members do not see the chat on metro.box. A
 chat an admin made public, or shared with a guest, shows every message and every tool result in it
 to those readers, and a guest who writes makes the agent work on its server like a member does. A
-connector or channel approval the chat's work asks for is the asker's only (since 2026-12-04), but
+connector approval or a video the chat's work asks for is the asker's only (since 2026-12-04), but
 in a shared chat the tool row with its arguments and the approval link stays visible to every chat
 member (see the turn on the box above).
 
@@ -2489,8 +2491,8 @@ the same project, on every model.
 
 - **Three tools on the daemon's `/mcp`**, `session_list`, `session_read` and `session_send`
   (`mcp/session-tools.ts`), listed and callable only in a chat session that names its turn stream,
-  never in a private chat, the main session or for an access key. They are `UNGATED`: the rules
-  below are api.metro.box's.
+  never in a private chat, the main session or for an access key. The box
+  applies no rule to them: the rules below are api.metro.box's.
 - **The call works for one person**, whom the daemon finds as for a connector call (`callAskers`).
   With nobody or several people, it is refused.
 - **api.metro.box decides on every call** (`chats/between.ts`, `/api/agents/chats/sessions/list`,
@@ -2522,7 +2524,8 @@ Claude chat, workers on Claude models stay Claude Code's own (its Agent tool).
 - **Three tools on the daemon's `/mcp`** (`mcp/worker-tools.ts`), for a chat session that names its
   turn stream, never in a private chat, a worker, the main session or for an access key:
   `worker_options {query?, offset?}`, `worker_start {description, prompt, model}` and
-  `worker_stop {worker}`. They are `UNGATED`. The agent needs a runner sandbox.
+  `worker_stop {worker}`. The box applies no rule to them. The agent
+  needs a runner sandbox.
 - **`worker_start` answers at once** with the worker's id. It works for one person, found as for a
   connector call; with nobody or several people it is refused.
 - **Each worker is a process of its own in the runner** (`chat/worker-pool.ts`,
@@ -2532,8 +2535,8 @@ Claude chat, workers on Claude models stay Claude Code's own (its Agent tool).
 - **The report comes back as a `Metro:` turn of the chat**, with a `<worker-report>` tag that says
   it is no person's message and approves nothing. A closed chat is started again for it.
 - **Limits**: 8 at once per chat, 24 per agent, 8 hours each.
-- **A restart does not lose one.** `<agents dir>/chat-workers.json` (0600, never in the agent view,
-  a bundle or an export) keeps each worker until its report was read. A worker that was cut goes on
+- **A restart does not lose one.** `<agents dir>/chat-workers.json` (0600, never in the agent view
+  or an export) keeps each worker until its report was read. A worker that was cut goes on
   in its own session, 3 times at most, then the chat is told it failed. A report is offered 10
   times at most.
 - **Its account may be one the agent's route does not use** ("lend", `docs/rules/MODELS.md`), so an

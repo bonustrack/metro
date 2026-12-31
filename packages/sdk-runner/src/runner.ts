@@ -33,12 +33,9 @@ const MODEL_PINS: ReadonlySet<string> = new Set(['ANTHROPIC_MODEL', 'CLAUDE_CODE
 
 export const unpinnedEnv = (env: NodeJS.ProcessEnv): Record<string, string | undefined> => Object.fromEntries(Object.entries(env).filter(([name]) => !MODEL_PINS.has(name)));
 
-export function runnerEnv(env: NodeJS.ProcessEnv): Record<string, string | undefined> {
-  const unpinned = unpinnedEnv(env);
-  const terminals = new Set((env.CLAUDE_CODE_TERMINAL_MCP_TOOLS ?? '').split(',').map((name) => name.trim()).filter(Boolean));
-  terminals.add('mcp__metro__send');
-  return { ...NO_STARTUP_WAIT, ...DESCRIPTION_LIMIT, ...unpinned, ...BUNDLED_SKILLS_OFF, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_TERMINAL_MCP_TOOLS: [...terminals].join(','), METRO_SESSION: 'agent' };
-}
+export const runnerEnv = (env: NodeJS.ProcessEnv): Record<string, string | undefined> => (
+  { ...NO_STARTUP_WAIT, ...DESCRIPTION_LIMIT, ...unpinnedEnv(env), ...BUNDLED_SKILLS_OFF, DISABLE_AUTOUPDATER: '1', METRO_SESSION: 'agent' }
+);
 
 export function runnerOptions(cfg: RunnerConfig, tools: MetroTools, canUseTool: CanUseTool, resume: string | null, env = process.env, rules: string | null = null, memory: string | null = null): Options {
   return {

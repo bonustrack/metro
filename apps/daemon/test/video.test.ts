@@ -7,12 +7,12 @@ import { isRecord } from '@metro-labs/core/is-record';
 import { ApiError } from '@metro-labs/http/api-error';
 import { argsDigest } from '@metro-labs/http/args-digest';
 import { answerPrompt, changeVideoModel, forgetAllPrompts, promptsSeenBy } from '../src/approvals/pending.ts';
-import { forgetChannelAsks } from '../src/mcp/channel-asks.ts';
+import { forgetVideoAsks } from '../src/mcp/video-asks.ts';
 import { generateVideo, setVideoHost } from '../src/mcp/video-tool.ts';
 import { VideoJobs } from '../src/gateway/video-jobs.ts';
 import { waitFor } from './wait.ts';
 import { bootDaemon } from './http-harness.ts';
-import { approvalsCall } from './channel-asks-harness.ts';
+import { approvalsCall } from './approvals-call.ts';
 import type { SavedPost } from '../src/chat/delivery.ts';
 
 const INITIAL = 'bytedance/seedance-2.6';
@@ -32,7 +32,7 @@ beforeEach(() => {
 afterEach(() => {
   setVideoHost(null);
   forgetAllPrompts();
-  forgetChannelAsks();
+  forgetVideoAsks();
   rmSync(dir, { recursive: true, force: true });
 });
 

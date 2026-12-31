@@ -9,7 +9,7 @@ import { OLD_MEMORY_LEFT } from '../src/agent-memory/old-memory.ts';
 import { forgetChatCalls, noteChatCall } from '../src/mcp-server/chat-askers.ts';
 import { connectorTools, FORWARD_MAX, forwardedGroup, refreshConnectorTools } from '../src/mcp-server/connector-tools.ts';
 import { OLD_MEMORY_TOOL } from '../src/mcp/forward-tools.ts';
-import { declaredGroup, ungated } from '../src/mcp/tool-catalog.ts';
+import { declaredGroup } from '../src/mcp/tool-catalog.ts';
 import { toolList, toolSchemaSignature } from '../src/mcp/tool-dispatch.ts';
 import { FakeMemoryApi, memoryBox, memoryDeps } from './agent-memory-helper.ts';
 import { keepEnv } from './env.ts';
@@ -80,7 +80,7 @@ afterAll(async () => {
 });
 
 describe('tools mcp.metro.box marks for the box to forward', () => {
-  test('are listed as served, grouped by their annotations, ungated and with no approval field; an unmarked tool never is', async () => {
+  test('are listed as served, grouped by their annotations and with no approval field; an unmarked tool never is', async () => {
     fake.tools = served(memoryTool(), marked('notes_read', { readOnlyHint: true }), marked('wipe', { destructiveHint: true }));
     expect(await refreshConnectorTools(deps())).toBe(true);
     expect(names()).toEqual(['tool_search', 'tool_call', 'memory', 'notes_read', 'wipe']);
@@ -90,7 +90,6 @@ describe('tools mcp.metro.box marks for the box to forward', () => {
     expect(toolList().tools.find((tool) => tool.name === 'tool_search')?._meta).toEqual({ 'anthropic/alwaysLoad': true });
     expect([declaredGroup('memory'), declaredGroup('notes_read'), declaredGroup('wipe')]).toEqual(['write', 'read', 'write']);
     expect([forwardedGroup('memory'), forwardedGroup('wipe')]).toEqual([{ group: 'write' }, { group: 'write', destructive: true }]);
-    for (const name of ['memory', 'notes_read', 'wipe']) expect(ungated(name)).toBe(true);
     expect(toolList().tools.some((tool) => tool.name === 'list_connectors')).toBe(false);
     expect(declaredGroup('list_connectors')).toBeUndefined();
   });
@@ -99,12 +98,11 @@ describe('tools mcp.metro.box marks for the box to forward', () => {
     const warn = spyOn(log, 'warn');
     try {
       const many = Array.from({ length: 10 }, (_, i) => marked(`extra_${String(i)}`));
-      fake.tools = served(marked('Bad-Name'), marked('x'.repeat(33)), marked('send'), marked('tool_call'), ...many);
+      fake.tools = served(marked('Bad-Name'), marked('x'.repeat(33)), marked('bash'), marked('tool_call'), ...many);
       await refreshConnectorTools(deps());
       expect(names()).toEqual(['tool_search', 'tool_call', ...many.slice(0, FORWARD_MAX).map((tool) => String(tool.name))]);
-      expect(toolList().tools.filter((tool) => tool.name === 'send')).toHaveLength(1);
-      expect(toolList().tools.find((tool) => tool.name === 'send')?.description).not.toBe('send from metro.box');
-      fake.tools = served(marked('send'), memoryTool());
+      expect(toolList().tools.filter((tool) => tool.name === 'bash')).toEqual([]);
+      fake.tools = served(marked('bash'), memoryTool());
       await refreshConnectorTools(deps());
       expect(warn.mock.calls.filter((call) => String(call[1]).includes('keeps its own tool'))).toHaveLength(1);
     } finally {

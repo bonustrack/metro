@@ -40,7 +40,7 @@ describe('what runs for a chat process ends with it', () => {
   });
 
   test('the end of the process names its stream, and only the sessions of that stream close', async () => {
-    const sides = new SideSessions(() => undefined);
+    const sides = new SideSessions();
     await sides.start('one', mark);
     await sides.start('two', { ...mark, stream: 'stream00002' });
     const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), pid: 4242, kill: () => true }) as unknown as ChatChild & EventEmitter;
@@ -59,7 +59,7 @@ describe('what runs for a chat process ends with it', () => {
     let now = 1_000_000;
     const real = Object.getOwnPropertyDescriptor(Jobs.prototype, 'live') ?? {};
     Object.defineProperty(Jobs.prototype, 'live', { configurable: true, get: () => 1 });
-    const sides = new SideSessions(() => undefined, () => now);
+    const sides = new SideSessions(() => now);
     await sides.start('waits', mark);
     await sides.start('loose', { computer: 'base' });
     now += SIDE_IDLE_MS + 1;

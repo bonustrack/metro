@@ -9,7 +9,7 @@ import { NOT_SET_UP, UNAVAILABLE } from '../src/mcp-server/answers.ts';
 import { callConnectorTool, connectorTools, connectorToolsVersion, onConnectorToolsChanged, refreshConnectorTools } from '../src/mcp-server/connector-tools.ts';
 import { createMetroMcp } from '../src/mcp/index.ts';
 import { setKeyMap } from '../src/agents/keys.ts';
-import { setAgentMap } from '../src/agents/map.ts';
+import { setSoleAgent } from '../src/agents/load.ts';
 import { MCP_INSTRUCTIONS } from '../src/mcp/instructions.ts';
 import { keepEnv } from './env.ts';
 import { initSession, openGet } from './mcp-probe.ts';
@@ -186,7 +186,7 @@ describe('the descriptions come from mcp.metro.box', () => {
 
   test('a live session is told the tool list changed, and lists the new descriptions', async () => {
     setKeyMap([{ key: KEY, agentId: AGENT }]);
-    setAgentMap({ 'discord-bot/acc': AGENT }, { [AGENT]: 'Tony' });
+    setSoleAgent({ id: AGENT, name: 'Tony' });
     const mcp = await createMetroMcp();
     mcp.startInbound();
     const server = await serve((req, res) => {
@@ -211,7 +211,7 @@ describe('the descriptions come from mcp.metro.box', () => {
       expect(body).toContain('"name":"tool_call"');
     } finally {
       await server.close();
-      setAgentMap({}, {});
+      setSoleAgent(null);
     }
   }, 15_000);
 });

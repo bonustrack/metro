@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { isRecord } from '@metro-labs/core/is-record';
-import { pkcePair } from '@metro-labs/core/stations/oauth';
+import { pkcePair } from '@metro-labs/core/oauth';
 import { ApiError } from '@metro-labs/http/api-error';
 import { asForm, CODEX_ISSUER, CodexTokenError, decodeJwtPayload, emailOf, grantOf, nonEmpty, OPENAI_API, tokenCall, type Grant } from '@metro-labs/connectors/codex-tokens';
 import { modelDetailOf, openModelSecret, type CodexSecret } from '@metro-labs/connectors/model-secret';

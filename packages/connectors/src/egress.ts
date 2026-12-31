@@ -2,7 +2,7 @@ import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { request, type RequestOptions } from 'node:https';
 import type { IncomingMessage } from 'node:http';
 import { parsePublicConnectorUrl, publicConnectorAddress } from '@metro-labs/http/connector-public-url';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 
 const NO_BODY = new Set([101, 103, 204, 205, 304]);
 

@@ -1,18 +1,12 @@
-/**
- * Unit tests for `src/stations/lines.ts` — the `metro://` URI vocabulary.
- *
- * Covers the webhook builder, the generic `parse`/`station`
- * split, the account-scoped forms, `isLocal`, and malformed input.
- *
- * Pure in-process; no fs / network.
- */
-
 import { describe, expect, test } from 'bun:test';
-import { Line, asLine } from '../src/lines.ts';
+import { Line } from '../src/lines.ts';
 
-describe('Line builders', () => {
-  test('webhook', () => {
-    expect(Line.webhook('gh-main')).toBe(asLine('metro://webhook/gh-main'));
+describe('an agent line names the agent', () => {
+  test('builds and parses the canonical form only', () => {
+    const line = Line.agent('agent000001');
+    expect(line as string).toBe('metro://agent/agent000001');
+    expect(Line.parseAgent(line)).toEqual({ agentId: 'agent000001' });
+    for (const bad of ['metro://agent', 'metro://agent/', 'metro://agent/a/b', 'metro://agent//a', 'metro://agents/a', 'metro://connector/a/b']) expect(Line.parseAgent(bad)).toBeNull();
   });
 });
 
@@ -21,11 +15,8 @@ describe('a connector event line names the agent and the connector', () => {
     const line = Line.connector('agent000001', 'conn0000001');
     expect(line as string).toBe('metro://connector/agent000001/conn0000001');
     expect(Line.parseConnector(line)).toEqual({ agentId: 'agent000001', connectorId: 'conn0000001' });
-    expect(Line.isConnector(line)).toBe(true);
     for (const bad of ['metro://connector', 'metro://connector/', 'metro://connector/a', 'metro://connector/a/b/c', 'metro://connector//a/b', 'metro://connector/a/b/', 'metro://connectors/a/b', 'metro://whatsapp/a/b'])
       expect(Line.parseConnector(bad)).toBeNull();
-    for (const mine of ['metro://connector', 'metro://connector/', 'metro://connector/a/b/c']) expect(Line.isConnector(mine)).toBe(true);
-    for (const other of ['metro://connectors/a/b', 'metro://whatsapp/a/b', 'connector/a/b']) expect(Line.isConnector(other)).toBe(false);
   });
 });
 
@@ -69,37 +60,13 @@ describe('Line.station', () => {
   });
 });
 
-describe('isLocal', () => {
-  test('claude is local', () => {
-    expect(Line.isLocal('metro://claude/org1/sess1')).toBe(true);
-  });
-  test('discord-bot/telegram-bot/webhook are not local', () => {
-    expect(Line.isLocal('metro://discord-bot/456')).toBe(false);
-    expect(Line.isLocal('metro://telegram-bot/123')).toBe(false);
-    expect(Line.isLocal('metro://webhook/gh-main')).toBe(false);
-  });
-  test('malformed line is not local', () => {
-    expect(Line.isLocal('garbage')).toBe(false);
-  });
-});
-
-describe('account-scoped xmtp lines', () => {
-  test('extra path segments are all preserved', () => {
-    expect(Line.parse('metro://xmtp/tony/group/0xdef')).toEqual({
-      station: 'xmtp',
-      path: ['tony', 'group', '0xdef'],
-    });
-  });
-});
-
 describe('a connector chat line names the agent, the connector and the chat', () => {
   test('any chat id survives the round trip, and it is never an event line', () => {
     for (const chat of ['-100777', '12025550123@s.whatsapp.net', 'a/b c?d#e%2F', 'é😀']) {
       const line = Line.connectorChat('agent000001', 'conn0000001', chat);
       expect(Line.parseConnectorChat(line)).toEqual({ agentId: 'agent000001', connectorId: 'conn0000001', chat });
       expect(Line.parseConnector(line)).toBeNull();
-      expect(Line.isConnector(line)).toBe(true);
-    }
+      }
   });
 
   test('anything else is not one', () => {

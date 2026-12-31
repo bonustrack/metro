@@ -1,6 +1,6 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
-import { pkcePair } from '@metro-labs/core/stations/oauth';
+import { pkcePair } from '@metro-labs/core/oauth';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { ModelConnectionRow } from '@metro-labs/connectors/db/models';
 import { modelDetailOf, modelDetailText, sealModelSecret } from '@metro-labs/connectors/model-secret';

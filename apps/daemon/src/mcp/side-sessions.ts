@@ -54,7 +54,6 @@ export class SideSessions {
   private readonly starting = new Map<string, Promise<StreamableHTTPServerTransport>>();
 
   constructor(
-    private readonly onSent: (messageId: string) => void,
     private readonly now: () => number = Date.now,
     private readonly jobEnded: JobEnded = () => undefined,
   ) {}
@@ -118,7 +117,7 @@ export class SideSessions {
     await Promise.all(this.leastRecent(this.open.size - SIDE_MAX + 1).map((old) => this.drop(old)));
     const server = new Server({ name: 'metro', version: '0.1.0' }, { capabilities: { tools: {} }, instructions: chat ? CHAT_MCP_INSTRUCTIONS : MCP_INSTRUCTIONS });
     const machine = computerFor(computer, stream === null ? undefined : (job) => { this.jobEnded(stream, job); });
-    registerToolHandlers(server, undefined, { onSent: this.onSent, chat, ...(chat && stream !== null ? { stream } : {}), ...(machine === undefined ? {} : { computer: machine }), ...(chatTools ? { chatTools } : {}), ...(ephemeral ? { ephemeral } : {}) });
+    registerToolHandlers(server, undefined, { chat, ...(chat && stream !== null ? { stream } : {}), ...(machine === undefined ? {} : { computer: machine }), ...(chatTools ? { chatTools } : {}), ...(ephemeral ? { ephemeral } : {}) });
     const transport = sessionTransport(id, undefined, adopted);
     await server.connect(transport);
     server.onclose = (): void => {

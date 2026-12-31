@@ -2,28 +2,21 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { createMetroMcp } from '../src/mcp/index.ts';
 import { diagnosticTag, handleIncomingDiagnostic, type IncomingDiagnostic } from '../src/mcp/diagnostics.ts';
 import { allowedAgents, authenticate } from '../src/mcp/request-identity.ts';
-import { trainEventToMetroEvent } from '../src/routes/http.ts';
-import { parseTrainLine } from '@metro-labs/core/trains/protocol';
 import { SessionSlot } from '../src/mcp/session-slot.ts';
 import { setKeyMap } from '../src/agents/keys.ts';
-import { setAgentMap, setDisabledAccounts } from '../src/agents/map.ts';
-import { publishEvent, type MetroEvent } from '@metro-labs/core/events';
-import { asLine } from '@metro-labs/core/lines';
+import { publishEvent } from '@metro-labs/core/events';
 import { bootDaemon, type Daemon } from './http-harness.ts';
-import { openGet } from './mcp-probe.ts';
+import { chatEventOn, openGet } from './mcp-probe.ts';
 import { settle, waitFor } from './wait.ts';
 
 const TOKEN = 'mk_diagnostic_fixture';
 const OTHER_TOKEN = 'mk_diagnostic_other_fixture';
-const ACCOUNT = 'diagnostic-account-private';
-const OTHER_ACCOUNT = 'diagnostic-other-private';
-const LINE = `metro://xmtp/${ACCOUNT}/private-conversation`;
+const CHAT = 'metro://connector/agent000001/private-connector/chat/private-conversation';
 let daemon: Daemon;
 let mcp: Awaited<ReturnType<typeof createMetroMcp>>;
 
 beforeEach(async () => {
   setKeyMap([{ key: TOKEN, agentId: 'agent000001' }, { key: OTHER_TOKEN, agentId: 'agent000002' }]);
-  setAgentMap({ [`xmtp/${ACCOUNT}`]: 'agent000001', [`xmtp/${OTHER_ACCOUNT}`]: 'agent000002' }, {});
   mcp = await createMetroMcp();
   mcp.startInbound();
   daemon = await bootDaemon({}, { mcp: mcp.httpHandler });
@@ -33,8 +26,6 @@ afterEach(async () => {
   await createMetroMcp();
   await daemon.close();
   setKeyMap([]);
-  setAgentMap({}, {});
-  setDisabledAccounts(new Set());
 });
 
 const statusResponse = (headers: Record<string, string> = {}, method = 'GET'): Promise<Response> =>
@@ -67,18 +58,6 @@ async function initialized(id: string): Promise<void> {
   });
   await res.body?.cancel();
 }
-
-const event = (line: string, messageId: string): MetroEvent => ({
-  id: messageId,
-  messageId,
-  station: 'xmtp',
-  ts: '2026-10-13T12:09:06.273Z',
-  line: asLine(line),
-  from: asLine('metro://xmtp/private-account/user/private-sender'),
-  to: asLine(line),
-  text: 'private message content',
-  payload: { secret: 'private attachment metadata' },
-});
 
 describe('content-free incoming diagnostics', () => {
   test('requires local agent authentication, not owner tokens or forwarded requests', async () => {
@@ -154,63 +133,16 @@ describe('content-free incoming diagnostics', () => {
     expect(snapshot.current?.lastStreamDetachedAt).toBeString();
   });
 
-  test('scopes slot, replacement and bus metadata and emits no content, sender, line or credentials', async () => {
+  test('scopes slot and replacement metadata and emits no content, sender, line or credentials', async () => {
     const id = await initialize('private-client-name', 'private-client-version');
-    publishEvent(event(LINE, 'private-event-id'));
-    publishEvent(event(`metro://xmtp/${OTHER_ACCOUNT}/private-other-conversation`, 'private-other-event-id'));
-    setDisabledAccounts(new Set([`xmtp/${ACCOUNT}`]));
+    publishEvent(chatEventOn(CHAT, 'private message content', 'private-sender'));
     const mine = await status();
-    expect(mine.accounts).toEqual([{ station: 'xmtp', tag: diagnosticTag(JSON.stringify(['xmtp', ACCOUNT])), receiveEnabled: false, bufferedEvents: 1, latestEventAt: '2026-10-13T12:09:06.273Z', latestEventTag: diagnosticTag('private-event-id') }]);
     const other = await status(OTHER_TOKEN);
+    expect(mine.current?.tag).toBe(diagnosticTag(id));
     expect(other.current).toBeNull();
     expect(other.replacements).toEqual([]);
-    expect(other.accounts[0]?.latestEventTag).toBe(diagnosticTag('private-other-event-id'));
-    expect((await status()).current?.tag).toBe(diagnosticTag(id));
     const serialized = JSON.stringify([mine, other]);
-    for (const value of [TOKEN, OTHER_TOKEN, ACCOUNT, OTHER_ACCOUNT, LINE, 'private-sender', 'private message content', 'private attachment metadata', 'private-event-id', 'private-client-name', 'private-client-version']) expect(serialized).not.toContain(value);
-  });
-
-  test('ignores malformed buffered lines and never exposes invalid event timestamps', async () => {
-    const before = (await status()).accounts[0]?.bufferedEvents ?? 0;
-    publishEvent({ ...event(LINE, 'malformed-private-id'), line: 17 } as unknown as MetroEvent);
-    publishEvent({ ...event(LINE, 'valid-private-id'), ts: 'private invalid timestamp' });
-    const snapshot = await status();
-    expect(snapshot.accounts).toEqual([{ station: 'xmtp', tag: diagnosticTag(JSON.stringify(['xmtp', ACCOUNT])), receiveEnabled: true, bufferedEvents: before + 1, latestEventAt: null, latestEventTag: diagnosticTag('valid-private-id') }]);
-    const serialized = JSON.stringify(snapshot);
-    expect(serialized).not.toContain('private invalid timestamp');
-    expect(serialized).not.toContain('malformed-private-id');
-  });
-
-  test.each([
-    { name: 'numeric message id', metadata: { message_id: 42, id: 'private-fallback-id', ts: '2026-10-13T12:09:06.273Z' }, id: 'private-fallback-id', at: '2026-10-13T12:09:06.273Z' },
-    { name: 'object timestamp', metadata: { message_id: 'private-message-id', id: 42, ts: { toString: 'invalid' } }, id: 'private-message-id', at: null },
-    { name: 'invalid identifiers', metadata: { message_id: { toString: 'private-invalid-id' }, id: 42, ts: false }, id: null, at: null },
-    { name: 'empty message id', metadata: { message_id: '', id: 'private-fallback-id', ts: 0 }, id: 'private-fallback-id', at: null },
-    { name: 'array metadata', metadata: { message_id: [], id: {}, ts: ['2026-10-13T12:09:06.273Z'] }, id: null, at: null },
-    { name: 'valid message id takes precedence', metadata: { message_id: 'private-message-id', id: 'private-fallback-id', ts: '2026-10-13T12:09:06.273Z' }, id: 'private-message-id', at: '2026-10-13T12:09:06.273Z' },
-  ])('completes authenticated status for malformed train metadata: $name', async ({ name, metadata, id, at }) => {
-    const account = `${ACCOUNT}-${name.replace(/ /g, '-')}`;
-    const line = `metro://xmtp/${account}/private-conversation`;
-    setAgentMap({ [`xmtp/${account}`]: 'agent000001', [`xmtp/${OTHER_ACCOUNT}`]: 'agent000002' }, {});
-    const before = (await status()).accounts[0]?.bufferedEvents ?? 0;
-    const parsed = parseTrainLine('xmtp', JSON.stringify({ ...event(line, 'private-wire-id'), ...metadata }));
-    if (parsed?.op !== 'event') throw new Error('fixture train event was not parsed');
-    const converted = trainEventToMetroEvent(parsed.event, 'xmtp');
-    if (converted === null) throw new Error('fixture train event was not converted');
-    expect(converted.messageId).toEqual(metadata.message_id);
-    expect(converted.ts).toEqual(metadata.ts);
-    publishEvent(converted);
-    const res = await statusResponse({ 'mcp-session-id': 'private-stale-session', accept: 'text/event-stream' });
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toBe('application/json');
-    expect(res.headers.get('cache-control')).toBe('no-store');
-    expect(res.headers.get('mcp-session-id')).toBeNull();
-    const body = await res.text();
-    const snapshot = JSON.parse(body) as IncomingDiagnostic;
-    expect(snapshot.current).toBeNull();
-    expect(snapshot.replacements).toEqual([]);
-    expect(snapshot.accounts[0]).toMatchObject({ bufferedEvents: before + 1, latestEventAt: at, latestEventTag: id === null ? null : diagnosticTag(id) });
-    for (const value of [TOKEN, OTHER_TOKEN, ACCOUNT, OTHER_ACCOUNT, LINE, 'private-sender', 'private message content', 'private attachment metadata', 'private-wire-id', 'private-fallback-id', 'private-message-id', 'private-invalid-id', 'private-stale-session', 'invalid']) expect(body).not.toContain(value);
+    for (const value of [TOKEN, OTHER_TOKEN, 'private-connector', 'private-conversation', 'private-sender', 'private message content', 'private-client-name', 'private-client-version']) expect(serialized).not.toContain(value);
   });
 
   test.each(['snapshot', 'serialization'])('finishes an HTTP error before sending headers when %s fails', async (failure) => {

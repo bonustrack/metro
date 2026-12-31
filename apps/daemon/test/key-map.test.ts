@@ -3,7 +3,6 @@ import {
   agentIdForKey,
   hasAnyKey,
   isRunnerKey,
-  registerKey,
   setKeyMap,
   setRunnerKey,
 } from '../src/agents/keys.ts';
@@ -47,30 +46,15 @@ describe('key map', () => {
     expect(agentIdForKey('mk_beta')).toBe('agent000002');
   });
 
-  test('registerKey adds a key minted after boot without a restart', () => {
-    setKeyMap([{ key: 'mk_alpha', agentId: 'agent000001' }]);
-    registerKey('mk_fresh', 'agent000042');
-    expect(agentIdForKey('mk_fresh')).toBe('agent000042');
-    expect(agentIdForKey('mk_alpha')).toBe('agent000001');
-  });
-
-  test('registerKey alone leaves the old key valid, which is why rotation exists', () => {
-    setKeyMap([{ key: 'mk_ada_old', agentId: 'agent000007' }]);
-    registerKey('mk_ada_new', 'agent000007');
-    expect(agentIdForKey('mk_ada_old')).toBe('agent000007');
-    expect(agentIdForKey('mk_ada_new')).toBe('agent000007');
-  });
-
   test('blank keys and malformed agent ids are never registered', () => {
     setKeyMap([
       { key: '', agentId: 'agent000001' },
       { key: 'mk_x', agentId: '' },
+      { key: 'mk_y', agentId: 'not an id' },
       { key: 'mk_z', agentId: 'agent00000' },
       { key: 'mk_w', agentId: 'agent0000012' },
       { key: 'mk_v', agentId: '-gent000001' },
     ]);
-    registerKey('', 'agent000001');
-    registerKey('mk_y', 'not an id');
     for (const key of ['', 'mk_x', 'mk_z', 'mk_w', 'mk_v', 'mk_y'])
       expect(agentIdForKey(key)).toBeUndefined();
     expect(hasAnyKey()).toBe(false);
@@ -100,7 +84,6 @@ describe('key map', () => {
       'agentIdForKey',
       'hasAnyKey',
       'isRunnerKey',
-      'registerKey',
       'setKeyMap',
       'setRunnerKey',
     ]);

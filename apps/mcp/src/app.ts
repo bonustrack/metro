@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { METRO_VERSION } from '@metro-labs/core/version';
 import { MCP_APPROVAL_WAIT_MS, MCP_INBOX_WAIT_MS } from '@metro-labs/http/mcp-server-protocol';
 import { AgentAuth } from '@metro-labs/connectors/agent-auth';

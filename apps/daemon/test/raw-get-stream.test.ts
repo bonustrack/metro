@@ -10,13 +10,13 @@ import {
   type RawGetSink,
 } from '../src/mcp/raw-get-stream.ts';
 import { BoundedEventStore } from '../src/mcp/event-store.ts';
-import { setAgentMap } from '../src/agents/map.ts';
+import { setSoleAgent } from '../src/agents/load.ts';
 
 const TONY = new Set(['agent000001']);
-const TONY_LINE = 'metro://whatsapp/a1-tony/111@lid';
+const TONY_LINE = 'metro://connector/agent000001/conn0000001';
 
-beforeAll(() => setAgentMap({ 'whatsapp/a1-tony': 'agent000001' }, { ['agent000001']: 'Tony' }));
-afterAll(() => setAgentMap({}, {}));
+beforeAll(() => setSoleAgent({ id: 'agent000001', name: 'Tony' }));
+afterAll(() => setSoleAgent(null));
 
 type FakeTransport = {
   _webStandardTransport: {

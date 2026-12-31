@@ -3,24 +3,24 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { createMetroMcp } from '../src/mcp/index.ts';
 import { setKeyMap } from '../src/agents/keys.ts';
-import { setAgentMap } from '../src/agents/map.ts';
+import { setSoleAgent } from '../src/agents/load.ts';
 import { publishEvent, type MetroEvent } from '@metro-labs/core/events';
 import { mcpHeaders, msgOn } from './mcp-probe.ts';
 import { serve, type Served } from './serve.ts';
 import { settle, waitFor } from './wait.ts';
 
 const TOKEN = 'mk_storm_rosa';
-const LINE = 'metro://discord-bot/acc/chan1';
+const LINE = 'metro://connector/agent000001/conn0000001';
 const RECONNECT = { initialReconnectionDelay: 500, maxReconnectionDelay: 5_000, reconnectionDelayGrowFactor: 1.5, maxRetries: 900 };
 
-const chat = (text: string): MetroEvent => msgOn(LINE, text, 'metro://discord-bot/acc/sender1');
+const chat = (text: string): MetroEvent => msgOn(LINE, text);
 
 let server: Served | undefined;
 let url = '';
 
 beforeAll(async () => {
   setKeyMap([{ key: TOKEN, agentId: 'agent000001' }]);
-  setAgentMap({ 'discord-bot/acc': 'agent000001' }, { ['agent000001']: 'Rosa' });
+  setSoleAgent({ id: 'agent000001', name: 'Rosa' });
   const handler = await createMetroMcp();
   handler.startInbound();
   server = await serve((req, res) => {
@@ -31,7 +31,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   setKeyMap([]);
-  setAgentMap({}, {});
+  setSoleAgent(null);
   await server?.close();
 });
 

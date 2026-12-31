@@ -1,5 +1,4 @@
 import { mintId, type MetroEvent } from '@metro-labs/core/events';
-import { isRecord } from '@metro-labs/core/is-record';
 import { asLine, Line } from '@metro-labs/core/lines';
 
 const NOTICE_FROM = 'metro://metro';
@@ -18,5 +17,4 @@ export function metroNotice(line: string, text: string): MetroEvent {
   };
 }
 
-export const isMetroNotice = (ev: Record<string, unknown>): boolean =>
-  ev.from === NOTICE_FROM && isRecord(ev.event) && ev.event.type === 'system' && ev.event.source === NOTICE_SOURCE;
+export const isMetroNotice = (event: MetroEvent): boolean => event.from === NOTICE_FROM && event.event?.source === NOTICE_SOURCE;

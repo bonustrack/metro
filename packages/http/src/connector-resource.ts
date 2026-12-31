@@ -1,5 +1,5 @@
 import { isRecord } from '@metro-labs/core/is-record';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { authServerMetadataUrls, resourceMetadataUrls, type OAuthServer } from './connector-discovery.js';
 import { boundOAuthResource, optionalOAuthResource, parsePublicConnectorUrl, publicOAuthResource } from './connector-public-url.js';
 import { refused, ConnectorVerifyError } from './connector-url.js';

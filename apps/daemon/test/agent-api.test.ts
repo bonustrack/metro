@@ -1,114 +1,44 @@
-import { afterEach, beforeAll, afterAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { bootDaemon, type Daemon } from './http-harness.ts';
-import { type AgentApiDeps } from '../src/agents/api.ts';
-import { AgentAdminError } from '../src/agents/admin.ts';
-import { auth, bearer, forged, type Who } from './identity-helper.ts';
+import { auth, bearer, forged } from './identity-helper.ts';
 
 const OWNER = 'ada@lovelace.dev';
-const AGENT = { id: 'agent000001', name: 'ada-bot' };
-const ACCOUNT = { id: 'ada-tg', agentId: 'agent000001' };
 
 let daemon: Daemon;
-let base: string;
-let scopes: Set<string>[] = [];
 
-const deps: AgentApiDeps = {
-  listAgents: () => Promise.resolve([AGENT]),
-  gatherAccounts: (allowed) => {
-    scopes.push(allowed);
-    return Promise.resolve({ accounts: { 'telegram-bot': allowed.has(AGENT.id) ? [ACCOUNT] : [], 'discord-bot': [] }, unavailable: [] });
-  },
-  capabilities: () => ({ 'telegram-bot': ['send'], 'discord-bot': ['send', 'read'] }),
-  attachSessions: {
-    start: () => Promise.reject(new AgentAdminError('not exercised here', 400)),
-    view: () => {
-      throw new AgentAdminError('not exercised here', 400);
-    },
-    submit: () => Promise.reject(new AgentAdminError('not exercised here', 400)),
-    cancel: () => Promise.reject(new AgentAdminError('not exercised here', 400)),
-  },
-  prepareAccount: () => Promise.reject(new AgentAdminError('not exercised here', 400)),
-  attachAccount: () => Promise.reject(new AgentAdminError('not exercised here', 400)),
-  detachAccount: () => Promise.reject(new AgentAdminError('not exercised here', 400)),
-  setAllowlist: () => Promise.reject(new AgentAdminError('not exercised here', 400)),
-  setAccountEnabled: () => Promise.reject(new AgentAdminError('not exercised here', 400)),
-  recentSenders: () => [],
-  resolveSender: () => Promise.reject(new AgentAdminError('not exercised here', 400)),
-  accountCall: () => Promise.reject(new AgentAdminError('not exercised here', 400)),
-  syncStations: () => Promise.resolve(),
-  reloadAgents: () => Promise.resolve(),
-};
-
-const get = async (query = '', token?: Who): Promise<Response> =>
-  fetch(`${base}/api/agents${query}`, {
-    headers: token === undefined ? {} : { authorization: await auth(token) },
-  });
+const call = (path: string, init: RequestInit = {}): Promise<Response> => fetch(`${daemon.base}/api/agents${path}`, init);
 
 beforeAll(async () => {
-  daemon = await bootDaemon({ agentApi: deps });
-  ({ base } = daemon);
+  daemon = await bootDaemon({ agentApi: { listAgents: () => [{ id: 'agent000001', name: 'ada-bot' }] } }, { monitor: true });
 });
 
 afterAll(async () => {
   await daemon.close();
 });
 
-afterEach(() => {
-  scopes = [];
-});
-
-describe('/api/agents authentication', () => {
-  test('no token is 401', async () => {
-    expect((await get()).status).toBe(401);
+describe('/api/agents', () => {
+  test('refuses no token, a forged one, one with no organization and one in the query', async () => {
+    expect((await call('')).status).toBe(401);
+    expect((await call('', { headers: { authorization: await forged(OWNER) } })).status).toBe(401);
+    expect((await call('', { headers: { authorization: await bearer({ org_id: undefined }) } })).status).toBe(401);
+    expect((await call(`?token=${encodeURIComponent(await auth(OWNER))}`)).status).toBe(401);
   });
 
-  test('a token nobody issued is 401', async () => {
-    expect((await fetch(`${base}/api/agents`, { headers: { authorization: await forged(OWNER) } })).status).toBe(401);
-  });
-
-  test('a token with no organization is 401', async () => {
-    expect((await fetch(`${base}/api/agents`, { headers: { authorization: await bearer({ org_id: undefined }) } })).status).toBe(401);
-  });
-
-  test('a ?token= query param never carries a browser identity', async () => {
-    const token = encodeURIComponent(await auth(OWNER));
-    expect((await fetch(`${base}/api/agents?token=${token}`)).status).toBe(401);
-  });
-
-  test('OPTIONS preflight is 204, other methods 405, and an agent path alone is 404', async () => {
-    expect((await fetch(`${base}/api/agents`, { method: 'OPTIONS' })).status).toBe(204);
+  test('lists the one agent, never its key, whatever an older page still asks for', async () => {
     const headers = { authorization: await auth(OWNER) };
-    expect((await fetch(`${base}/api/agents`, { method: 'POST', headers })).status).toBe(405);
-    expect((await fetch(`${base}/api/agents`, { method: 'DELETE', headers })).status).toBe(405);
-    expect((await fetch(`${base}/api/agents/agent000001`, { method: 'DELETE', headers })).status).toBe(404);
-  });
-});
-
-describe('GET /api/agents', () => {
-  test('lists the one agent, never its key', async () => {
-    const res = await get('', OWNER);
-    expect(res.status).toBe(200);
-    expect(res.headers.get('cache-control')).toBe('no-store');
-    const body = (await res.json()) as Record<string, unknown>;
-    expect(body.agents).toEqual([{ id: 'agent000001', name: 'ada-bot' }]);
-    expect(body.capabilities).toBeDefined();
-    expect(body.attachable).toBeDefined();
-    expect(body.accounts).toBeUndefined();
-    expect(scopes).toEqual([]);
+    for (const query of ['', '?accounts=1', '?project=localdaemon']) {
+      const res = await call(query, { headers });
+      expect(res.status).toBe(200);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      expect(await res.json()).toEqual({ agents: [{ id: 'agent000001', name: 'ada-bot' }] });
+    }
   });
 
-  test('?accounts=1 gathers the accounts of that agent id, and only "1" opts in', async () => {
-    const body = (await (await get('?accounts=1', OWNER)).json()) as { accounts: Record<string, unknown[]>; unavailable: string[] };
-    expect(body.accounts['telegram-bot']).toEqual([ACCOUNT]);
-    expect(body.unavailable).toEqual([]);
-    expect(scopes).toEqual([new Set(['agent000001'])]);
-    for (const q of ['?accounts=0', '?accounts=true', '?accounts'])
-      expect(((await (await get(q, OWNER)).json()) as Record<string, unknown>).accounts).toBeUndefined();
-    expect(scopes).toHaveLength(1);
-  });
-
-  test('an old page that still sends ?project= is answered the same', async () => {
-    const body = (await (await get('?accounts=1&project=localdaemon', OWNER)).json()) as { agents: unknown[] };
-    expect(body.agents).toHaveLength(1);
+  test('OPTIONS is 204, another method 405, and the removed channel, bundle and restore routes are 404 even for an old page', async () => {
+    const headers = { authorization: await auth(OWNER) };
+    expect((await call('', { method: 'OPTIONS' })).status).toBe(204);
+    expect((await call('', { method: 'POST', headers })).status).toBe(405);
+    for (const [method, path] of [['DELETE', '/agent000001'], ['GET', '/agent000001/accounts'], ['PUT', '/agent000001/accounts/telegram-bot/tb1/allowlist'], ['GET', '/agent000001/bundle'], ['POST', '/restore']] as const)
+      expect([path, (await call(path, { method, headers })).status]).toEqual([path, 404]);
   });
 });

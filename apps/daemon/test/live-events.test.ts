@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { createMetroMcp } from '../src/mcp/index.ts';
 import { setKeyMap } from '../src/agents/keys.ts';
-import { setAgentMap } from '../src/agents/map.ts';
+import { setSoleAgent } from '../src/agents/load.ts';
 import { publishEvent } from '@metro-labs/core/events';
 import { initSession, mcpHeaders, msgOn, openGet } from './mcp-probe.ts';
 import { serve, type Served } from './serve.ts';
@@ -10,8 +10,7 @@ import { settle, waitFor } from './wait.ts';
 
 const TOKEN = 'mk_live_events';
 const AGENT = 'agent000001';
-const ACCOUNT = 'a1-liveevts';
-const LINE = `metro://whatsapp/${ACCOUNT}/111@lid`;
+const LINE = 'metro://connector/agent000001/conn0000001';
 const QUIET_MS = 400;
 
 let mcp: Awaited<ReturnType<typeof createMetroMcp>> | undefined;
@@ -35,7 +34,7 @@ const rpc = async (sessionId: string, method: string, params?: Record<string, un
 
 beforeAll(async () => {
   setKeyMap([{ key: TOKEN, agentId: AGENT }]);
-  setAgentMap({ [`whatsapp/${ACCOUNT}`]: AGENT }, { [AGENT]: 'Quiet' });
+  setSoleAgent({ id: AGENT, name: 'Quiet' });
   const handler = await createMetroMcp({ liveEvents: false });
   mcp = handler;
   handler.startInbound();
@@ -47,7 +46,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   setKeyMap([]);
-  setAgentMap({}, {});
+  setSoleAgent(null);
   await server?.close();
 });
 
@@ -64,12 +63,7 @@ describe('live messages switched off for the agent', () => {
 
     const tools = await rpc(sessionId, 'tools/list');
     expect(tools.status).toBe(200);
-    expect(tools.body).toContain('"send"');
-    expect(tools.body).toContain('"react"');
-    const accounts = await rpc(sessionId, 'tools/call', { name: 'list_accounts', arguments: {} });
-    expect(accounts.status).toBe(200);
-    expect(accounts.body).toContain(ACCOUNT);
-    expect(accounts.body).not.toContain('"isError":true');
+    expect(tools.body).toContain('"tool_call"');
 
     mcp?.setLiveEvents(true);
     const loud = `loud-${randomUUID()}`;

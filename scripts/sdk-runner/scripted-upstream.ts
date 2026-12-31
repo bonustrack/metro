@@ -24,7 +24,7 @@ export type Block = { type: 'text'; text: string } | { type: 'tool_use'; name: s
 const WORKER_TASK = 'WORKER-TASK';
 const LINE_RE = /line=\\"(metro:\/\/[^"\\]+)\\"/g;
 
-const send = (line: string, text: string): Block[] => [{ type: 'tool_use', name: 'mcp__metro__send', input: { line, text } }];
+const reply = (text: string): Block[] => [{ type: 'text', text }];
 
 function listedWorkers(body: Record<string, unknown>): Pick<UpstreamRequest, 'workers' | 'workerListChars' | 'workerDenied'> {
   const messages = JSON.stringify(body.messages ?? []);
@@ -41,7 +41,7 @@ function answerFor(body: Record<string, unknown>, model: string, lines: string[]
   const lastAnswer = messages.findLastIndex((m) => typeof m === 'object' && m !== null && (m as { role?: unknown }).role === 'assistant');
   const last = JSON.stringify(messages.slice(lastAnswer + 1));
   const known = lines.at(-1);
-  if (last.includes('task-notification') && !last.includes('tool_result') && known !== undefined) return { worker, blocks: send(known, `a worker reported, relayed on ${model}`) };
+  if (last.includes('task-notification') && !last.includes('tool_result') && known !== undefined) return { worker, blocks: reply(`a worker reported, relayed on ${model}`) };
   const exact = /EXACT ([\w.:/+\-]+)/.exec(last)?.[1];
   if (exact !== undefined && !last.includes('tool_result')) {
     return { worker, blocks: [{ type: 'tool_use', name: 'Agent', input: { description: 'exact check', prompt: `Metro model: ${exact}\n${WORKER_TASK}: reply done`, subagent_type: 'metro-model', run_in_background: true } }] };
@@ -58,7 +58,7 @@ function answerFor(body: Record<string, unknown>, model: string, lines: string[]
     if (type === undefined) return { worker, blocks: [{ type: 'text', text: 'No matching worker.' }] };
     return { worker, blocks: [{ type: 'tool_use', name: 'Agent', input: { description: 'check', prompt: `${WORKER_TASK}: reply done`, subagent_type: type, run_in_background: true } }] };
   }
-  if (line !== undefined) return { worker, blocks: send(line, `answered on ${model}`) };
+  if (line !== undefined) return { worker, blocks: reply(`answered on ${model}`) };
   return { worker, blocks: [{ type: 'text', text: 'ok' }] };
 }
 

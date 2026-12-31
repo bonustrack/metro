@@ -4,13 +4,13 @@ import { videoModel, type VideoModel } from '@metro-labs/core/approval-fields';
 import { newId } from '@metro-labs/core/ids';
 import { argsDigest } from '@metro-labs/http/args-digest';
 import { isRecord } from '@metro-labs/core/is-record';
-import type { ToolResult } from '@metro-labs/core/stations/types';
+import type { ToolResult } from '@metro-labs/core/tool';
 import { ApiError } from '@metro-labs/http/api-error';
 import { readAsAgent } from '../agent-user/agent-fs.js';
 import type { VideoJobs, VideoTarget } from '../gateway/video-jobs.js';
-import { askOwner, videoChoice, type VideoOffer } from './channel-asks.js';
+import { askVideo, videoChoice, type VideoOffer } from './video-asks.js';
 import { errResult, ok } from './ctx.js';
-import { VIDEO_DEFAULTS } from './tool-schemas.js';
+import { VIDEO_DEFAULTS } from './video-schema.js';
 
 const FRAME_MAX = 3_750_000;
 const NO_CHAT = 'Video generation needs an active metro.box chat with a single verified organization member asking.';
@@ -135,7 +135,7 @@ async function run(using: VideoHost, stream: string, users: string[], raw: Field
   const audio = chosen === undefined ? data.audio : chosen.audio;
   const selected = update(options, data, { audio, source, request: chosen?.request ?? data.fingerprint });
   const change = switchModel(using, target, { ...original, generate_audio: audio ?? undefined }, selected.choice, data.requestHash);
-  const wait = askOwner('generate_video', { kind: 'channel', station: 'OpenRouter', account: target.chat }, selected.args, approval, target.users, { ...selected, change });
+  const wait = askVideo(target.chat, target.users, { ...selected, change }, approval);
   if (wait !== undefined) return waiting(wait, selected.choice.request);
   const id = using.enqueue(target, data.key, data.ticket);
   return ok(`Video ${id} queued with ${selected.choice.model}. ${pickedNote(selected.choice.model, original.model)}${settingsNote(data, options, audio)}Metro will post the MP4 or a failure in this chat. Do not submit it again or wait for it.`);

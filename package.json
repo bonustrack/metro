@@ -17,15 +17,12 @@
     "start": "bun apps/daemon/src/server.ts",
     "smoke": "bash scripts/smoke.sh",
     "compat": "bash scripts/compat.sh",
-    "sdk-runner-check": "bun scripts/sdk-runner/run.ts",
-    "sdk-runner-long": "bun scripts/sdk-runner/long.ts",
     "sdk-runner-model": "bun scripts/sdk-runner/model.ts",
     "sdk-runner-activity": "bun scripts/sdk-runner/activity.ts",
     "runner-check": "bun scripts/sdk-runner/runner-check.ts",
     "sdk-runner-usage": "bun scripts/sdk-runner/usage.ts",
     "sdk-runner-recovery": "bun scripts/sdk-runner/recovery.ts",
     "sdk-runner-automation": "bun scripts/sdk-runner/automation.ts",
-    "sdk-runner-tasks": "bun scripts/sdk-runner/tasks.ts",
     "metro-user-check": "bash scripts/metro-user/run.sh",
     "secret-modes": "bash scripts/secret-modes.sh",
     "secret-boundary-check": "bash scripts/secret-boundary-check.sh"
@@ -44,7 +41,6 @@
   },
   "patchedDependencies": {
     "expo-router@57.0.23": "patches/expo-router@57.0.23.patch",
-    "expo-dev-launcher@57.0.20": "patches/expo-dev-launcher@57.0.20.patch",
-    "baileys@7.0.0-rc14": "patches/baileys@7.0.0-rc14.patch"
+    "expo-dev-launcher@57.0.20": "patches/expo-dev-launcher@57.0.20.patch"
   }
 }

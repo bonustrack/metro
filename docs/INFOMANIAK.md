@@ -221,8 +221,9 @@ Caddyfile imports, and reloads Caddy.
 **The daemon without Funnel** (a CLI change, so a beta): `metro serve --public-url <url>` and
 `metro service install --public-url <url>` need no Tailscale. The daemon then listens on the
 sandbox's own network, not only on 127.0.0.1 (the existing `METRO_HTTP_HOST`), and names itself
-with that url in upload commands, attachment links and the Threema callback (the existing
-`METRO_PUBLIC_URL`, `publicBaseUrl` in `files/attach-serve.ts`). `metro service install` skips
+with that url (the existing `METRO_PUBLIC_URL`, `publicBaseUrl` in `server/address.ts`; until
+2026-12-31 also in upload commands, attachment links and the Threema callback of a channel).
+`metro service install` skips
 the Tailscale hardening in that mode. **The agent key stays refused from outside**: Caddy always
 sets `x-forwarded-for` and `x-forwarded-host`, so `cameThroughProxy` refuses the key exactly as it
 does behind Funnel. The page and the api need no change: neither treats a `ts.net` address
@@ -259,9 +260,9 @@ CLAUDE.md rule "One public address per box: Tailscale Funnel". Done on 2026-12-1
 `metro serve` and a new `metro service install` now refuse to start without `--public-url`.
 
 **Voice calls** needed UDP ports 40000 to 40100, which a sandbox never got; they were removed on
-2026-12-29, so nothing is left to open. A Threema channel's callback url names the agent's
-address (Andy's `*ANDY555`): after the move, its channel page shows the new url, which is pasted
-again at gateway.threema.ch.
+2026-12-29, so nothing is left to open. A Threema channel's callback url named the agent's
+address (Andy's `*ANDY555`), so a move meant pasting the new one at gateway.threema.ch; the
+channels were removed on 2026-12-31.
 
 ## Steps
 

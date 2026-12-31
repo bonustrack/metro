@@ -27,7 +27,7 @@ describe('the orchestrator guard the CLI ships', () => {
     expect(guard({ tool_name: 'Agent', tool_input: {} })).toBe('allow');
     expect(guard({ tool_name: 'Workflow', tool_input: {} })).toBe('allow');
     expect(guard({ tool_name: 'SendMessage', tool_input: { to: 'a1b2c3', message: 'the client also wants the plans' } })).toBe('allow');
-    expect(guard({ tool_name: 'mcp__metro__send', tool_input: {} })).toBe('allow');
+    expect(guard({ tool_name: 'mcp__metro__memory', tool_input: {} })).toBe('allow');
     expect(guard({ tool_name: 'mcp__zapier__run', tool_input: {} })).toContain('connector');
     expect(guard({ tool_name: 'mcp__zapier__run', tool_input: {}, agent_id: 'sub' })).toBe('allow');
     expect(guard({ tool_name: 'ToolSearch', tool_input: {} })).toBe('allow');
@@ -93,22 +93,6 @@ describe('the orchestrator guard the CLI ships', () => {
   });
 });
 
-const LINE = 'metro://telegram/tg000000001/-100555';
-
-describe('the owner rules are the daemon\'s alone', () => {
-  test('the hooks ship no copy of them, and a snapshot an older Metro left behind changes nothing', () => {
-    expect(readdirSync(HOOKS).sort()).toEqual(['guard.mjs', 'session-start.mjs']);
-    expect(readFileSync(GUARD, 'utf8')).not.toContain('policy');
-    const dir = mkdtempSync(join(tmpdir(), 'metro-guard-policy-'));
-    writeFileSync(join(dir, 'policy.json'), JSON.stringify({ version: 1, tools: { send: 'write', delete: 'write' }, accounts: { 'telegram/tg000000001': { write: 'ask', tools: { delete: 'deny' } } }, stations: { telegram: ['tg000000001'] } }));
-    for (const tool of ['send', 'delete']) {
-      expect(guard({ tool_name: `mcp__metro__${tool}`, tool_input: { line: LINE, text: 'hi', message_id: 'm1' } }, dir)).toBe('allow');
-      expect(guard({ tool_name: `mcp__metro__${tool}`, tool_input: { line: LINE, text: 'hi', message_id: 'm1' }, agent_id: 'w1' }, dir)).toBe('allow');
-    }
-    rmSync(dir, { recursive: true, force: true });
-  });
-});
-
 describe('a session still marked METRO_SESSION=voice', () => {
   test('gets the chat rules: the voice brain is gone, so the marker relaxes nothing', () => {
     expect(guard({ tool_name: 'Bash', tool_input: { command: 'ls' } }, EMPTY, 'voice')).toMatch(/^deny: The main thread is orchestrator-only/);
@@ -121,7 +105,7 @@ describe('a session still marked METRO_SESSION=voice', () => {
 
 describe('the guard and the standing rules in the memory routine (METRO_SESSION=memory)', () => {
   test('stand aside: the routine reads and edits memory files on its own main thread, as it did with the plugin off', () => {
-    for (const payload of [{ tool_name: 'Read', tool_input: { file_path: '/x/notes.md' } }, { tool_name: 'Edit', tool_input: {} }, { tool_name: 'mcp__metro__delete', tool_input: { line: LINE } }])
+    for (const payload of [{ tool_name: 'Read', tool_input: { file_path: '/x/notes.md' } }, { tool_name: 'Edit', tool_input: {} }, { tool_name: 'mcp__metro__memory', tool_input: {} }])
       expect(guard(payload, EMPTY, 'memory')).toBe('allow');
     const run = spawnSync('node', [START], { encoding: 'utf8', env: { ...process.env, METRO_SESSION: 'memory' } });
     expect(run.status).toBe(0);

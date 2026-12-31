@@ -2,14 +2,14 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { createMetroMcp } from '../src/mcp/index.ts';
 import { setKeyMap } from '../src/agents/keys.ts';
-import { setAgentMap } from '../src/agents/map.ts';
+import { setSoleAgent } from '../src/agents/load.ts';
 import { initSession } from './mcp-probe.ts';
 import { serve, type Served } from './serve.ts';
 
 const TOKEN = 'mk_test_agent_key';
 setKeyMap([{ key: TOKEN, agentId: 'agent000001' }]);
-beforeAll(() => setAgentMap({ 'discord-bot/acc': 'agent000001' }, { ['agent000001']: 'Tony' }));
-afterAll(() => setAgentMap({}, {}));
+beforeAll(() => setSoleAgent({ id: 'agent000001', name: 'Tony' }));
+afterAll(() => setSoleAgent(null));
 
 const LIST_CHANGED = 'notifications/tools/list_changed';
 

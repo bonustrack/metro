@@ -1,8 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { localStations } from './local.js';
+import { join } from 'node:path';
 import { STORE_ENTRY, daemonEntry, findBun, runtimeDir } from './runtime.js';
 
 const MANIFEST_FILE = 'stations.json';
@@ -10,23 +9,14 @@ const OLD_MARKETPLACE = 'marketplace';
 const METRO_SOURCES = join('node_modules', '@metro-labs');
 const INSTALL_TIMEOUT_MS = 15 * 60_000;
 
-export interface RuntimeManifest {
-  core: Record<string, string>;
-  stations: Record<string, Record<string, string>>;
-  patchedDependencies?: Record<string, string>;
-}
-
 export interface PreparedRuntime {
   dir: string;
   entry: string;
-  trains: string;
-  manifest: string;
 }
 
 interface PrepareOptions {
   sources?: string;
   store?: string;
-  agents?: string;
   bun?: string;
   log?: (line: string) => void;
 }
@@ -43,41 +33,17 @@ export const ranges = (raw: unknown): Record<string, string> =>
     ? Object.fromEntries(Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === 'string'))
     : {};
 
-export function readManifest(path: string): RuntimeManifest {
+function readDependencies(path: string): Record<string, string> {
   const raw: unknown = JSON.parse(readFileSync(path, 'utf8'));
   if (!isRecord(raw)) throw new Error(`${path} is not a runtime manifest`);
-  const stations = isRecord(raw.stations) ? raw.stations : {};
-  return {
-    core: ranges(raw.core),
-    stations: Object.fromEntries(Object.entries(stations).map(([name, deps]) => [name, ranges(deps)])),
-    ...(raw.patchedDependencies === undefined ? {} : { patchedDependencies: ranges(raw.patchedDependencies) }),
-  };
+  return ranges(raw.core);
 }
 
-export function dependenciesFor(manifest: RuntimeManifest, stations: Iterable<string>): Record<string, string> {
-  const out: Record<string, string> = { ...manifest.core };
-  for (const station of new Set(stations)) Object.assign(out, manifest.stations[station] ?? {});
-  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
-}
-
-function packageText(deps: Record<string, string>, patches: Record<string, string>): string {
-  const patchedDependencies = Object.fromEntries(
-    Object.entries(deps).flatMap(([name, version]) => {
-      const key = `${name}@${version}`;
-      const path = patches[key];
-      return path === undefined ? [] : [[key, path]];
-    }),
-  );
-  return `${JSON.stringify({
-    name: 'metro-runtime',
-    private: true,
-    dependencies: deps,
-    ...(Object.keys(patchedDependencies).length === 0 ? {} : { patchedDependencies }),
-  }, null, 2)}\n`;
-}
+const packageText = (deps: Record<string, string>): string =>
+  `${JSON.stringify({ name: 'metro-runtime', private: true, dependencies: deps }, null, 2)}\n`;
 
 export const installedAlready = (store: string, deps: Record<string, string>): boolean =>
-  existsSync(join(store, 'node_modules', '.metro-installed')) && readOrNull(join(store, 'package.json')) === packageText(deps, {});
+  existsSync(join(store, 'node_modules', '.metro-installed')) && readOrNull(join(store, 'package.json')) === packageText(deps);
 
 export function readOrNull(path: string): string | null {
   try {
@@ -104,14 +70,13 @@ export function installDependencies(
   deps: Record<string, string>,
   bun: string,
   log: (line: string) => void,
-  patches: Record<string, string> = {},
 ): boolean {
-  const wanted = packageText(deps, patches);
+  const wanted = packageText(deps);
   const marker = join(store, 'node_modules', '.metro-installed');
   if (existsSync(marker) && readOrNull(join(store, 'package.json')) === wanted) return false;
   rmSync(marker, { force: true });
   writeFileSync(join(store, 'package.json'), wanted);
-  log(`Installing the channel SDKs this machine needs into ${store}`);
+  log(`Installing Metro's packages into ${store}`);
   const run = spawnSync(bun, ['install', '--no-summary', '--no-progress'], {
     cwd: store,
     stdio: ['ignore', 'inherit', 'inherit'],
@@ -125,26 +90,15 @@ export function installDependencies(
 
 export function prepareRuntime(opts: PrepareOptions = {}): PreparedRuntime {
   const sources = opts.sources ?? runtimeDir();
-  const manifestPath = join(sources, MANIFEST_FILE);
-  const manifest = readManifest(manifestPath);
+  const deps = readDependencies(join(sources, MANIFEST_FILE));
   const store = opts.store ?? runtimeStore();
   const log =
     opts.log ??
     ((line: string): void => {
       process.stderr.write(`${line}\n`);
     });
-  mkdirSync(join(store, 'trains'), { recursive: true });
+  mkdirSync(store, { recursive: true });
   syncSources(sources, store);
-  for (const path of Object.values(manifest.patchedDependencies ?? {})) {
-    mkdirSync(dirname(join(store, path)), { recursive: true });
-    copyFileSync(join(sources, path), join(store, path));
-  }
-  installDependencies(
-    store,
-    dependenciesFor(manifest, localStations(opts.agents)),
-    opts.bun ?? findBun(),
-    log,
-    manifest.patchedDependencies,
-  );
-  return { dir: store, entry: daemonEntry(store), trains: join(store, 'trains'), manifest: manifestPath };
+  installDependencies(store, deps, opts.bun ?? findBun(), log);
+  return { dir: store, entry: daemonEntry(store) };
 }
