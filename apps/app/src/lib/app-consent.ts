@@ -26,7 +26,7 @@ interface ConsentFacts {
 
 const AS_YOU = {
   note: 'It shows under Your keys on metro.box, where you can revoke it.',
-  access: 'The app gets what is shared with you, under the same rules. A call that asks first waits for you on metro.box.',
+  access: 'The app gets what is shared with you, under the same rules. A call that asks first waits for you on metro.box. For an admin, it can also make and change the skills of the organization.',
   connectors: 'Connectors and skills shared with you',
   memory: 'Memory collections shared with you',
 };

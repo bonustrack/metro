@@ -296,6 +296,7 @@ export interface SkillSaveRequest {
   name: string;
   files: SkillSaveFile[];
   remove: string[];
+  revision?: number;
 }
 
 export interface SkillFileRequest {
@@ -317,16 +318,20 @@ export function skillRequestOf(raw: unknown): SkillRequest {
   return { name, arguments: input.arguments };
 }
 
+function skillRevisionOf(raw: unknown): { revision?: number } {
+  if (raw === undefined) return {};
+  if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 1 || raw > SKILL_REVISION_MAX) throw new Error('revision must be the revision number the skill tool answered.');
+  return { revision: raw };
+}
+
 export function skillFileRequestOf(raw: unknown): SkillFileRequest {
   const input = isRecord(raw) ? raw : {};
   const name = skillNameOf(input.name, SKILL_FILE_TOOL);
   if (typeof input.path !== 'string' || input.path === '' || input.path.length > SKILL_PATH_MAX) throw new Error(`${SKILL_FILE_TOOL} needs "path", a file path of the skill as the skill tool lists it (1 to ${String(SKILL_PATH_MAX)} characters).`);
-  if (input.revision === undefined) return { name, path: input.path };
-  if (typeof input.revision !== 'number' || !Number.isInteger(input.revision) || input.revision < 1 || input.revision > SKILL_REVISION_MAX) throw new Error('revision must be the revision number the skill tool answered.');
-  return { name, path: input.path, revision: input.revision };
+  return { name, path: input.path, ...skillRevisionOf(input.revision) };
 }
 
-const SAVE_KEYS: ReadonlySet<string> = new Set(['name', 'files', 'remove']);
+const SAVE_KEYS: ReadonlySet<string> = new Set(['name', 'files', 'remove', 'revision']);
 const SAVE_FILE_KEYS: ReadonlySet<string> = new Set(['path', 'text']);
 const PATH_EXAMPLE = 'relative to the skill, like SKILL.md or scripts/report.py';
 
@@ -366,5 +371,5 @@ export function skillSaveRequestOf(raw: unknown): SkillSaveRequest {
   const both = files.find((file) => remove.includes(file.path));
   if (both !== undefined) throw new Error(`${both.path} is in both files and remove. Keep it in one of them.`);
   if (textBytes(files) > SKILL_SAVE_TEXT_MAX) throw new Error(`One ${SKILL_SAVE_TOOL} call carries at most ${String(SKILL_SAVE_TEXT_MAX / 1024 / 1024)} MiB of text. Save the other files in another call: files you do not list are kept.`);
-  return { name: input.name, files, remove };
+  return { name: input.name, files, remove, ...skillRevisionOf(input.revision) };
 }

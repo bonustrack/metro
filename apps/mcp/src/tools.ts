@@ -52,6 +52,8 @@ export const mayUseConnectors = (identity: McpIdentity): boolean => keyScopes(id
 
 export const mayUseMemory = (identity: McpIdentity): boolean => keyScopes(identity)?.includes('memory') ?? true;
 
+export const maySaveSkills = (identity: McpIdentity): boolean => mayUseConnectors(identity) && (!isMemberIdentity(identity) || identity.admin);
+
 function memberInstructions(identity: McpIdentity): string {
   const connectors = mayUseConnectors(identity);
   if (!mayUseMemory(identity)) return MEMBER_INSTRUCTIONS;
