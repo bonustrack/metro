@@ -17,7 +17,7 @@ import { useColumnEdits } from './column-edits.js';
 import { BoardLanes, laneStyles } from './BoardLanes.js';
 import { CARD_GAP, COLUMN_PADDING, ColumnFrame, HEADER_PADDING } from './ColumnFrame.js';
 import { BOARD_GAP, boardColumns, boardSort, cardDrop, cardLanding, keptCards, shownView, withBoard, type BoardColumn } from '../../lib/chat-board.js';
-import { changeChatTags, changeChatView } from '../../lib/chat-queries.js';
+import { changeChatTags, changeChatView, useChatViewQuery } from '../../lib/chat-queries.js';
 import { droppedSectionOrder } from '../../lib/chat-section-order.js';
 import { logError } from '../../lib/log.js';
 import { go } from '../../lib/nav.js';
@@ -88,6 +88,7 @@ interface BoardProps {
 
 export function Board({ chats, view: current, options, selected, query = '' }: BoardProps): ReactNode {
   const client = useQueryClient();
+  const saved = useChatViewQuery().data;
   const [failed, setFailed] = useFailedOrder();
   const view = shownView(withBoard(current, true));
   const by = view.groupBy ?? 'status';
@@ -109,9 +110,9 @@ export function Board({ chats, view: current, options, selected, query = '' }: B
   };
   const dropColumn = (move: SortMove): void => {
     const order = droppedSectionOrder(view.sections[by], all, move);
-    if (order === null) return;
+    if (order === null || saved === undefined) return;
     setFailed(null);
-    changeChatView(client, { ...current, sections: { ...current.sections, [by]: order } }).catch(fail('Could not save the new order of the columns, so it went back.'));
+    changeChatView(client, { ...saved, sections: { ...saved.sections, [by]: order } }).catch(fail('Could not save the new order of the columns, so it went back.'));
   };
   return (
     <Column weight={1} minHeight={0}>

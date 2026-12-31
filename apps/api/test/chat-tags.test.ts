@@ -315,7 +315,7 @@ describe('how a person groups their chat list', () => {
     expect((await api('GET', path)).body).toMatchObject({ view: { sections, board } });
     expect((await api('GET', path)).body.view).not.toHaveProperty('filters');
     expect((await api('GET', path, undefined, BOB)).body.view).not.toHaveProperty('board');
-    for (const bad of [null, 'on', { ...board, on: 1 }, { ...board, columnBy: 'agent' }, { ...board, sort: null }, { ...board, filters: 'x' }, { ...board, fields: ['x'] }]) {
+    for (const bad of [null, 'on', { ...board, on: 1 }, { ...board, columnBy: 'agent' }, { ...board, sort: null }, { ...board, filters: 'x' }, { ...board, fields: ['x'] }, { ...board, columnBy: '__proto__' }, { ...board, filters: [{ field: 'label', value: 'a\u2028<b>' }] }, { ...board, filters: Array.from({ length: 201 }, (_, at) => ({ field: 'label', value: String(at) })) }]) {
       expect((await api('PUT', path, { groupBy: 'status', board: bad })).status).toBe(400);
     }
     const off = { on: false, columnBy: 'label', sort: UPDATED };

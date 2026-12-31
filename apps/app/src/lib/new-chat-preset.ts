@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { sameTag, type ChatFieldKind, type ChatTags, type ChatTagsChange } from '@metro-labs/core/chat-tags';
+import type { TagEdit } from './board-edits.js';
 import { tagChange } from './chat-tags.js';
 import { createStore } from './store.js';
 
@@ -13,14 +14,12 @@ const preset = createStore<NewChatPreset | null>(() => null);
 export const setNewChatPreset = preset.set;
 export const useChosenPreset = preset.use;
 
-export function followedPreset(now: NewChatPreset | null, kind: ChatFieldKind, from: string, to: string | null): NewChatPreset | null {
+export function followedPreset(now: NewChatPreset | null, { kind, from, to }: TagEdit): NewChatPreset | null {
   if (now?.kind !== kind || !sameTag(now.name, from)) return now;
   return to === null ? null : { kind, name: to };
 }
 
-export const followPreset = (kind: ChatFieldKind, from: string, to: string | null): void => {
-  preset.set(followedPreset(preset.get(), kind, from, to));
-};
+export const followPreset = (edit: TagEdit): void => { preset.set(followedPreset(preset.get(), edit)); };
 
 export function useNewChatPreset(): NewChatPreset | null {
   useEffect(() => () => { preset.set(null); }, []);
