@@ -1,8 +1,8 @@
 import { and, desc, eq, gt, inArray, ne, sql } from 'drizzle-orm';
 import { SESSIONS_LISTED_MAX } from '@metro-labs/core/chat-sessions';
 import type { Database } from './client.js';
-import { appendMessage, chatColumns, openTo, type ChatRow, type MessageRow } from './chats.js';
-import { agents, chatAgents, chatMessages, chats } from './schema.js';
+import { agentsAtHome, appendMessage, chatColumns, openTo, type ChatRow, type MessageRow } from './chats.js';
+import { chatAgents, chatMessages, chats } from './schema.js';
 
 export async function siblingChats(db: Database, chat: ChatRow, agent: string, user: string, only: string | null = null): Promise<ChatRow[]> {
   const held = sql`exists (select 1 from ${chatAgents} where ${chatAgents.chat} = ${chats.id} and ${chatAgents.agent} = ${agent})`;
@@ -10,8 +10,7 @@ export async function siblingChats(db: Database, chat: ChatRow, agent: string, u
   return db
     .select(chatColumns)
     .from(chats)
-    .innerJoin(agents, and(eq(agents.id, chats.agent), eq(agents.owner, chats.owner)))
-    .where(and(eq(chats.owner, chat.owner), held, ne(chats.id, chat.id), project, openTo(db, chat.owner, user), ...(only === null ? [] : [eq(chats.id, only)])))
+    .where(and(eq(chats.owner, chat.owner), agentsAtHome, held, ne(chats.id, chat.id), project, openTo(db, chat.owner, user), ...(only === null ? [] : [eq(chats.id, only)])))
     .orderBy(desc(chats.updatedAt), chats.id)
     .limit(SESSIONS_LISTED_MAX);
 }

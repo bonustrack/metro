@@ -66,14 +66,18 @@ interface ChatAgent {
   avatar: string | null;
 }
 
-const agentIds = sql<string[]>`coalesce((select string_agg("ca"."agent", ',' order by "ca"."added_at", "ca"."agent") from "chat_agents" as "ca" where "ca"."chat" = "chats"."id"), "chats"."agent")`.mapWith((ids: string) => ids.split(','));
+const agentIds = sql<string[]>`(select string_agg("ca"."agent", ',' order by "ca"."added_at", "ca"."agent") from "chat_agents" as "ca" where "ca"."chat" = "chats"."id")`.mapWith((ids: string) => ids.split(','));
+
+const firstAgent = sql<string>`(select "ca"."agent" from "chat_agents" as "ca" where "ca"."chat" = "chats"."id" order by "ca"."added_at", "ca"."agent" limit 1)`;
+
+export const agentsAtHome = sql`(select bool_and("a"."owner" = "chats"."owner") from "chat_agents" as "ca" join "agents" as "a" on "a"."id" = "ca"."agent" where "ca"."chat" = "chats"."id")`;
 
 const busyUntil = sql<number | null>`(select max(greatest("ca"."workers_until", case when "ca"."run" is not null then "ca"."wake_at" end)) from "chat_agents" as "ca" where "ca"."chat" = "chats"."id")`.mapWith(Number);
 
 export const chatColumns = {
   id: chats.id,
   owner: chats.owner,
-  agent: chats.agent,
+  agent: firstAgent,
   agents: agentIds,
   createdBy: chats.createdBy,
   title: chats.title,
@@ -116,37 +120,25 @@ export async function chatsOpenTo(db: Database, owner: string, user: string, ids
   return db
     .select(chatColumns)
     .from(chats)
-    .innerJoin(agents, and(eq(agents.id, chats.agent), eq(agents.owner, chats.owner)))
-    .where(and(inArray(chats.id, [...ids]), eq(chats.owner, owner), openTo(db, owner, user)));
+    .where(and(inArray(chats.id, [...ids]), eq(chats.owner, owner), agentsAtHome, openTo(db, owner, user)));
 }
 
 export async function visibleChats(db: Database, owner: string, user: string, limit = CHATS_LISTED_MAX): Promise<ChatRow[]> {
   return db
     .select(chatColumns)
     .from(chats)
-    .innerJoin(agents, and(eq(agents.id, chats.agent), eq(agents.owner, chats.owner)))
-    .where(and(eq(chats.owner, owner), notARun, openTo(db, owner, user)))
+    .where(and(eq(chats.owner, owner), notARun, agentsAtHome, openTo(db, owner, user)))
     .orderBy(desc(pinnedBy(user)), pinPlace(user), desc(chats.updatedAt), asc(chats.id))
     .limit(limit);
 }
 
 export async function chatOf(db: Database, owner: string, id: string): Promise<ChatRow | null> {
-  const rows = await db
-    .select(chatColumns)
-    .from(chats)
-    .innerJoin(agents, and(eq(agents.id, chats.agent), eq(agents.owner, chats.owner)))
-    .where(and(eq(chats.id, id), eq(chats.owner, owner)))
-    .limit(1);
+  const rows = await db.select(chatColumns).from(chats).where(and(eq(chats.id, id), eq(chats.owner, owner), agentsAtHome)).limit(1);
   return rows[0] ?? null;
 }
 
 export async function chatById(db: Database, id: string): Promise<ChatRow | null> {
-  const rows = await db
-    .select(chatColumns)
-    .from(chats)
-    .innerJoin(agents, and(eq(agents.id, chats.agent), eq(agents.owner, chats.owner)))
-    .where(eq(chats.id, id))
-    .limit(1);
+  const rows = await db.select(chatColumns).from(chats).where(and(eq(chats.id, id), agentsAtHome)).limit(1);
   return rows[0] ?? null;
 }
 

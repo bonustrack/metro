@@ -1,9 +1,9 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { CHATS_LISTED_MAX } from '@metro-labs/core/chat-tags';
 import { usersReachingAgents } from '@metro-labs/connectors/db/agent-access';
-import { chatColumns, type ChatRow } from './chats.js';
+import { agentsAtHome, chatColumns, type ChatRow } from './chats.js';
 import type { Database } from './client.js';
-import { agents, chatMembers, chatRoles, chats, memberships, roleMembers, roles, users } from './schema.js';
+import { chatMembers, chatRoles, chats, memberships, roleMembers, roles, users } from './schema.js';
 
 export type ChatAccess = 'read' | 'write';
 export const CHAT_GUESTS_MAX = 20;
@@ -37,8 +37,8 @@ export async function guestChats(db: Database, user: string): Promise<ChatRow[]>
   return db
     .select(chatColumns)
     .from(chats)
-    .innerJoin(agents, and(eq(agents.id, chats.agent), eq(agents.owner, chats.owner)))
     .innerJoin(chatMembers, and(eq(chatMembers.chat, chats.id), eq(chatMembers.userId, user), eq(chatMembers.guest, true)))
+    .where(agentsAtHome)
     .orderBy(desc(chats.updatedAt), asc(chats.id))
     .limit(CHATS_LISTED_MAX);
 }

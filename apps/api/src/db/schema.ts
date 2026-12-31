@@ -77,7 +77,7 @@ export const chats = pgTable(
   {
     id: text('id').primaryKey(),
     owner: text('owner').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
-    agent: text('agent').notNull().references(() => agents.id, { onDelete: 'cascade' }),
+    agent: text('agent').references(() => agents.id, { onDelete: 'cascade' }),
     createdBy: text('created_by').notNull(),
     title: text('title').notNull(),
     shared: text('shared').$type<'private' | 'organization'>().notNull().default('private'),

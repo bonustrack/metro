@@ -39,7 +39,7 @@ END $$;
 --> statement-breakpoint
 DROP TRIGGER IF EXISTS "chats_first_agent" ON "chats";
 --> statement-breakpoint
-CREATE TRIGGER "chats_first_agent" AFTER INSERT ON "chats" FOR EACH ROW EXECUTE FUNCTION "chat_agents_add_first"();
+CREATE TRIGGER "chats_first_agent" AFTER INSERT ON "chats" FOR EACH ROW WHEN (NEW."agent" IS NOT NULL) EXECUTE FUNCTION "chat_agents_add_first"();
 --> statement-breakpoint
 DROP TRIGGER IF EXISTS "chats_agent_follow" ON "chats";
 --> statement-breakpoint
@@ -60,6 +60,8 @@ ALTER TABLE "chat_messages" ADD COLUMN IF NOT EXISTS "asked" jsonb;
 CREATE UNIQUE INDEX IF NOT EXISTS "chat_messages_reply_agent_idx" ON "chat_messages" USING btree ("chat", "reply_to", coalesce("agent", ''));
 --> statement-breakpoint
 DROP INDEX IF EXISTS "chat_messages_reply_idx";
+--> statement-breakpoint
+ALTER TABLE "chats" ALTER COLUMN "agent" DROP NOT NULL;
 --> statement-breakpoint
 ALTER TABLE "chats" ADD COLUMN IF NOT EXISTS "budget" bigint;
 --> statement-breakpoint
