@@ -9,8 +9,8 @@ import { ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { ActivityDot } from './ActivityDot.js';
 
 const CHEVRON = 14;
-export const HEAD_TOP = 14;
-export const HEAD_BOTTOM = 6;
+export const HEAD_TOP = 10;
+export const HEAD_BOTTOM = 10;
 const TITLE_LINE = 17;
 const HEAD_HEIGHT = HEAD_TOP + TITLE_LINE + HEAD_BOTTOM;
 

@@ -8,7 +8,6 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { movedItems, type SortMove } from '@stage-labs/kit/sortable';
 import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
-import { HEAD_BOTTOM, HEAD_TOP } from './ChatSectionHead.js';
 import { ROW_PAD } from './MenuParts.js';
 import { ZdrBadge, type SettingsRead } from './ModelName.js';
 import { ModelRow, rowId, type RowActions } from './ModelRow.js';
@@ -57,7 +56,7 @@ function Placeholders(): ReactNode {
 
 function Caption({ title, account }: { title: string; account?: Account }): ReactNode {
   return (
-    <Row align="center" gap={6} padding={{ x: ROW_PAD, top: HEAD_TOP, bottom: HEAD_BOTTOM }} accessibilityRole="header">
+    <Row align="center" gap={6} padding={{ x: ROW_PAD, top: 14, bottom: 6 }} accessibilityRole="header">
       <Text size="2xs" color="secondary" numberOfLines={1} style={[styles.caption, SHRINK]}>{title}</Text>
       {account?.zdr === true ? <ZdrBadge /> : null}
     </Row>
