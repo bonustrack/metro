@@ -9,7 +9,6 @@ import { ModelPane } from '../shell/ModelPane.js';
 import { useDropdownTrigger } from '../Dropdown.js';
 import { Icon } from '../Icon.js';
 import { PassiveTip } from '../Tip.js';
-import { ICON_SIZE } from '../ui/sizes.js';
 import { ModelMenu, type ChoiceFacts } from './ModelMenu.js';
 import { ModelLogo } from './ModelLogo.js';
 import { ChoicePlaceholder, ModelName, PlaceholderLines, choiceStyles, listSettled, useModelRead, useRouteModel, type ModelSource } from './ModelName.js';
@@ -111,7 +110,7 @@ function useRevealed(pending: boolean): boolean {
   return revealed || !pending;
 }
 
-function FaceWords({ facts, lit }: { facts: ChoiceFacts; lit: boolean }): ReactNode {
+function Face({ facts, lit }: { facts: ChoiceFacts; lit: boolean }): ReactNode {
   const palette = useKitPalette();
   if (facts.shown.kind === 'pending') return <PlaceholderLines />;
   const word = <Text size="xs" color={lit ? 'text' : 'secondary'} numberOfLines={1} style={NO_SHRINK}>{effortShort(facts.value, facts.main)}</Text>;
@@ -119,30 +118,13 @@ function FaceWords({ facts, lit }: { facts: ChoiceFacts; lit: boolean }): ReactN
   return (
     <>
       <ModelLogo site={facts.logo} name={facts.shown.label} />
-      <ModelName view={facts.shown} tip={zdrTip(facts.zdr)} lit={lit} />
+      <ModelName view={facts.shown} tip={zdrTip(facts.zdr)} />
       {facts.switchTip === null ? null : (
         <View style={NO_SHRINK}>
           <PassiveTip label={facts.switchTip}><Icon name="infoCircle" size={14} color={palette.sub} /></PassiveTip>
         </View>
       )}
-      {facts.fixed ? null : (
-        <>
-          <Text size="xs" color="secondary" style={NO_SHRINK}>·</Text>
-          {word}
-        </>
-      )}
-    </>
-  );
-}
-
-function Face({ facts, lit }: { facts: ChoiceFacts; lit: boolean }): ReactNode {
-  const palette = useKitPalette();
-  return (
-    <>
-      <FaceWords facts={facts} lit={lit} />
-      <View style={NO_SHRINK}>
-        <Icon name="chevronDown" size={ICON_SIZE.sm} color={lit ? palette.link : palette.text} />
-      </View>
+      {facts.fixed ? null : word}
     </>
   );
 }

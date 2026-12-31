@@ -11,7 +11,6 @@ import { baseFromSegment } from '@metro-labs/client/auth/daemon';
 import { ConnectorFaviconSkeleton } from '../ConnectorFavicon.js';
 import { PassiveTip } from '../Tip.js';
 import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
-import { ICON_SIZE } from '../ui/sizes.js';
 import { MODEL_LOGO } from './ModelLogo.js';
 import { choiceLabel } from '../../lib/chat-choice.js';
 import { chatModelView, mainModelOf, type ChatModelView } from '../../lib/chat-model.js';
@@ -29,11 +28,10 @@ const EFFORT_PLACEHOLDER = { wide: 36, stacked: 28 } as const;
 
 const styles = StyleSheet.create({
   name: { flexShrink: 1, minWidth: 0, maxWidth: MODEL_MAX },
-  chevron: { width: ICON_SIZE.sm, height: ICON_SIZE.sm },
 });
 
 export const choiceStyles = StyleSheet.create({
-  trigger: { flexDirection: 'row', alignItems: 'center', gap: 6, height: CHOICE_HEIGHT, paddingLeft: 10, paddingRight: 8, borderRadius: 8, flexShrink: 1, minWidth: 0 },
+  trigger: { flexDirection: 'row', alignItems: 'center', gap: 6, height: CHOICE_HEIGHT, paddingHorizontal: 10, borderRadius: 8, flexShrink: 1, minWidth: 0 },
   shown: { flexDirection: 'row', alignItems: 'center', gap: 6, height: CHOICE_HEIGHT, paddingHorizontal: 10, flexShrink: 1, minWidth: 0 },
 });
 
@@ -79,7 +77,7 @@ export function useRouteModel(source: ModelSource): ChatModelView {
   return chatModelView({ settings: read.data, failed: read.failed, options: options.data, optionsSettled: main?.connection?.signedOut === true || listSettled(options) });
 }
 
-export function ModelName({ view, tip, lit = false }: { view: ShownModel; tip: string; lit?: boolean }): ReactNode {
+export function ModelName({ view, tip }: { view: ShownModel; tip: string }): ReactNode {
   return (
     <Fragment>
       {view.zdr ? (
@@ -87,7 +85,7 @@ export function ModelName({ view, tip, lit = false }: { view: ShownModel; tip: s
           <PassiveTip label={tip}><ZdrBadge /></PassiveTip>
         </View>
       ) : null}
-      <Text size="xs" color={lit ? 'link' : 'text'} numberOfLines={1} style={styles.name}>{view.label}</Text>
+      <Text size="xs" color="link" numberOfLines={1} style={styles.name}>{view.label}</Text>
     </Fragment>
   );
 }
@@ -98,12 +96,7 @@ export function PlaceholderLines({ effort = true }: { effort?: boolean }): React
     <Fragment>
       {effort ? <ConnectorFaviconSkeleton size={MODEL_LOGO} /> : null}
       <SkeletonText size="xs" width={NAME_PLACEHOLDER[size]} />
-      {effort ? (
-        <Fragment>
-          <Text size="xs" color="secondary" style={NO_SHRINK}>·</Text>
-          <SkeletonText size="xs" width={EFFORT_PLACEHOLDER[size]} />
-        </Fragment>
-      ) : null}
+      {effort ? <SkeletonText size="xs" width={EFFORT_PLACEHOLDER[size]} /> : null}
     </Fragment>
   );
 }
@@ -114,7 +107,6 @@ export function ChoicePlaceholder({ effort = true }: { effort?: boolean }): Reac
       <Skeleton>
         <View style={effort ? choiceStyles.trigger : choiceStyles.shown}>
           <PlaceholderLines effort={effort} />
-          {effort ? <View style={styles.chevron} /> : null}
         </View>
       </Skeleton>
     </Column>
