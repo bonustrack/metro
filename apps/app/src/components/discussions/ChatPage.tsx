@@ -334,7 +334,7 @@ function Conversation({ page, server, worker: asked, message, fetching }: Conver
   const gate = useReachableGate(gateOf(chat, server, status));
   const above = <><LinkNotice state={linkState} /><QuestionDock talk={talk} people={page.people} guests={page.chat.guests.map((guest) => guest.id)} onReply={answers.reply} onPost={answers.post} /></>;
   const dock = worker === undefined ? <Dock chat={chat.id} project={chat.tags.project} agentId={chat.agent} agent={agent} talk={talk} gate={gate} people={mentions} above={above} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={stop} />;
-  const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, stop, tokens: chatTokens(page.messages, workers), spend: page.spend, models: page.models, names: modelNames(page.messages) };
+  const sidebar = { chat, people: page.people, agent, agentId: chat.agent, workers, current: worker ?? null, stop, tokens: chatTokens(page.messages, workers), spend: page.spend, models: page.models, names: modelNames(page.messages) };
   const layout = (
     <WorkerScope workers={workers} worker={worker}>
       <ChatLayout narrow={narrow} sideOpen={sideOpen} top={top(worker !== undefined, sideOpen, toggleSide)} main={main} rows={rows} place={place} dock={dock} sidebar={sidebar} />

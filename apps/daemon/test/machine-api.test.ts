@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { hostname } from 'node:os';
 import { handleMachineRequest, machineInfo } from '../src/server/machine.js';
+import { cpuPercent } from '../src/server/machine-usage.js';
 import { keepEnv } from './env.ts';
 import { auth } from './identity-helper.ts';
 import { serveApi, type Served } from './serve.ts';
@@ -45,6 +46,24 @@ describe('what a daemon says about its machine', () => {
     expect(disk.totalBytes).toBeGreaterThan(0);
     expect(disk.freeBytes).toBeLessThanOrEqual(disk.totalBytes);
     expect(typeof disk.path).toBe('string');
+  });
+
+  test('the usage is whole percentages, for a signed-in caller only', async () => {
+    expect((await fetch(`${base}/api/server/usage`)).status).toBe(401);
+    const res = await fetch(`${base}/api/server/usage`, { headers: { authorization: await auth(OWNER) } });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(Object.keys(body)).toEqual(['cpu', 'memory', 'disk']);
+    for (const value of [body.memory, body.disk]) {
+      expect(Number.isInteger(value)).toBe(true);
+      expect(value).toBeGreaterThanOrEqual(0);
+      expect(value).toBeLessThanOrEqual(100);
+    }
+  });
+
+  test('the CPU is the busy share between two readings, unknown when no time passed', () => {
+    expect(cpuPercent({ busy: 100, total: 1000 }, { busy: 150, total: 1200 })).toBe(25);
+    expect(cpuPercent({ busy: 100, total: 1000 }, { busy: 100, total: 1000 })).toBeNull();
   });
 
   test('no signature is 401, a wrong method 405, preflight passes', async () => {

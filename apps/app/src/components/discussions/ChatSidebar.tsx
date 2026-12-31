@@ -21,6 +21,7 @@ import { Skeleton, SkeletonBlock, SkeletonText } from '../ui/Skeleton.js';
 import { AVATAR_SIZE, CHAT_TOP_BAR, PANE_GUTTER } from '../ui/sizes.js';
 import { ActivityDot, ElapsedWords, EndedMark } from './ActivityDot.js';
 import { Ago } from './Ago.js';
+import { ChatMachine } from './ChatMachine.js';
 import { ChatMembers, MEMBER_ROW, PrivateMembers } from './ChatMembers.js';
 import type { AgentFace } from './ChatMessages.js';
 import { SIDE_BODY_TOP, SideFilter } from './ChatSideFilter.js';
@@ -207,6 +208,7 @@ export interface SidebarProps {
   chat: Chat | null;
   people: ChatPerson[];
   agent: AgentFace;
+  agentId: string;
   workers: ChatWorker[];
   current: string | null;
   stop: WorkerStop | null;
@@ -228,7 +230,7 @@ function ChatSections({ chat, people, agent }: Pick<SidebarProps, 'chat' | 'peop
   );
 }
 
-export function SidebarBody({ chat, people, agent, workers, current, stop, tokens, spend, models, names }: SidebarProps): ReactNode {
+export function SidebarBody({ chat, people, agent, agentId, workers, current, stop, tokens, spend, models, names }: SidebarProps): ReactNode {
   const view = useSideView();
   const [over, hover] = useHover();
   return (
@@ -238,6 +240,7 @@ export function SidebarBody({ chat, people, agent, workers, current, stop, token
         <ChatSections chat={chat} people={people} agent={agent} />
         {view.hidden.has('workers') ? null : <Workers chat={chat?.id ?? ''} workers={workers} current={current} stop={stop} />}
         {view.hidden.has('usage') ? null : <Usage tokens={tokens} spend={spend} models={models} names={names} />}
+        {view.hidden.has('machine') ? null : <ChatMachine agent={agentId} />}
       </Column>
     </View>
   );

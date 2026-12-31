@@ -18,7 +18,7 @@ import { fetchOrganization, type Organization } from '@metro-labs/client/api/org
 import { sessionPollMs } from '@metro-labs/client/api/runner-activity';
 import { fetchUpdate, type UpdateCheck } from '@metro-labs/client/api/update';
 import { fetchServers, probeServer, toServer, type Server, type ServerStatus } from '@metro-labs/client/api/servers';
-import { fetchMachine, type Machine } from '@metro-labs/client/api/machine';
+import { fetchMachine, fetchMachineUsage, type Machine, type MachineUsage } from '@metro-labs/client/api/machine';
 import { fetchSchedules, type Schedules } from '@metro-labs/client/api/schedules';
 import { currentOrganization, forOrganization } from '@metro-labs/client/auth/org-route';
 import { readItem, writeItem } from '@metro-labs/client/platform';
@@ -29,6 +29,7 @@ import { SIGN_IN_OPTIONS } from './sign-in-options.js';
 
 const STALE_MS = 60_000;
 const STATUS_POLL_MS = 15_000;
+const USAGE_POLL_MS = 3_000;
 const EXPIRED = 'Your Metro session expired. Reload the page to sign in again.';
 
 type BoxName =
@@ -231,6 +232,12 @@ export const useUpdateQuery = (): UseQueryResult<UpdateCheck> => useBoxQuery('up
 
 export const useMachineQuery = (): UseQueryResult<Machine> =>
   useBoxQuery('machine', fetchMachine, { staleTime: 30_000, refetchInterval: 60_000 });
+
+export function useMachineUsage(host: string): UseQueryResult<MachineUsage> {
+  const queryKey = ['machine-usage', host];
+  useSharedPoll([queryKey], USAGE_POLL_MS);
+  return useQuery({ queryKey, queryFn: () => fetchMachineUsage(host), staleTime: 0, gcTime: 0, refetchOnMount: true, retry: false });
+}
 
 export const useClaudeSessionQuery = ({ live = false }: { live?: boolean } = {}): UseQueryResult<ClaudeSessionStatus> =>
   useBoxQuery('claude-session', fetchClaudeSession, { staleTime: 3_000, refetchInterval: (query) => sessionPollMs(query.state.data, live) });

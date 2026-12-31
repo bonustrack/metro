@@ -79,6 +79,7 @@ await ok('fetchAgent', async () => {
   if (listed?.id !== agent) throw new Error(`the agent list names ${listed?.id ?? 'no agent'}, not ${agent}`);
 });
 await ok('fetchMachine', () => machine.fetchMachine());
+if (!olderThan(daemonMode?.version ?? null, machine.MACHINE_USAGE_SINCE)) await ok('fetchMachineUsage', () => machine.fetchMachineUsage(host));
 await ok('terminalStatus', () => term.terminalStatus());
 await ok('mintTerminalTicket', () => term.mintTerminalTicket('metro'));
 

@@ -1,37 +1,22 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { hostname, homedir } from 'node:os';
-import { statfs } from 'node:fs/promises';
-import { errMsg, log } from '@metro-labs/core/log';
+import { hostname } from 'node:os';
 import { sessionRoute } from '@metro-labs/http/api-http';
 import { localPort, publicBaseUrl } from './address.js';
+import { diskInfo } from './disk.js';
+import { machineUsage } from './machine-usage.js';
 import { claudeDir } from '../claude/files.js';
 import { METRO_VERSION } from '@metro-labs/core/version';
 import { agentsDir } from '../agents/files.js';
 import { localOwner } from '../agents/file-admin.js';
 
 const PATH = '/api/server';
+const USAGE_PATH = '/api/server/usage';
 
 export interface MachineApiDeps {
   startedAt?: string;
 }
 
 const bootedAt = new Date(Date.now() - process.uptime() * 1000).toISOString();
-
-interface Disk {
-  path: string;
-  totalBytes: number;
-  freeBytes: number;
-}
-
-async function diskInfo(path = homedir()): Promise<Disk | null> {
-  try {
-    const s = await statfs(path);
-    return { path, totalBytes: s.bsize * s.blocks, freeBytes: s.bsize * s.bavail };
-  } catch (err) {
-    log.warn({ err: errMsg(err), path }, 'machine: could not read the disk');
-    return null;
-  }
-}
 
 export async function machineInfo(startedAt = bootedAt): Promise<Record<string, unknown>> {
   const store = process.env.METRO_RUNTIME_STORE?.trim() ?? '';
@@ -54,5 +39,5 @@ export async function machineInfo(startedAt = bootedAt): Promise<Record<string, 
 }
 
 export function handleMachineRequest(req: IncomingMessage, res: ServerResponse, deps: MachineApiDeps): boolean {
-  return sessionRoute(req, res, { methods: { [PATH]: ['GET'] }, admin: false, label: 'machine-api' }, () => machineInfo(deps.startedAt));
+  return sessionRoute(req, res, { methods: { [PATH]: ['GET'], [USAGE_PATH]: ['GET'] }, admin: false, label: 'machine-api' }, async (_session, path) => (path === USAGE_PATH ? machineUsage() : machineInfo(deps.startedAt)));
 }

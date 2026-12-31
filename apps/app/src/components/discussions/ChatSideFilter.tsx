@@ -19,6 +19,7 @@ const SECTIONS: Record<SideSectionId, { label: string; icon: IconName }> = {
   labels: { label: 'Labels', icon: 'tag' },
   workers: { label: 'Workers', icon: 'agents' },
   usage: { label: 'Usage', icon: 'gauge' },
+  machine: { label: 'Machine', icon: 'server' },
 };
 
 const styles = StyleSheet.create({

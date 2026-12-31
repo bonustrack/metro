@@ -1,4 +1,6 @@
 import { boxesOf, serverLabel, type BoxServer, type Server, type ServerStatus } from '@metro-labs/client/api/servers';
+import { MACHINE_USAGE_SINCE } from '@metro-labs/client/api/machine';
+import { olderThan } from '@metro-labs/client/api/version';
 import type { MachineTab, Selection } from '@metro-labs/client/selection';
 
 export interface MachineState {
@@ -20,5 +22,11 @@ export function machineState(state: ServerStatus['state'] | undefined): MachineS
   if (state === 'updating') return { text: 'Updating', tone: 'secondary' };
   return state === 'stopped' ? { text: 'Stopped', tone: 'danger' } : { text: 'Offline', tone: 'danger' };
 }
+
+export const usageAllowed = (status: ServerStatus): boolean => status.state === 'live' && !olderThan(status.version, MACHINE_USAGE_SINCE);
+
+const USAGE_HIGH = 90;
+
+export const usageHigh = (percent: number): boolean => percent >= USAGE_HIGH;
 
 export const usedBy = (server: Server): string => `Used by ${serverLabel(server)}`;

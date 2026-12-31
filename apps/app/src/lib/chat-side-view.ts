@@ -3,11 +3,11 @@ import { readItem, writeItem } from '@metro-labs/client/platform';
 import { pickedOf, TAG_FIELDS, TAG_SECTIONS } from './chat-tags.js';
 import { createStore } from './store.js';
 
-export const SIDE_SECTIONS = ['members', 'projects', 'statuses', 'priority', 'labels', 'workers', 'usage'] as const;
+export const SIDE_SECTIONS = ['members', 'projects', 'statuses', 'priority', 'labels', 'workers', 'usage', 'machine'] as const;
 
 export type SideSectionId = (typeof SIDE_SECTIONS)[number];
 
-export const PRIVATE_SECTIONS: readonly SideSectionId[] = ['members', 'workers', 'usage'];
+export const PRIVATE_SECTIONS: readonly SideSectionId[] = ['members', 'workers', 'usage', 'machine'];
 
 export interface SideView {
   hidden: ReadonlySet<SideSectionId>;

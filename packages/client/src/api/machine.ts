@@ -1,6 +1,6 @@
 import { filled, isRecord, str } from '../read.js';
 import { call } from './client.js';
-import { daemonBase } from '../auth/daemon.js';
+import { baseFromSegment, daemonBase } from '../auth/daemon.js';
 
 export interface Machine {
   version: string | null;
@@ -47,6 +47,25 @@ export function toMachine(body: unknown): Machine {
 
 export async function fetchMachine(): Promise<Machine> {
   return toMachine(await call({ method: 'GET', base: `${daemonBase()}/api/server` }));
+}
+
+export const MACHINE_USAGE_SINCE = '0.1.0-beta.445';
+
+export interface MachineUsage {
+  cpu: number | null;
+  memory: number | null;
+  disk: number | null;
+}
+
+const percentOf = (value: unknown): number | null => (typeof value === 'number' && value >= 0 && value <= 100 ? value : null);
+
+export function toMachineUsage(body: unknown): MachineUsage {
+  if (!isRecord(body)) throw new Error('Metro returned an unexpected response.');
+  return { cpu: percentOf(body.cpu), memory: percentOf(body.memory), disk: percentOf(body.disk) };
+}
+
+export async function fetchMachineUsage(host: string): Promise<MachineUsage> {
+  return toMachineUsage(await call({ method: 'GET', base: `${baseFromSegment(host)}/api/server/usage` }));
 }
 
 const PLATFORMS: Record<string, string> = { linux: 'Linux', darwin: 'macOS', win32: 'Windows' };

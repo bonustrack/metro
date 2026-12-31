@@ -723,7 +723,7 @@ Project (again similar than stage.box)".
   when the picker closes. Enter picks the typed name or creates it. The change shows at once and
   goes back with one red line when metro.box refuses it.
 - **Every section of the chat sidebar folds** (Less, 2026-12-17; `discussions/ChatSideSection.tsx`,
-  `SideSection`): Members, Project, Status, Priority, Labels, Workers and Usage. The heading folds the
+  `SideSection`): Members, Project, Status, Priority, Labels, Workers, Usage and Machine. The heading folds the
   section and shows a chevron; what is folded stays in the browser (`metro.chats.collapsed`:
   `members`, `projects`, `statuses`, `priority`, `labels`, `workers`, `usage`). An edit pencil sits beside the
   heading, never inside it, so folding and editing are two buttons.

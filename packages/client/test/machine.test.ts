@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { systemLabel, toMachine, uptimeLabel } from '../src/api/machine.js';
+import { systemLabel, toMachine, toMachineUsage, uptimeLabel } from '../src/api/machine.js';
 
 describe('what the page shows about a machine', () => {
   test('a daemon answer is read with safe defaults', () => {
@@ -10,5 +10,11 @@ describe('what the page shows about a machine', () => {
     expect(uptimeLabel(59)).toBe('0m');
     expect(machine.runtimeStore).toBeNull();
     expect(() => toMachine({ nope: 1 })).toThrow('unexpected');
+  });
+
+  test('a usage reading keeps only real percentages', () => {
+    expect(toMachineUsage({ cpu: 12, memory: 0, disk: 100 })).toEqual({ cpu: 12, memory: 0, disk: 100 });
+    expect(toMachineUsage({ cpu: null, memory: 140, disk: '5' })).toEqual({ cpu: null, memory: null, disk: null });
+    expect(() => toMachineUsage(null)).toThrow('unexpected');
   });
 });
