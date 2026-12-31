@@ -164,6 +164,15 @@ describe('the projects, statuses and labels of an organization', () => {
     expect(chatTagOptionsOf({ projects: [], statuses: names, labels: [] }).statuses).toHaveLength(CHAT_TAGS_PER_KIND_MAX);
   });
 
+  test('a name of one or two dots is renamed and deleted like any other', async () => {
+    for (const name of ['.', '..']) {
+      await api('POST', '/api/chat-tags/label', { name });
+      expect((await api('PATCH', at('label', `${name} `), { name: `${name}a` })).body.labels).toEqual([{ name: `${name}a`, chats: 0 }]);
+      await api('PATCH', at('label', `${name}a`), { name });
+      expect((await api('DELETE', at('label', `${name} `))).body.labels).toEqual([]);
+    }
+  });
+
   test('stops at the limit of a kind', async () => {
     await held.db.execute(sql`INSERT INTO chat_tags (id, owner, kind, name, created_at) SELECT 'label' || lpad(n::text, 6, '0'), ${TEST_OWNER}, 'label', 'label ' || n, n FROM generate_series(1, ${CHAT_TAGS_PER_KIND_MAX}) n`);
     expect((await api('POST', '/api/chat-tags/label', { name: 'one more' })).status).toBe(409);

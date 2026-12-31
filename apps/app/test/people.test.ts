@@ -3,7 +3,7 @@ import type { Grant, MemberItem } from '@metro-labs/client/api/grants';
 import type { Member } from '@metro-labs/client/api/organization';
 import type { OrgRole } from '@metro-labs/client/api/roles';
 import {
-  deleteRoleLines, grantChoice, itemWords, memberHas, memberItemLine, memberLabel, memberRoles, memberRolesLine, membersWords, removeGrantLines, roleCandidates, roleLine, roleMembers, roleNameProblem, sortRoles, splitPeople, withGrantChoice,
+  deleteRoleLines, grantChoice, inTableOrder, itemWords, memberHas, memberItemLine, memberLabel, memberReaches, memberRoles, memberRolesLine, membersWords, removeGrantLines, roleCandidates, roleLine, roleMembers, roleNameProblem, sortRoles, splitPeople, withGrantChoice,
 } from '../src/lib/people.ts';
 
 const member = (id: string, name: string | null, email: string | null, role: Member['role'] = 'member'): Member => ({ membershipId: id, userId: `user_${id}`, email, name, picture: null, role });
@@ -118,6 +118,16 @@ describe('what one member can use', () => {
 
   test('a switch is on through a role or an own grant, and off wins over both', () => {
     expect([undefined, row({}), row({ own: true }), row({ roles: ['role_sales'] }), row({ roles: ['role_everyone'], blocked: true })].map(memberHas)).toEqual([false, false, true, true, false]);
+  });
+
+  test('the table says who reaches an agent: an admin always, a role or an own grant, and off wins', () => {
+    const reaches = (grants: Grant[], blocked: string[] = []): string[] => MEMBERS.filter((one) => memberReaches({ grants, blocked }, ROLES, one)).map(memberLabel);
+    expect(reaches([])).toEqual(['Less']);
+    expect(reaches([grant('role', 'role_sales')])).toEqual(['Less', 'Ann']);
+    expect(reaches([grant('member', 'om_bob')])).toEqual(['Less', 'bob@stage.box']);
+    expect(reaches([grant('role', 'role_everyone'), grant('member', 'om_ann')], ['om_ann', 'om_less'])).toEqual(['Less', 'zoe', 'bob@stage.box']);
+    expect(reaches([grant('role', 'role_gone')])).toEqual(['Less']);
+    expect(inTableOrder(MEMBERS).map(memberLabel)).toEqual(['Ann', 'bob@stage.box', 'zoe', 'Less']);
   });
 
   test('the line says where the access comes from', () => {

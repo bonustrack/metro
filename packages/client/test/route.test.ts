@@ -331,6 +331,13 @@ describe('pages that replaced dialogs have their own addresses', () => {
     routeSelection('#/settings');
   });
 
+  test('the table of who can use which agent has its own address', () => {
+    storeAccount({ ...installTestAccount(), organizationSlug: 'stage-labs' });
+    expect(routeHash({ kind: 'org-access' })).toBe('#/stage-labs/organization/access');
+    expect(routeSelection('#/stage-labs/organization/access')).toEqual({ kind: 'org-access' });
+    routeSelection('#/settings');
+  });
+
   test('an app sign-in opens with or without an organization in the address', () => {
     expect(routeSelection('#/connect/grant000001')).toEqual({ kind: 'app-connect', grant: 'grant000001' });
     expect(routeSelection('#/stage-labs/connect/grant000001')).toEqual({ kind: 'app-connect', grant: 'grant000001' });

@@ -1,4 +1,4 @@
-import { useQuery, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { queryOptions, useQueries, useQuery, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { fetchRoles, type OrgRole } from '@metro-labs/client/api/roles';
 import { fetchGrants, fetchMemberItems, grantPath, type GrantItem, type ItemAccess, type MemberItem } from '@metro-labs/client/api/grants';
 import { orgKey } from './queries.js';
@@ -13,7 +13,11 @@ export const grantsKey = (item: GrantItem): string[] => orgKey(GRANTS, grantPath
 
 export const useRolesQuery = (): UseQueryResult<OrgRole[] | null> => useQuery({ queryKey: rolesKey(), queryFn: fetchRoles, staleTime: 30_000, retry: false });
 
-export const useGrantsQuery = (item: GrantItem): UseQueryResult<ItemAccess | null> => useQuery({ queryKey: grantsKey(item), queryFn: () => fetchGrants(item), staleTime: 30_000, retry: false });
+const grantsOptions = (item: GrantItem) => queryOptions({ queryKey: grantsKey(item), queryFn: () => fetchGrants(item), staleTime: 30_000, retry: false });
+
+export const useGrantsQuery = (item: GrantItem): UseQueryResult<ItemAccess | null> => useQuery(grantsOptions(item));
+
+export const useEveryGrantsQuery = (items: readonly GrantItem[]): UseQueryResult<ItemAccess | null>[] => useQueries({ queries: items.map(grantsOptions) });
 
 const forgetMembers = (client: QueryClient): void => { client.removeQueries({ queryKey: orgKey(GRANTS, MEMBER) }); };
 

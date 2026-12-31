@@ -21,7 +21,9 @@ function usageOf(body: unknown): ChatTagUsage {
 
 const tagsUrl = (path: string): string => `${builtInDaemon()}/api/chat-tags/${path}`;
 
-const tagUrl = (kind: ChatTagKind, name: string): string => tagsUrl(`${kind}/${encodeURIComponent(name)}`);
+const inPath = (name: string): string => encodeURIComponent(/^\.{1,2}$/.test(name) ? `${name} ` : name);
+
+const tagUrl = (kind: ChatTagKind, name: string): string => tagsUrl(`${kind}/${inPath(name)}`);
 
 export const fetchChatTagUsage = async (): Promise<ChatTagUsage> => usageOf(await call({ method: 'GET', base: tagsUrl('usage') }));
 

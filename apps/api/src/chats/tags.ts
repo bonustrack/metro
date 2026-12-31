@@ -63,7 +63,7 @@ function nameInPath(raw: string): string {
   try {
     const name = decodeURIComponent(raw);
     if (name.includes('\0')) throw unknown;
-    return name;
+    return name.trim();
   } catch {
     throw unknown;
   }

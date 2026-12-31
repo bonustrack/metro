@@ -30,6 +30,7 @@ import { memberHas, memberItemLine, memberLabel, memberRoles, memberRolesLine, m
 import { keepMemberItem, useMemberItemsQuery, useRolesQuery } from '../../lib/people-queries.js';
 import { queryError, useOrganizationQuery, useServersQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
+import { useSwitches } from '../../lib/use-switches.js';
 
 const MEMBER_WORD = 'Member';
 const ICON = 32;
@@ -88,44 +89,26 @@ function useSections(): Sections {
   return { sections: sections.filter((section) => section.rows.length > 0), failed: undefined };
 }
 
-interface Switching {
-  pending: Readonly<Record<string, boolean>>;
-  error: { label: string; text: string } | null;
-  turn: (label: string, row: Row, on: boolean) => void;
-}
-
-function useSwitching(member: Member): Switching {
-  const client = useQueryClient();
-  const [pending, setPending] = useState<Record<string, boolean>>({});
-  const [error, setError] = useState<Switching['error']>(null);
-  const turn = (label: string, row: Row, on: boolean): void => {
-    const key = grantPath(row.item);
-    if (pending[key] !== undefined) return;
-    setPending((held) => ({ ...held, [key]: on }));
-    setError(null);
-    setMemberItem(member.membershipId, row.item, on)
-      .then((items) => { keepMemberItem(client, member.membershipId, row.item, items); })
-      .catch((err: unknown) => { setError({ label, text: queryError(err, `Could not turn ${row.title} ${on ? 'on' : 'off'} for ${memberLabel(member)}.`) }); })
-      .finally(() => { setPending((held) => Object.fromEntries(Object.entries(held).filter(([one]) => one !== key))); });
-  };
-  return { pending, error, turn };
-}
-
 interface AccessProps {
   member: Member;
   roles: readonly OrgRole[];
 }
 
-function SectionGroup({ section, items, roles, switching }: { section: Section; items: readonly MemberItem[]; roles: readonly OrgRole[]; switching: Switching }): ReactNode {
+function SectionGroup({ section, items, roles, member }: AccessProps & { section: Section; items: readonly MemberItem[] }): ReactNode {
+  const client = useQueryClient();
+  const switches = useSwitches();
+  const turn = (row: Row, on: boolean): void => {
+    switches.turn(grantPath(row.item), on, async () => { keepMemberItem(client, member.membershipId, row.item, await setMemberItem(member.membershipId, row.item, on)); }, `Could not turn ${row.title} ${on ? 'on' : 'off'} for ${memberLabel(member)}.`);
+  };
   return (
-    <Group label={section.label} note={section.note} error={switching.error?.label === section.label ? switching.error.text : null}>
+    <Group label={section.label} note={section.note} error={switches.error?.text ?? null}>
       {section.rows.map((row) => {
         const key = grantPath(row.item);
         const held = items.find((one) => grantPath(one.item) === key);
-        const wanted = switching.pending[key];
+        const wanted = switches.pending[key];
         return (
           <Item key={key} title={row.title} subtitle={memberItemLine(held, roles)} leading={row.face}
-            trailing={<CheckBox displayStyle="switch" name={row.title} value={wanted ?? memberHas(held)} disabled={wanted !== undefined} onChange={(on) => { switching.turn(section.label, row, on); }} />} />
+            trailing={<CheckBox displayStyle="switch" name={row.title} value={wanted ?? memberHas(held)} disabled={wanted !== undefined} onChange={(on) => { turn(row, on); }} />} />
         );
       })}
     </Group>
@@ -149,12 +132,11 @@ function AccessSkeleton(): ReactNode {
 function Access({ member, roles }: AccessProps): ReactNode {
   const held = useMemberItemsQuery(member.membershipId);
   const { sections, failed } = useSections();
-  const switching = useSwitching(member);
   const broken = held.data === undefined && held.error !== null ? held : failed;
   if (broken !== undefined) return <ErrorState title="Could not load what this member can use" text={queryError(broken.error, 'Metro did not answer.')} onRetry={() => broken.refetch()} />;
   if (held.data === undefined || sections === null) return <AccessSkeleton />;
   const items = held.data;
-  return sections.map((section) => <SectionGroup key={section.label} section={section} items={items} roles={roles} switching={switching} />);
+  return sections.map((section) => <SectionGroup key={section.label} section={section} items={items} roles={roles} member={member} />);
 }
 
 function Loaded({ member, org, roles }: AccessProps & { org: Organization }): ReactNode {
