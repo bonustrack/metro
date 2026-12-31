@@ -5,6 +5,7 @@ import { AgentAuth } from '@metro-labs/connectors/agent-auth';
 import { agentKeyStore } from '@metro-labs/connectors/db/agent-keys';
 import { agentNonceStore } from '@metro-labs/connectors/db/agent-nonces';
 import { verifyChatTicket, type ChatTicket } from '@metro-labs/http/chat-ticket';
+import type { KeySource } from '@metro-labs/http/user-token';
 import { handleAgentChatsRequest, type AgentChatsDeps } from '../src/chats/agent-api.ts';
 import { handleChatsApiRequest, type ChatsApiDeps } from '../src/chats/api.ts';
 import { AgentDispatch } from '../src/chats/dispatch.ts';
@@ -36,6 +37,7 @@ export interface Row {
   replyTo: string | null;
   answeredBy: string | null;
   text: string | null;
+  at?: number;
   agent?: string | null;
   reply?: { parts: { type: string; text?: string }[]; state: string; error: string | null } | null;
   event?: Record<string, unknown> | null;
@@ -60,8 +62,16 @@ export interface FakeBoxes {
   status: (call: BoxCall) => number;
 }
 
+export interface World {
+  agents: Record<string, string>;
+  serve?: (call: BoxCall, init: RequestInit) => Promise<Response>;
+}
+
 export interface Channels {
   held: TestDb;
+  base: string;
+  ticketKeys: KeySource;
+  signing: (agent: string) => SignedAgent;
   boxes: FakeBoxes;
   dispatch: AgentDispatch;
   runs: (count: number) => Promise<BoxCall[]>;
@@ -79,7 +89,7 @@ export interface Channels {
 
 const START = Date.parse('2027-01-04T09:00:00.000Z');
 
-export async function channels(): Promise<Channels> {
+export async function channels(world: World = { agents: AGENTS }): Promise<Channels> {
   const held = await testDb();
   const keys = await testKeys();
   const clock = { now: START };
@@ -88,7 +98,8 @@ export async function channels(): Promise<Channels> {
   const seal = randomBytes(32);
   const now = (): number => clock.now;
   const agents = new Map<string, SignedAgent>();
-  const ticket: Channels['ticket'] = (raw) => verifyChatTicket(raw, { keyFor: (kid) => Promise.resolve(kid === 'chat-key' ? pair.publicKey : null) }, clock.now);
+  const ticketKeys: KeySource = { keyFor: (kid) => Promise.resolve(kid === 'chat-key' ? pair.publicKey : null) };
+  const ticket: Channels['ticket'] = (raw) => verifyChatTicket(raw, ticketKeys, clock.now);
   const boxes: FakeBoxes = { calls: [], status: () => 200 };
   const plain: ChatsApiDeps = { keys, db: () => held.db, seal: () => seal, signer: () => signer, now };
   const dispatch = new AgentDispatch({
@@ -102,6 +113,7 @@ export async function channels(): Promise<Channels> {
       const token = JSON.parse(Buffer.from((new Headers(init?.headers).get('authorization') ?? '').split('.')[1] ?? '', 'base64url').toString('utf8')) as Record<string, unknown>;
       const call: BoxCall = { agent: hostname.split('.')[0] ?? '', path: pathname, run: read?.message ?? '', text: String(body.text ?? ''), context: JSON.parse(typeof body.context === 'string' ? body.context : '[]') as BoxCall['context'], user: read?.user ?? '', ticket: read, token, body };
       boxes.calls.push(call);
+      if (world.serve !== undefined && init !== undefined) return world.serve(call, init);
       return new Response('{}', { status: boxes.status(call) });
     },
   });
@@ -129,8 +141,17 @@ export async function channels(): Promise<Channels> {
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   };
 
+  const signing = (agent: string): SignedAgent => {
+    const signedBy = agents.get(agent);
+    if (signedBy === undefined) throw new Error(`no such agent in the fixture: ${agent}`);
+    return signedBy;
+  };
+
   return {
     held,
+    base,
+    ticketKeys,
+    signing,
     boxes,
     dispatch,
     quiet,
@@ -142,9 +163,7 @@ export async function channels(): Promise<Channels> {
     clock,
     api,
     signed: async (agent, path, body) => {
-      const signedBy = agents.get(agent);
-      if (signedBy === undefined) throw new Error(`no such agent in the fixture: ${agent}`);
-      const res = await agentCall({ base, host } as never, signedBy, path, body, clock.now);
+      const res = await agentCall({ base, host } as never, signing(agent), path, body, clock.now);
       return { status: res.status, body: (await res.json()) as Record<string, unknown> };
     },
     ticket,
@@ -167,7 +186,7 @@ export async function channels(): Promise<Channels> {
         await held.db.execute(sql`INSERT INTO users (id, name, email, updated_at) VALUES (${user}, ${name}, ${`${name.toLowerCase()}@example.com`}, 'now')`);
         await held.db.execute(sql`INSERT INTO memberships (id, organization, user_id, role, created_at, updated_at) VALUES (${accountId('om')}, ${TEST_OWNER}, ${user}, 'member', 0, 0)`);
       }
-      for (const [agent, name] of Object.entries(AGENTS)) {
+      for (const [agent, name] of Object.entries(world.agents)) {
         agents.set(agent, await enrolled(held.db, agent, TEST_OWNER));
         await held.db.execute(sql`UPDATE agents SET name = ${name}, host = ${`${agent}.box.test`} WHERE id = ${agent}`);
       }
