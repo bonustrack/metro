@@ -2,7 +2,6 @@ import { type ReactNode } from 'react';
 import { Pressable, type ViewStyle } from 'react-native';
 import { useKitPalette, type KitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Icon, type IconName } from '../Icon.js';
-import { RouteLink } from '../RouteLink.js';
 import { useHover } from './hover.js';
 import { GHOST_BUTTON_WIDTH, GHOST_ICON_SIZE, ICON_SIZE, ROUND_BUTTON_SIZE } from './sizes.js';
 
@@ -39,32 +38,5 @@ export function RoundButton({ label, icon, onPress, disabled = false, ghost = fa
     <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={() => { tip?.onHoverOut(); onPress(); }} onHoverIn={(event) => { hover.onHoverIn(); tip?.onHoverIn(event); }} onHoverOut={() => { hover.onHoverOut(); tip?.onHoverOut(); }} style={frame}>
       <Icon name={icon} size={ghost ? GHOST_ICON_SIZE : ICON_SIZE.md} color={ghostColor(palette, lit || !ghost)} />
     </Pressable>
-  );
-}
-
-interface RoundLinkProps {
-  to: string;
-  label: string;
-  icon: IconName;
-  size?: number;
-  selected?: boolean;
-  tip?: Tip;
-}
-
-export function RoundLink({ to, label, icon, size = GHOST_ICON_SIZE, selected = false, tip }: RoundLinkProps): ReactNode {
-  const palette = useKitPalette();
-  const [hovered, hover] = useHover();
-  const enter = (event: { currentTarget: unknown }): void => {
-    hover.onHoverIn();
-    tip?.onHoverIn(event);
-  };
-  const leave = (): void => {
-    hover.onHoverOut();
-    tip?.onHoverOut();
-  };
-  return (
-    <RouteLink to={to} label={label} style={roundFrame(palette, true)} onHoverIn={enter} onHoverOut={leave} onPress={() => { tip?.onHoverOut(); }}>
-      <Icon name={icon} size={size} color={ghostColor(palette, hovered || selected)} />
-    </RouteLink>
   );
 }

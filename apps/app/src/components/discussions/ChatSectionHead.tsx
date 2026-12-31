@@ -16,9 +16,7 @@ const HEAD_HEIGHT = HEAD_TOP + TITLE_LINE + HEAD_BOTTOM;
 
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'stretch', height: HEAD_HEIGHT },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 6, flexGrow: 1, flexShrink: 1, minWidth: 0, paddingLeft: PANE_GUTTER, paddingTop: HEAD_TOP, paddingBottom: HEAD_BOTTOM },
-  alone: { paddingRight: PANE_GUTTER },
-  action: { paddingTop: HEAD_TOP, paddingBottom: HEAD_BOTTOM },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 6, flexGrow: 1, flexShrink: 1, minWidth: 0, paddingHorizontal: PANE_GUTTER, paddingTop: HEAD_TOP, paddingBottom: HEAD_BOTTOM },
   pressed: { opacity: 0.7 },
   caps: { letterSpacing: 1, textTransform: 'uppercase' },
   hidden: { opacity: 0 },
@@ -33,7 +31,6 @@ interface SectionHeadProps {
   working: boolean;
   sectionHovered: boolean;
   onToggle: () => void;
-  action?: ReactNode;
   wrapToggle?: (node: ReactElement) => ReactNode;
 }
 
@@ -49,7 +46,7 @@ export function SectionChevron({ collapsed, shown, color }: { collapsed: boolean
   );
 }
 
-export function SectionHead({ label, pinned, collapsed, count, unread, working, sectionHovered, onToggle, action = null, wrapToggle = asIs }: SectionHeadProps): ReactNode {
+export function SectionHead({ label, pinned, collapsed, count, unread, working, sectionHovered, onToggle, wrapToggle = asIs }: SectionHeadProps): ReactNode {
   const palette = useKitPalette();
   const [hovered, hover] = useHover();
   const color = hovered ? palette.link : palette.sub;
@@ -57,7 +54,7 @@ export function SectionHead({ label, pinned, collapsed, count, unread, working, 
     <View style={styles.bar}>
       {wrapToggle(
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: !collapsed }} accessibilityLabel={`${label}, ${String(count)} ${count === 1 ? 'chat' : 'chats'}`} onPress={onToggle}
-          onHoverIn={hover.onHoverIn} onHoverOut={hover.onHoverOut} style={({ pressed }) => [styles.head, action === null ? styles.alone : null, pressed ? styles.pressed : null]}>
+          onHoverIn={hover.onHoverIn} onHoverOut={hover.onHoverOut} style={({ pressed }) => [styles.head, pressed ? styles.pressed : null]}>
           {pinned ? <Icon name="thumbtack" size={ICON_SIZE.sm} color={color} /> : null}
           <Text size="2xs" color={hovered ? 'link' : 'secondary'} numberOfLines={1} style={styles.caps}>{label}</Text>
           <SectionChevron collapsed={collapsed} shown={arrowShown(collapsed, sectionHovered, hovered)} color={color} />
@@ -65,7 +62,6 @@ export function SectionHead({ label, pinned, collapsed, count, unread, working, 
           <ActivityDot activity={unread ? 'unread' : working ? 'working' : null} />
         </Pressable>,
       )}
-      {action === null ? null : <View style={styles.action}>{action}</View>}
     </View>
   );
 }

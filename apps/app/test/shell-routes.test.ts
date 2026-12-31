@@ -3,7 +3,7 @@ import { routeHash, routeSelection } from '@metro-labs/client/route';
 import type { Selection } from '@metro-labs/client/selection';
 import { configurePlatform, memoryKeyValue } from '@metro-labs/client/platform';
 import { AGENT_TABS, agentPageOf, agentTabOf, isDeepPage, isPageRoot, shallowPages, type AgentTabId } from '../src/lib/agent-tabs.ts';
-import { isPhonePane, phoneBackLabel, phoneBackOf, phoneTabOf, SETTINGS_SECTIONS, SHELL_SECTIONS, shellSectionOf } from '../src/lib/shell-sections.ts';
+import { isPhonePane, phoneBackLabel, phoneBackOf, phoneTabOf, railTabOf, SETTINGS_SECTIONS, SHELL_SECTIONS, shellSectionOf } from '../src/lib/shell-sections.ts';
 import { isFocusPage } from '../src/lib/focus-pages.ts';
 
 const AGENT = 'aB3-_xYz9Qw';
@@ -304,4 +304,13 @@ describe('machines are a section of their own', () => {
     expect(routeSelection(`#/${AGENT}/files/work/my%20notes`)).toEqual({ kind: 'machine', id: AGENT, tab: 'files', path: 'work/my notes' });
     expect(agentTabOf(routeSelection(`#/${AGENT}/terminal`).kind).id).toBe('settings');
   });
+});
+
+test('the rail lights Chats, Agents or Settings on every page', () => {
+  const tabs: [Selection, string][] = [
+    [{ kind: 'chat-home' }, 'chats'], [{ kind: 'chat', id: AGENT }, 'chats'], [{ kind: 'org-scheduled' }, 'chats'],
+    [{ kind: 'servers' }, 'agents'], [{ kind: 'model', project: AGENT }, 'agents'],
+    [{ kind: 'machines' }, 'settings'], [{ kind: 'org-models' }, 'settings'], [{ kind: 'settings' }, 'settings'], [{ kind: 'admin' }, 'settings'],
+  ];
+  for (const [page, tab] of tabs) expect(railTabOf(page)).toBe(tab as ReturnType<typeof railTabOf>);
 });

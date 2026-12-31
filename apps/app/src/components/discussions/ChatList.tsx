@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -7,21 +7,20 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { Chat } from '@metro-labs/client/api/chats';
 import { NO_CHAT_LIST_VIEW, NO_TAG_OPTIONS, type ChatGroupBy, type ChatListView, type ChatTagOptions } from '@metro-labs/core/chat-tags';
-import { routeHash } from '@metro-labs/client/route';
 import { Board, BoardSkeleton } from '../board/Board.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { LineRowSkeleton } from '../ui/LineRow.js';
 import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { side } from '../ui/edges.js';
 import { CHAT_TOP_BAR, PANE_GUTTER } from '../ui/sizes.js';
-import { NavRow } from '../ui/NavRow.js';
-import { ListPane } from '../shell/ListPane.js';
-import { BAR_GAP, PhonePane } from '../shell/PhonePane.js';
+import { PaneScroll } from '../shell/ListPane.js';
+import { BAR_GAP, BAR_ICON_PRESS, BarIcon, PhonePane } from '../shell/PhonePane.js';
+import { hideRailTip, underTip } from '../shell/RailTip.js';
 import { matchingChats } from '../jump/jump-entries.js';
 import { ChatBar, ChatSearchField, OtherMatches } from './PhoneChatTop.js';
 import { ChatLine, type RowContext, useRowContext } from './ChatLine.js';
 import { useHover } from '../ui/hover.js';
-import { ViewButton, ViewOptions } from './ChatViewMenu.js';
+import { ViewOptions } from './ChatViewMenu.js';
 import { HEAD_BOTTOM, HEAD_TOP, SectionHead } from './ChatSectionHead.js';
 import { PinList } from './PinDrag.js';
 import { SectionItem, SectionList, sectionHandle, useFailedOrder } from './SectionDrag.js';
@@ -37,12 +36,9 @@ import { useKeptUnread } from '../../lib/kept-unread.js';
 import { toggleChatSection, useCollapsedSections } from '../../lib/chat-sections.js';
 import { unreadCount, unreadRows, useShownChats } from '../../lib/shown-chats.js';
 import { useUnreadOnly } from '../../lib/unread-filter.js';
-import { useIsNarrow, useIsTouch } from '../../lib/media.js';
+import { useIsNarrow } from '../../lib/media.js';
 import { queryError } from '../../lib/queries.js';
 
-export type ChatNav = 'new-chat' | 'scheduled' | null;
-
-const NAV_GAP = 10;
 const LABEL_PENDING = 52;
 const ROWS_PENDING = [
   { title: 216, time: 22 },
@@ -71,17 +67,15 @@ function SectionRows({ section, selected, collapsed, row }: { section: ChatListS
   return sortable ? <PinList ids={section.chats.map((chat) => chat.id)}>{rows}</PinList> : rows;
 }
 
-function Section({ section, selected, first, movable = false, searching, row }: { section: ChatListSection; selected: string | null; first: boolean; movable?: boolean; searching: boolean; row: RowContext }): ReactNode {
+function Section({ section, selected, movable = false, searching, row }: { section: ChatListSection; selected: string | null; movable?: boolean; searching: boolean; row: RowContext }): ReactNode {
   const collapsed = useCollapsedSections().has(section.id) && !searching;
-  const narrow = useIsNarrow();
-  const touch = useIsTouch();
   const [hovered, hover] = useHover();
   return (
     <View onPointerEnter={hover.onHoverIn} onPointerMove={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
       <SectionHead label={section.label} pinned={section.id === 'pinned'} collapsed={collapsed} count={section.chats.length}
         unread={collapsed && unreadCount(section.chats) > 0}
         working={section.chats.some((chat) => chat.activity === 'working')}
-        sectionHovered={hovered} onToggle={() => { toggleChatSection(section.id); }} action={narrow || (touch && !first) ? null : <ViewButton id={section.id} first={first} shown={touch || hovered} onClose={hover.onHoverOut} />}
+        sectionHovered={hovered} onToggle={() => { toggleChatSection(section.id); }}
         wrapToggle={movable ? sectionHandle : undefined} />
       <SectionRows section={section} selected={selected} collapsed={collapsed} row={row} />
     </View>
@@ -90,9 +84,8 @@ function Section({ section, selected, first, movable = false, searching, row }: 
 
 function Sections({ sections, by, selected, searching, row }: { sections: readonly ChatListSection[]; by: ChatGroupBy; selected: string | null; searching: boolean; row: RowContext }): ReactNode {
   const [failed, setFailed] = useFailedOrder();
-  const first = sections[0]?.id;
   const groups = sections.filter((section) => section.id !== 'pinned');
-  const shown = (section: ChatListSection, movable = false): ReactNode => <Section key={section.id} section={section} selected={selected} first={section.id === first} movable={movable} searching={searching} row={row} />;
+  const shown = (section: ChatListSection, movable = false): ReactNode => <Section key={section.id} section={section} selected={selected} movable={movable} searching={searching} row={row} />;
   return (
     <Column>
       {failed === null ? null : (
@@ -145,7 +138,6 @@ interface ResultsProps {
 }
 
 function NoChats({ filtered, clear }: { filtered: boolean; clear: () => void }): ReactNode {
-  const narrow = useIsNarrow();
   if (!filtered) return (
     <Column padding={{ x: PANE_GUTTER, top: HEAD_TOP }}>
       <Text size="xs" color="secondary">No chat yet.</Text>
@@ -153,10 +145,7 @@ function NoChats({ filtered, clear }: { filtered: boolean; clear: () => void }):
   );
   return (
     <Column gap={10} padding={{ top: HEAD_TOP }}>
-      <Row align="center" padding={{ left: PANE_GUTTER }}>
-        <Column weight={1}><Text size="xs" color="secondary">No chats match.</Text></Column>
-        {narrow ? null : <ViewButton id="empty" first shown />}
-      </Row>
+      <Column padding={{ x: PANE_GUTTER }}><Text size="xs" color="secondary">No chats match.</Text></Column>
       <Row padding={{ x: PANE_GUTTER }}><Button color="secondary" size="sm" label="Clear filters" onPress={clear} /></Row>
     </Column>
   );
@@ -182,7 +171,7 @@ function Results({ chats, view: current, options, selected, query = '', clear }:
   );
 }
 
-function Body({ view, pending = <ChatsSkeleton />, children }: { view: ListView | null; pending?: ReactNode; children: (chats: Chat[], view: ListView) => ReactNode }): ReactNode {
+function Body({ view, pending, children }: { view: ListView | null; pending: ReactNode; children: (chats: Chat[]) => ReactNode }): ReactNode {
   const { data, error, refetch } = useChatsQuery();
   if (error !== null && data === undefined)
     return (
@@ -190,80 +179,64 @@ function Body({ view, pending = <ChatsSkeleton />, children }: { view: ListView 
         <ErrorState title="Could not load the chats" text={queryError(error, 'metro.box did not answer.')} onRetry={refetch} />
       </Column>
     );
-  return data === undefined || view === null ? pending : children(data, view);
+  return data === undefined || view === null ? pending : children(data);
 }
 
-function PhoneChats({ view, selected }: { view: ListView | null; selected: string | null }): ReactNode {
-  const { options, ...saved } = view ?? { ...NO_CHAT_LIST_VIEW, options: NO_TAG_OPTIONS };
+function SearchButton(): ReactNode {
+  const [lit, hover] = useHover();
+  const tip = underTip('Search');
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="Search" style={BAR_ICON_PRESS} onPress={() => { hideRailTip(); openJump(); }}
+      onHoverIn={(event) => { hover.onHoverIn(); tip.onHoverIn(event); }} onHoverOut={() => { hover.onHoverOut(); tip.onHoverOut(); }}>
+      <BarIcon name="search" lit={lit} />
+    </Pressable>
+  );
+}
+
+interface FrameProps {
+  query: string;
+  ready: boolean;
+  fixed: boolean;
+  children: ReactNode;
+}
+
+function ChatsFrame({ query, ready, fixed, children }: FrameProps): ReactNode {
+  const palette = useKitPalette();
+  if (useIsNarrow())
+    return (
+      <PhonePane fixed={fixed} actions={<ChatBar ready={ready} />}>
+        <ChatSearchField query={query} />
+        {children}
+      </PhonePane>
+    );
+  return (
+    <Column weight={1} minHeight={0}>
+      <Row height={CHAT_TOP_BAR} align="center" justify="spaceBetween" padding={{ x: PANE_GUTTER }} surface="toolbar" border={{ bottom: side(palette.border) }}>
+        <SearchButton />
+        <Row align="center" gap={BAR_GAP}><ChatBar ready={ready} /></Row>
+      </Row>
+      {fixed ? children : <PaneScroll top={0}>{children}</PaneScroll>}
+    </Column>
+  );
+}
+
+export function ChatList({ selected = null }: { selected?: string | null }): ReactNode {
+  const view = useListView();
+  const board = useBoardShown();
   const typed = useChatSearch();
-  const query = tokensOf(typed).length === 0 ? '' : typed;
+  const narrow = useIsNarrow();
+  const query = !narrow || tokensOf(typed).length === 0 ? '' : typed;
+  const { options, ...saved } = view ?? { ...NO_CHAT_LIST_VIEW, options: NO_TAG_OPTIONS };
   return (
     <ViewOptions saved={saved}>
       {(current, clear, error) => (
-        <PhonePane actions={<ChatBar ready={view !== null} />}>
-          <ChatSearchField query={typed} />
+        <ChatsFrame query={typed} ready={view !== null} fixed={board}>
           {error}
-          <Body view={view}>{(chats) => <Results chats={chats} view={current} options={options} selected={selected} query={query} clear={clear} />}</Body>
-        </PhonePane>
+          <Body view={view} pending={board ? <BoardSkeleton /> : <ChatsSkeleton />}>
+            {(chats) => board ? <Board chats={chats} view={current} options={options} selected={selected} query={query} /> : <Results chats={chats} view={current} options={options} selected={selected} query={query} clear={clear} />}
+          </Body>
+        </ChatsFrame>
       )}
     </ViewOptions>
-  );
-}
-
-function PhoneBoard({ view, selected }: { view: ListView | null; selected: string | null }): ReactNode {
-  const { options, ...saved } = view ?? { ...NO_CHAT_LIST_VIEW, options: NO_TAG_OPTIONS };
-  const typed = useChatSearch();
-  return (
-    <ViewOptions saved={saved}>
-      {(current, _, error) => (
-        <PhonePane fixed actions={<ChatBar ready={view !== null} />}>
-          <ChatSearchField query={typed} />
-          {error}
-          <Body view={view} pending={<BoardSkeleton />}>{(chats) => <Board chats={chats} view={current} options={options} selected={selected} query={tokensOf(typed).length === 0 ? '' : typed} />}</Body>
-        </PhonePane>
-      )}
-    </ViewOptions>
-  );
-}
-
-function WideBoard({ view, selected }: { view: ListView | null; selected: string | null }): ReactNode {
-  const palette = useKitPalette();
-  const { options, ...saved } = view ?? { ...NO_CHAT_LIST_VIEW, options: NO_TAG_OPTIONS };
-  return (
-    <ViewOptions saved={saved}>
-      {(current, _, error) => (
-        <Column weight={1} minHeight={0}>
-          <Row height={CHAT_TOP_BAR} align="center" justify="end" gap={BAR_GAP} padding={{ x: PANE_GUTTER }} border={{ bottom: side(palette.border) }}><ChatBar ready={view !== null} /></Row>
-          {error}
-          <Body view={view} pending={<BoardSkeleton />}>{(chats) => <Board chats={chats} view={current} options={options} selected={selected} />}</Body>
-        </Column>
-      )}
-    </ViewOptions>
-  );
-}
-
-export function ChatList({ selected = null, nav = null }: { selected?: string | null; nav?: ChatNav }): ReactNode {
-  const view = useListView();
-  const board = useBoardShown();
-  const narrow = useIsNarrow();
-  if (board) return narrow ? <PhoneBoard view={view} selected={selected} /> : <WideBoard view={view} selected={selected} />;
-  if (narrow) return <PhoneChats view={view} selected={selected} />;
-  return (
-    <ListPane title="Chats" home={{ label: 'Metro', to: routeHash({ kind: 'chat-home' }) }}>
-      <Column gap={NAV_GAP}>
-        <Column>
-          <NavRow title="New chat" icon="compose" selected={nav === 'new-chat'} href={routeHash({ kind: 'chat-home' })} />
-          <NavRow title="Search" icon="search" onPress={openJump} />
-          <NavRow title="Scheduled" icon="clock" selected={nav === 'scheduled'} href={routeHash({ kind: 'org-scheduled' })} />
-        </Column>
-        <Body view={view}>
-          {(chats, { options, ...saved }) => (
-            <ViewOptions saved={saved}>
-              {(current, clear, error) => <>{error}<Results chats={chats} view={current} options={options} selected={selected} clear={clear} /></>}
-            </ViewOptions>
-          )}
-        </Body>
-      </Column>
-    </ListPane>
   );
 }

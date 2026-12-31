@@ -14,6 +14,8 @@ import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import { AgentMenu, type AgentActions } from './AgentActions.js';
 import { AGENT_DOT, DotWord } from './Marks.js';
 import { IdentityFrame, SortTable, ThinBar, TwoLines } from './Table.js';
+import { RAIL_WIDTH } from '../shell/Rail.js';
+import { PAGE_PAD } from '../ui/sizes.js';
 import { STATE_WORD, type AdminAgent, type AgentSortKey } from '../../lib/admin-agents.js';
 import { agoWords, type SortState } from '../../lib/admin-table.js';
 import { shortVersion } from '../../lib/agent-line.js';
@@ -23,7 +25,7 @@ import { SHRINK } from '../../lib/style.js';
 
 export const AGENT_FLEX: Record<AgentSortKey, number> = { name: 2.2, organization: 1.3, status: 1.2, model: 1.9, version: 1.3, seen: 1.1 };
 export const AGENT_LABEL: Record<AgentSortKey, string> = { name: 'Agent', organization: 'Organization', status: 'Status', model: 'Model', version: 'Metro', seen: 'Last seen' };
-const SHELL_SIDE = 72 + 80;
+const SHELL_SIDE = RAIL_WIDTH + 2 * PAGE_PAD;
 const DROP_SEEN = 760;
 const RECENT_MS = 2 * 60_000;
 

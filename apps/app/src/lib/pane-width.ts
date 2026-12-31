@@ -32,8 +32,6 @@ export function createPaneWidth({ key, initial, min, max }: PaneWidthOptions): P
   return { get: width.get, set, reset: () => { set(initial); }, use: width.use };
 }
 
-export const listPaneWidth = createPaneWidth({ key: 'metro.pane.list', initial: 320, min: 280, max: 600 });
-
-export const boardPaneWidth = createPaneWidth({ key: 'metro.pane.board', initial: 380, min: 280, max: 600 });
+export const listPaneWidth = createPaneWidth({ key: 'metro.pane.list', initial: 380, min: 280, max: 600 });
 
 export const chatSidebarWidth = createPaneWidth({ key: 'metro.pane.chat-side', initial: 260, min: 200, max: 400 });

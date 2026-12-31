@@ -25,14 +25,14 @@ import { AppConnectPage } from './AppConnectPage.js';
 import { Groups } from './ui/Group.js';
 import { AppShell } from './shell/AppShell.js';
 import { TabRoot } from './shell/TabRoot.js';
-import { isAdminSelection, isScheduled, shellSectionOf } from '../lib/shell-sections.js';
+import { isAdminSelection, shellSectionOf } from '../lib/shell-sections.js';
 import { isFocusPage } from '../lib/focus-pages.js';
 import { useIsNarrow } from '../lib/media.js';
 import { OrgUsagePage } from './models/OrgUsagePage.js';
 import { usePhoneNotifications } from '../lib/phone-push.js';
 import { useLiveUpdates } from '../lib/live-updates.js';
 import { useKeepLastScreen } from '../lib/reopen-screen.js';
-import { ChatList, type ChatNav } from './discussions/ChatList.js';
+import { ChatList } from './discussions/ChatList.js';
 import { EditRoutinePage, NewRoutinePage } from './scheduled/EditRoutine.js';
 import { KeptRoutinePage } from './scheduled/KeptRoutinePage.js';
 import { OrgScheduled } from './scheduled/OrgScheduled.js';
@@ -146,13 +146,10 @@ function SectionPage(props: PageProps): ReactNode {
   return <AgentList />;
 }
 
-function chatNav(selection: Selection, narrow: boolean): ChatNav {
-  if (isScheduled(selection)) return 'scheduled';
-  return selection.kind === 'chat-new' || (selection.kind === 'chat-home' && !narrow) ? 'new-chat' : null;
-}
-
 function chatsPane(selection: Selection, narrow: boolean): ReactNode {
-  return shellSectionOf(selection) === 'chats' ? <ChatList selected={selection.kind === 'chat' ? selection.id : null} nav={chatNav(selection, narrow)} /> : null;
+  const section = shellSectionOf(selection);
+  const shown = section === 'chats' || (!narrow && section === 'agents');
+  return shown ? <ChatList selected={selection.kind === 'chat' ? selection.id : null} /> : null;
 }
 
 function FocusPage({ selection, onLock }: { selection: Selection; onLock: () => void }): ReactNode {
