@@ -134,6 +134,36 @@ describe('a chat answers at once, keeps its workers running and posts their resu
     expect(heard).toEqual([[CHAT, true], [CHAT, false], [CHAT, true], [CHAT, false]]);
   });
 
+  test('metro.box hears that a chat works while the agent goes on by itself, until its last post is saved', async () => {
+    const heard: [string, boolean][] = [];
+    const report = new WorkersReport((chat, running) => {
+      heard.push([chat, running]);
+      return Promise.resolve();
+    });
+    const made = fresh({ workers: report.note });
+    startTurn(made, 1);
+    const child = only(made.children);
+    answer(child, 'msg00000001', 'First part done.');
+    await tick(30);
+    expect(heard).toEqual([]);
+    child.say({ t: 'post', r: POST });
+    await tick();
+    expect(heard).toEqual([[CHAT, true]]);
+    answer(child, POST, 'Second part done.');
+    child.say({ t: 'post', r: 'post0000002' });
+    await tick(30);
+    expect(heard).toEqual([[CHAT, true]]);
+    answer(child, 'post0000002', 'All done.');
+    await tick(30);
+    expect(made.followed).toHaveLength(2);
+    expect(heard).toEqual([[CHAT, true], [CHAT, false]]);
+    child.say({ t: 'post', r: 'post0000003' });
+    await tick();
+    child.exit(0);
+    await tick(30);
+    expect(heard.slice(2)).toEqual([[CHAT, true], [CHAT, false]]);
+  });
+
   test('a message sent while the session is ending waits for it to exit, then starts a new one', async () => {
     const made = fresh();
     startTurn(made, 1);

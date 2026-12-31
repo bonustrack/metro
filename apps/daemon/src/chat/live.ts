@@ -160,7 +160,8 @@ export class ChatLive {
   }
 
   private busy(chat: string): boolean {
-    return this.holding(chat) || (this.chats.get(chat)?.pooled.length ?? 0) > 0;
+    const live = this.chats.get(chat);
+    return this.holding(chat) || (live?.pooled.length ?? 0) > 0 || (live?.post ?? null) !== null;
   }
 
   holding(chat: string): boolean {
@@ -174,12 +175,14 @@ export class ChatLive {
   post(chat: string, turn: Turn): void {
     this.of(chat).post = turn;
     this.changed(chat);
+    this.onWorkers?.(chat, this.busy(chat));
   }
 
   settled(chat: string, turn: Turn): void {
     const live = this.chats.get(chat);
     if (live?.post === turn) live.post = null;
     this.changed(chat);
+    this.onWorkers?.(chat, this.busy(chat));
   }
 
   drop(chat: string): void {

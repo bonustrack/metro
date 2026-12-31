@@ -1012,7 +1012,8 @@ networks.
   Migration `0043_chat_posts` lets an assistant
   message have no `reply_to`, and the count of messages that wait (21) now counts people's messages
   after the newest reply only, so a post never lets more in. A post makes the chat unread like a
-  reply; the `working` dot follows people's messages and the workers that run (next point).
+  reply; the `working` dot follows people's messages, the workers that run and the post being
+  written (next point).
 - **Running workers keep the chat's dot on** (2026-12-12, Less: "show the bullet as chat active if a
   worker is in progress"). The chat list's working dot, and the chat page's `activity`, also show
   while workers run in the chat after its reply ended. The box tells metro.box (`WorkersReport` in
@@ -1024,6 +1025,9 @@ networks.
   null after `running: false`, and it never moves the chat up the list; `activityOf` answers
   `working` while it lies ahead (a new reply still shows as `unread` first), so a box that dies without saying so leaves the dot on 15 minutes at
   most. A box older than this release never sends it, and its chats keep the dot of before.
+  **A post holds the dot too** (2026-12-31): a turn the agent starts by itself (ChatGPT's persistent mode, a
+  finished worker) answers no message, so the box also reports `running: true` from the start of a post
+  until it is saved (`busy` in `chat/live.ts`).
 - **What the page reads** (2026-12-03, a live box on `0.1.0-beta.352` or later, `liveAllowed` in
   `lib/chat-live.ts`): `POST /api/chat/live {ticket, after}` (any ticket of the chat) answers
   `{seq, alive, workers: [{id, worker?, steps?, now?, thought?}], post: {id, parts, done, state, delivery,
