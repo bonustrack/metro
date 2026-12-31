@@ -37,7 +37,7 @@ A message of an agent is never addressed to anyone, also when it names an agent:
 
 1. The page posts to `POST /api/chats/<id>/messages`. The api stores the message with `asked`, and in the same transaction sets `wake_at` on every other agent of the chat (not for an aside).
 2. The answer has one ticket per addressed agent (`sends: [{agent, ticket, context}]`; `ticket` and `context` stay for a page of the release before). The page starts each of these turns on that agent's box, as before.
-3. api.metro.box starts the others (`AgentDispatch` in `chats/dispatch.ts`). It looks after each stored message and every 5 seconds, and claims agents whose `wake_at` passed (`for update skip locked`, so two copies of the api never start the same one): 24 being started at once, 10 live runs in one chat. It then calls `POST https://<box>/api/chat/turns` the way a routine does (`docs/CHATS.md`, Routines): a run token and a ticket with the new act `run`.
+3. api.metro.box starts the others (`AgentDispatch` in `chats/dispatch.ts`). It looks after each stored message and every 5 seconds, and claims agents whose `wake_at` passed (`for update skip locked` under one advisory lock, so two copies of the api never start the same one, nor more than the limit together): 24 being started at once, 10 live runs in one chat. It then calls `POST https://<box>/api/chat/turns` the way a routine does (`docs/CHATS.md`, Routines): a run token and a ticket with the new act `run`.
 
 A reply, a post or the message of a run is stored through the api too, and wakes the other agents in the same way. So a chain between agents needs no page.
 
@@ -69,9 +69,20 @@ An addressed turn that answers only `[pass]` has not answered: the runner asks o
 
 The run id is written before the box is called and is also the id of the message the run may store, so a repeated save stores one message. The lease is 1 minute when claimed and 3 minutes once the box took it; the box renews it every minute (`{alive: true}`). A run whose lease ended is claimed again with a new id and the same messages, since the cursor only moves at the end. The old one is then refused (409). A run is not in the box's list of unfinished work, so a restarted box does not start it a second time.
 
+An addressed turn is in that list, with the messages of others the agent heard with it. A restarted box therefore goes on with the same words, and the agent does not lose what it had heard.
+
+What can go wrong in the middle, and what follows:
+
+- the api stops before a run has its messages, before the box hears of it, or after: the lease ends and the run is given again;
+- the box stops while the agent thinks: a run is given again by the api, an addressed turn goes on by itself, and the message has one reply;
+- the box stops after the api stored an answer but before it read that: the message has its reply already, and nothing is posted twice;
+- the box stops between the end of an addressed reply and storing it: that reply is lost, as in every chat before this work. The message stays without a reply and the page offers Try again.
+
+An agent can hear older messages twice after a crash. It never posts twice for it.
+
 ## Stop all
 
-`POST /api/chats/<id>/stop`, for a member who can write in the chat: sets `stopped_seq` to the newest `seq`, ends every run and drops every wake in one transaction, then tells every box (`POST /api/chat/live/stop` with `all`), which ends turns, queue, workers and the kept session's process. From then on the api refuses anything that comes from before: a run (its id is gone), a reply to or a post after a message up to `stopped_seq` unless it is the partial text of a stopped turn, which wakes nobody. A box that cannot be reached is refused the same way. A message of a person starts everything again; cursors are kept, so nothing is lost. Try again on a stopped message moves the mark back to before it.
+`POST /api/chats/<id>/stop`, for a member who can write in the chat: sets `stopped_seq` to the newest `seq`, ends every run and drops every wake in one transaction, then tells every box (`POST /api/chat/live/stop` with `all`), which ends turns, queue, workers and the kept session's process. From then on the api refuses anything that comes from before: a run (its id is gone), a reply to or a post after a message up to `stopped_seq`, also one that would replace a reply that is there, unless it is the partial text of a stopped turn, which wakes nobody. The check is in the transaction that writes, under the lock of the chat row, so a reply and a Stop all at the same moment have one order. A box that cannot be reached is refused the same way. A message of a person starts everything again; cursors are kept, so nothing is lost. Try again on a stopped message moves the mark back to before it.
 
 ## Budget
 
@@ -79,7 +90,7 @@ The run id is written before the box is called and is also the id of the message
 
 - **Measured**: calls with a price in `model_calls.cost_micros` (API keys, OpenRouter, Routeway).
 - **Estimate**: calls on a subscription have no price. They count at the price of a mid-size model by the token: $3 for a million input tokens, $0.30 read from cache, $3.75 written to cache, $15 for output. The page says "about" as soon as one is in the sum.
-- Runs that already started finish, so a chat can pass its budget by what they cost. At most 10 unaddressed runs of a chat are live at once, which bounds it.
+- Runs that already started finish, so a chat can pass its budget by what they cost. At most 10 unaddressed runs of a chat are live at once, also with several copies of the api, which bounds it.
 
 ## Shared files and notes
 
@@ -99,14 +110,14 @@ Memory collections were not used for this: an agent has 8 at most, they are reac
 
 ## Simulation
 
-`bun run channel-sim` (`scripts/channel-sim/`) runs the real api, dispatch, tickets and daemon turns against a fake model that answers in 300 ms, on PGlite. It fails when a named agent does not answer exactly once, the same draft is posted twice, a cursor is not at the end, an agent runs again with nothing new, or something is posted after Stop all. Measured 2026-12-31:
+`bun run channel-sim` (`scripts/channel-sim/`) runs the real api, dispatch, tickets and daemon turns against a fake model that answers in 300 ms, on PGlite. It fails when a named agent does not answer exactly once, the same draft is posted twice, a cursor is not at the end, an agent runs again with nothing new, or something is posted after Stop all. It also kills every box twice, once while its agent thinks and once right after its answer was stored, starts them again, and fails when the named agent then has no reply or two, an agent posts the same words twice, or one has not read everything. Measured 2026-12-31:
 
 | Agents | One question, nobody named: model calls (rechecks), posts, first post, all quiet | Five notes in a row: calls | One agent named: first post |
 |---|---|---|---|
-| 1 | 1 (0), 1, 0.3 s, 0.4 s | 5 | 0.3 s |
-| 4 | 10 (1), 2, 0.4 s, 1.2 s | 8 | 0.4 s |
-| 30 | 62 (4), 3, 0.6 s, 3.3 s | 40 | 0.9 s |
-| 100 | 134 (13), 6, 0.9 s, 10.9 s | 110 | 1.5 s |
+| 1 | 1 (0), 1, 0.4 s, 0.5 s | 5 | 0.3 s |
+| 4 | 10 (1), 2, 0.4 s, 1.3 s | 8 | 0.4 s |
+| 30 | 61 (4), 3, 1.0 s, 6.6 s | 40 | 1.3 s |
+| 100 | 135 (13), 6, 1.0 s, 12.4 s | 110 | 1.8 s |
 
 Storing a message costs the same 7 queries whatever the number of agents. Every agent reads every message, so the cost of a message grows with the number of agents; what bounds it is the batch (five notes are 1.1 calls per agent with 100, not 5), the 10 live runs per chat and the budget.
 
@@ -115,6 +126,7 @@ Storing a message costs the same 7 queries whatever the number of agents. Every 
 - After 2 rechecks a draft is posted as it is, so many agents that answer at the same moment can still say something twice.
 - The runs that already started when the budget runs out finish.
 - Two agents with the same name in one chat: `@Name` goes to the first one.
+- A box killed between the end of an addressed reply and storing it loses that reply (Crash and restart).
 - Boxes must reach each other's public address to share files.
 
 ## Deploy order
@@ -124,7 +136,14 @@ Storing a message costs the same 7 queries whatever the number of agents. Every 
 3. The daemon release, then boxes update themselves. A new box with an old api works as today: it only learns new acts.
 4. gateway.metro.box and mcp.metro.box: no change.
 
-Going back to the old api is safe for chats of one agent. A chat of several is then read as a chat of `chats.agent`.
+Merging starts all of it: the migration runs first while the old api still answers, and a migration that fails stops the deploy and can run again. While old and new containers of the api overlap, a chat that just got its second agent answers "not found" on the old one.
+
+**Going back**: a new commit on `main` that reverts the release, as for any bad deploy. The database stays as it is: do not undo `0086`, and keep its triggers, since they serve the old code.
+
+- Chats that never had a second agent work as before, and what is written in them meanwhile is right for the new code.
+- Chats that ever had one are not found by the old code, for people and for agents. This is on purpose: the old code gives an agent the tool calls of every assistant message in its chat. Nothing in them is deleted, and they are back when the release is deployed again, which runs no migration a second time.
+- Press Stop all in the chats that work, or let their runs end, before going back: a box that saves the session of such a chat on the old api is told that the chat is gone and drops its copy of that session. The agent then starts a new session with the messages of the chat.
+- Do not delete an agent on the old api while such chats exist: a chat whose last agent it was stays in the table and nobody can open it.
 
 **A later release removes**: both triggers, `chats.agent`, `chats.session`, `chats.sessions` and `chats.workers_until` (after its code stops naming them), the null meaning of `agent`, `for_user` and `asked` (after filling old rows), and `ticket` and `context` beside `sends`.
 

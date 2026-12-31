@@ -35,6 +35,7 @@ export class FakeModel extends EventEmitter {
   private readonly draft: string;
   private last: Promise<void> = Promise.resolve();
   private over = false;
+  private waiting = 0;
 
   constructor(private readonly mind: Mind) {
     super();
@@ -45,6 +46,10 @@ export class FakeModel extends EventEmitter {
       rest = lines.pop() ?? '';
       for (const line of lines.filter(Boolean)) this.take(JSON.parse(line) as TurnLine);
     });
+  }
+
+  vanish(): void {
+    this.over = true;
   }
 
   kill(): boolean {
@@ -69,12 +74,16 @@ export class FakeModel extends EventEmitter {
     if (line.t === 'end' || line.t === 'stop') return this.exit();
     const { id } = line;
     if (line.t !== 'turn' || id === undefined) return;
+    this.waiting += 1;
     this.last = this.last.then(async () => {
       const { kind, text } = this.think(line);
+      if (this.over) return;
       this.mind.called({ agent: this.mind.agent, kind, chars: (line.prompt ?? '').length + JSON.stringify(line.asides ?? []).length });
       await Bun.sleep(this.mind.latencyMs);
       this.say({ t: 'part', r: id, n: 0, part: { type: 'text', text } });
       this.say({ t: 'done', r: id, state: 'done', error: null });
+      this.waiting -= 1;
+      if (this.waiting === 0) this.say({ t: 'idle' });
     });
   }
 
