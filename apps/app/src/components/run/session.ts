@@ -84,8 +84,8 @@ function sdkEntry(event: Event, id: string, activity: Activity, live: boolean): 
     id: `sdk-${encodeURIComponent(sessionIdentity(activity))}-${id}`,
     at: event.at, kind: kindOf(event), title, text: state === 'Resolved' ? `${summary} A later main turn completed successfully in this session.` : summary,
     sender: eventSender(event, activity, worker),
-    senderId: event.taskId ?? 'sdk-session', station: 'Agent SDK', account: '', channel: '', line: '', direction: 'system', status: state,
-    worker, session: sessionIdentity(activity), toolUseId: event.toolUseId, truncated: false, metadata: eventMetadata(event),
+    senderId: event.taskId ?? 'sdk-session', status: state,
+    worker, session: sessionIdentity(activity), toolUseId: event.toolUseId, metadata: eventMetadata(event),
   };
 }
 

@@ -8,7 +8,6 @@ OLD="$TMP/old"
 PIDS=()
 ORG=org_01COMPATCHECK0000
 AGENT=cmpAgent001
-ACCOUNT=cmpThreema1
 export DYLD_FALLBACK_LIBRARY_PATH=/usr/lib
 
 cleanup() {
@@ -54,21 +53,7 @@ cat >"$BOX/agents/agent.json" <<JSON
   "id": "$AGENT",
   "key": "mk_compatcompatcompatcompatcompat",
   "owner": "$ORG",
-  "stations": [
-    {
-      "station": "threema",
-      "id": "$ACCOUNT",
-      "allowlist": ["*"],
-      "config": {
-        "gatewayId": "*COMPAT1",
-        "secret": "compat",
-        "privateKey": "$(printf '%064d' 1)",
-        "callbackId": "1234567890123456789",
-        "callbackToken": "compat",
-        "createdAt": "2026-09-01T00:00:00.000Z"
-      }
-    }
-  ],
+  "stations": [],
   "connectors": []
 }
 JSON
@@ -94,7 +79,7 @@ for _ in $(seq 1 120); do
 done
 if [ "$up" = 0 ]; then echo "compat: the old daemon never answered /health; its log:"; cat "$TMP/daemon.log"; exit 1; fi
 
-if COMPAT_HOST="127.0.0.1:$PORT" COMPAT_TOKEN="$TOKEN" COMPAT_ORG="$ORG" COMPAT_ACCOUNT="$ACCOUNT" COMPAT_AGENT="$AGENT" \
+if COMPAT_HOST="127.0.0.1:$PORT" COMPAT_TOKEN="$TOKEN" COMPAT_ORG="$ORG" COMPAT_AGENT="$AGENT" \
   bun scripts/compat/probe.ts; then
   exit 0
 fi

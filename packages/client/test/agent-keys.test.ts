@@ -108,8 +108,8 @@ describe('approvals answered on metro.box', () => {
     serve({ approvals: [{ id: 'abcde', connector: 'conn0000001', connectorKey: 'notion', connectorName: 'Notion', connectorUrl: 'https://mcp.notion.com', tool: 'create_page', preview: '{"title":"Plan"}', requestedAt: NOW }] });
     const [found] = await fetchRemoteApprovals(AGENT);
     expect(found?.connectorName).toBe('Notion');
-    expect(found?.approval).toMatchObject({ id: 'abcde', name: 'notion.create_page', line: '', requestedAt: new Date(NOW).toISOString(), inChat: false });
-    const card = approvalCard(found?.approval ?? { id: '', name: '', tool: '', preview: '', request: '', input: null, line: '', requestedAt: '', inChat: false, fileBytes: [] });
+    expect(found?.approval).toMatchObject({ id: 'abcde', name: 'notion.create_page', requestedAt: new Date(NOW).toISOString() });
+    const card = approvalCard(found?.approval ?? { id: '', name: '', tool: '', preview: '', request: '', input: null, requestedAt: '', fileBytes: [] });
     expect(card).toMatchObject({ connector: 'notion', title: 'Create page', fields: [{ label: 'Title', value: 'Plan' }] });
     expect(found?.approval.requestedBy).toBeNull();
   });

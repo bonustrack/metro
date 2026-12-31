@@ -64,7 +64,7 @@ describe('sessions in a .metro file', () => {
       [importUrl(NEW)]: Response.json({ session: NEW, size: 3 }),
     });
     const payload: Payload = { version: 1, exportedAt: 'now', agent: local, sessions: [{ project: '-home-agent', id: OLD, text: 'a\n' }, { project: '-home-agent', id: NEW, text: 'é\n' }] };
-    const applied = await applyPayload(payload, sessions, 'append', local, home);
+    const applied = await applyPayload(payload, sessions, 'append', home);
     expect(applied).toMatchObject({ sessions: 1, skipped: 1 });
     expect(calls.every((call) => call.includes(API))).toBe(true);
     expect(sent).toEqual([{ url: `${API}/agents/${AGENT}/sessions/${NEW}/import`, body: { chunks: [{ seq: 0, data: Buffer.from('é\n').toString('base64') }], size: 3 } }]);
@@ -75,7 +75,7 @@ describe('sessions in a .metro file', () => {
     route({ [importUrl(NEW)]: Response.json({ session: NEW }) });
     const text = `${JSON.stringify({ type: 'user', message: { content: 'x'.repeat(40 * CHUNK) } })}\n`;
     const payload: Payload = { version: 1, exportedAt: 'now', agent: local, sessions: [{ project: '-home-agent', id: NEW, text }] };
-    expect(await applyPayload(payload, sessions, 'overwrite', local, home)).toMatchObject({ sessions: 1, skipped: 0 });
+    expect(await applyPayload(payload, sessions, 'overwrite', home)).toMatchObject({ sessions: 1, skipped: 0 });
     expect(sent.map((one) => [one.body.chunks.length, one.body.size])).toEqual([[16, undefined], [16, undefined], [9, text.length]]);
     expect(sent.flatMap((one) => one.body.chunks.map((chunk) => chunk.seq))).toEqual(Array.from({ length: 41 }, (_, i) => i));
     const whole = Buffer.concat(sent.flatMap((one) => one.body.chunks.map((chunk) => Buffer.from(chunk.data, 'base64'))));
@@ -91,7 +91,7 @@ describe('sessions in a .metro file', () => {
       [importUrl(NEW)]: Response.json({ session: NEW, skipped: 'This session was deleted in Metro, so an import does not bring it back.' }),
     });
     const payload: Payload = { version: 1, exportedAt: 'now', agent: local, sessions: [{ project: '-home-agent', id: OLD, text: 'a\n' }, { project: '-home-agent', id: NEW, text: 'b\n' }, { project: '-home-agent', id: 'bad/id', text: 'c\n' }] };
-    expect(await applyPayload(payload, sessions, 'append', local, home)).toMatchObject({ sessions: 1, skipped: 2 });
+    expect(await applyPayload(payload, sessions, 'append', home)).toMatchObject({ sessions: 1, skipped: 2 });
     expect(sent.map((one) => one.url.split('/').at(-2))).toEqual([OLD, NEW]);
   });
 });

@@ -83,20 +83,15 @@ function useAnswers<T>(send: (decision: Decision) => Promise<void>, refresh: () 
   return { answering: { held: state.held, outcome: state.outcome }, busy: state.busy, error: state.error, answer };
 }
 
-function placeLabel(card: ApprovalCard): string {
-  if (card.connector !== null) return 'Connector';
-  return card.station === null ? 'Where' : 'Channel';
-}
-
-function Place({ shown, card }: { shown: ApprovalShown; card: ApprovalCard }): ReactNode {
+function Place({ shown }: { shown: ApprovalShown }): ReactNode {
   if (shown.where === undefined)
     return (
       <Skeleton>
-        <ItemSkeleton title={PENDING.place.title} subtitleText={placeLabel(card)} leading={shown.mark} />
+        <ItemSkeleton title={PENDING.place.title} subtitleText="Connector" leading={shown.mark} />
       </Skeleton>
     );
   if (shown.where === null) return null;
-  return <Item title={shown.where} subtitle={placeLabel(card)} leading={shown.mark} />;
+  return <Item title={shown.where} subtitle="Connector" leading={shown.mark} />;
 }
 
 function TitleSkeleton(): ReactNode {
@@ -125,12 +120,12 @@ function FactSkeleton({ name, width }: { name: FactName; width: number }): React
   return <ItemSkeleton title={width} subtitleText={FACT[name].label} leading={<FactIcon name={FACT[name].icon} />} />;
 }
 
-function Facts({ shown, card }: { shown: ApprovalShown; card: ApprovalCard }): ReactNode {
+function Facts({ shown }: { shown: ApprovalShown }): ReactNode {
   const asked = shown.approval.requestedAt;
   const by = shown.approval.requestedBy;
   return (
     <Group>
-      <Place shown={shown} card={card} />
+      <Place shown={shown} />
       {asked === '' ? null : <Fact name="asked" title={new Date(asked).toLocaleString()} />}
       {by === null ? null : <Fact name="by" title={by} />}
       <Fact name="tool" title={shown.approval.name} />
@@ -272,7 +267,7 @@ function ShownPage<T>({ owner, item, shown, decision, answers }: ShownPageProps<
   const title = useApprovalTitle(shown.approval, card, shown.connector);
   return (
     <ApprovalShell owner={owner}>
-      <HeadFrame title={<Title text={title} />} facts={<Facts shown={shown} card={card} />} />
+      <HeadFrame title={<Title text={title} />} facts={<Facts shown={shown} />} />
       <Details approval={shown.approval} card={card} />
       {decision === null ? <Buttons item={item} answers={answers} /> : <Result owner={owner} decision={decision} />}
     </ApprovalShell>

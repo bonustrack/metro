@@ -3,7 +3,7 @@ import { serverLabel, type Server } from '@metro-labs/client/api/servers';
 import { routeHash } from '@metro-labs/client/route';
 import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
-import { useClaudeSetupQuery, useStationsQuery } from '../../lib/queries.js';
+import { useAgentQuery, useClaudeSetupQuery } from '../../lib/queries.js';
 import { modeName, promptKind } from '../../lib/settings-values.js';
 
 function SetupRow({ href }: { href: string }): ReactNode {
@@ -13,13 +13,13 @@ function SetupRow({ href }: { href: string }): ReactNode {
 }
 
 export function AdvancedGroup({ server, project }: { server: Server; project: string }): ReactNode {
-  const agent = useStationsQuery().data?.agent;
+  const agent = useAgentQuery().data ?? null;
   const name = serverLabel(server);
   return (
     <Group label="Advanced">
       <Item title="Right now" subtitle={`What ${name} and its workers are doing, on Home`} href={routeHash({ kind: 'run', project })} />
       <SetupRow href={routeHash({ kind: 'claude', project })} />
-      {agent === undefined ? null : <Item title="Backup" subtitle="Export or import a .metro file" href={routeHash({ kind: 'backup', project })} />}
+      {agent === null ? null : <Item title="Backup" subtitle="Export or import a .metro file" href={routeHash({ kind: 'backup', project })} />}
     </Group>
   );
 }

@@ -1,7 +1,6 @@
 import { type ReactNode } from 'react';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
-import type { AccountGroup } from '@metro-labs/client/api/accounts';
 import { boxesOf } from '@metro-labs/client/api/servers';
 import { routeHash } from '@metro-labs/client/route';
 import { Item } from '../ui/Item.js';
@@ -11,7 +10,7 @@ import { SkeletonText, type SkeletonWidth } from '../ui/Skeleton.js';
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { ModeInfo } from '@metro-labs/client/api/mode';
 import type { ModelSettings } from '@metro-labs/client/api/model';
-import { chatsGlance, modelGlance, serverGlance, type Glance } from '../../lib/glance.js';
+import { modelGlance, serverGlance, type Glance } from '../../lib/glance.js';
 import { machineAt } from '../../lib/machines.js';
 import { outdatedLine, useOutdatedProvider } from '../../lib/outdated-provider.js';
 import { useModelQuery, useOrgModelsQuery } from '../../lib/model-queries.js';
@@ -29,7 +28,6 @@ interface PendingShape {
 
 const PENDING: PendingShape = { value: 72, sample: 'Up 12 days' };
 const MODEL_PENDING: PendingShape = { value: 120, sample: 'Claude subscription · 62% this week' };
-const CHANNELS_PENDING: PendingShape = { value: 72, sample: 'Telegram bot, WhatsApp' };
 const UNKNOWN: Glance = { subtitle: 'Unknown', value: null };
 
 interface GlanceRow {
@@ -70,18 +68,13 @@ function gatewayRow(model: UseQueryResult<ModelSettings>, now: number, outdated:
   return modelGlance(model.data, now, outdated ?? null);
 }
 
-function channelsRow(groups: AccountGroup[] | null | undefined): Glance | undefined {
-  if (groups === null) return UNKNOWN;
-  return groups === undefined ? undefined : chatsGlance(groups);
-}
-
 function useMachineRow(serverId: string | null): GlanceRow[] {
   const glance = useServerGlance();
   const server = boxesOf(useServersQuery().data ?? []).find((box) => box.id === serverId);
   return server?.machine === true ? [{ title: 'Machine', glance, href: routeHash(machineAt(server.id)) }] : [];
 }
 
-function useRows(project: string, serverId: string | null, groups: AccountGroup[] | null | undefined): GlanceRow[] {
+function useRows(project: string, serverId: string | null): GlanceRow[] {
   const now = useNow(CLOCK_MS);
   const model = useModelQuery();
   const outdated = useOutdatedWords(useModeQuery());
@@ -89,20 +82,18 @@ function useRows(project: string, serverId: string | null, groups: AccountGroup[
   return [
     { title: 'Gateway', glance: gatewayRow(model, now, outdated), href: routeHash({ kind: 'model', project }), pending: MODEL_PENDING },
     ...machine,
-    { title: 'Channels', glance: channelsRow(groups), href: routeHash({ kind: 'chats', project }), pending: CHANNELS_PENDING },
   ];
 }
 
 interface AtAGlanceProps {
   project: string;
   serverId: string | null;
-  groups: AccountGroup[] | null | undefined;
   name?: string;
   rail?: boolean;
 }
 
-export function AtAGlance({ project, serverId, groups, name, rail = false }: AtAGlanceProps): ReactNode {
-  const rows = useRows(project, serverId, groups);
+export function AtAGlance({ project, serverId, name, rail = false }: AtAGlanceProps): ReactNode {
+  const rows = useRows(project, serverId);
   if (!rail)
     return (
       <Group label={name === undefined ? 'About this agent' : `About ${name}`}>

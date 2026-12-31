@@ -1,5 +1,3 @@
-import { accountPath } from './attach.js';
-import { call } from './client.js';
 import { filled, isRecord } from '../read.js';
 
 export interface SenderCard {
@@ -19,27 +17,3 @@ export function senderCardsOf(body: unknown): SenderCard[] {
     return [{ id: raw.id, ...(name === null ? {} : { name }), ...(handle === null ? {} : { handle }), ...(avatar !== null && (avatar.startsWith('https://') || avatar.startsWith('data:image/')) ? { avatar } : {}) }];
   });
 }
-
-export async function fetchSenderCards(agentId: string, station: string, accountId: string): Promise<SenderCard[]> {
-  return senderCardsOf(await call({ method: 'GET', path: `${accountPath(agentId, station, accountId)}/profiles` }));
-}
-
-const telegramLink = (id: string, handle: string | undefined): string | null => {
-  if (handle?.startsWith('@') === true) return `https://t.me/${handle.slice(1)}`;
-  return /^\d+$/.test(id) ? `tg://user?id=${id}` : null;
-};
-
-const whatsappLink = (id: string): string | null => {
-  const number = /^(\d+)@s\.whatsapp\.net$/.exec(id)?.[1] ?? /^\+?(\d{6,})$/.exec(id)?.[1];
-  return number === undefined ? null : `https://wa.me/${number}`;
-};
-
-const LINKS: Record<string, (id: string, handle: string | undefined) => string | null> = {
-  'telegram-bot': telegramLink,
-  telegram: telegramLink,
-  'discord-bot': (id) => (/^\d+$/.test(id) ? `https://discord.com/users/${id}` : null),
-  whatsapp: (id, handle) => whatsappLink(id) ?? (handle === undefined ? null : whatsappLink(handle)),
-  threema: (id) => (/^[A-Z0-9*]{8}$/i.test(id) ? `https://threema.id/${id.toUpperCase()}` : null),
-};
-
-export const chatLink = (station: string, id: string, handle?: string): string | null => LINKS[station]?.(id, handle) ?? null;

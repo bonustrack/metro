@@ -25,7 +25,7 @@ const EXPORT = 'Export';
 
 const ignore = (): void => undefined;
 
-export interface Portable {
+interface Portable {
   id: string;
   name: string;
 }

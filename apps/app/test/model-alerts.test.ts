@@ -11,11 +11,10 @@ const SINCE = new Date(2026, 11, 9, 15, 12).getTime();
 const live = { state: 'live', version: '0.1.0-beta.359', owner: null } as const;
 const lisa: ModelAlert = { agent: 'agentlisa01', since: SINCE, reason: 'rate_limited', failures: 42 };
 const clock = (at: number): string => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-const facts = (over: Partial<LineFacts>): LineFacts => ({ status: live, waiting: 0, ask: null, setup: null, trouble: null, session: undefined, alert: null, now: NOW, ...over });
+const facts = (over: Partial<LineFacts>): LineFacts => ({ status: live, waiting: 0, ask: null, setup: null, session: undefined, alert: null, now: NOW, ...over });
 const session = (over: Partial<ClaudeSessionStatus>): ClaudeSessionStatus => ({
   name: 'metro', running: true, legacyRunner: false, autostart: true, blocked: null, lastStartedAt: null, lastError: null, activity: null, ...over,
 });
-const loggedOut = { station: 'whatsapp', accountId: 'waLisa00001', status: { state: 'logged_out' as const, reason: 'WhatsApp removed this linked device.', since: NOW } };
 
 describe('the words of a model alert', () => {
   test('say since when and why in plain words, for each reason', () => {
@@ -61,10 +60,10 @@ describe('who sees a model alert', () => {
 });
 
 describe('the red line under an agent', () => {
-  test('a live agent whose model calls fail says so in red, before a channel or the setup', () => {
+  test('a live agent whose model calls fail says so in red, before the setup', () => {
     const failing = { text: alertWords(lisa, NOW).line, tone: 'danger', dot: 'danger', busy: false, needsYou: true };
     expect(agentLine(facts({ alert: lisa }))).toEqual(failing);
-    expect(agentLine(facts({ alert: lisa, trouble: loggedOut, session: session({}) }))).toEqual(failing);
+    expect(agentLine(facts({ alert: lisa, setup: { steps: [], done: 0, open: { id: 'model', title: '', hint: '', done: false, target: { kind: 'servers' } } }, session: session({}) }))).toEqual(failing);
   });
 
   test('approvals, a stopped session and the box’s own state still come first', () => {
@@ -76,7 +75,6 @@ describe('the red line under an agent', () => {
 
   test('while an admin’s alerts are still unknown the quiet line waits as a placeholder, never as Online', () => {
     expect(agentLine(facts({ alert: undefined }))).toMatchObject({ text: 'Online', pending: true });
-    expect(agentLine(facts({ alert: undefined, trouble: loggedOut })).pending).toBe(true);
     expect(agentLine(facts({ alert: undefined, waiting: 1, ask: 'send an email' })).pending).toBeUndefined();
     expect(agentLine(facts({ alert: null })).pending).toBeUndefined();
     expect(remoteLine(0, null, 3, undefined, NOW)).toMatchObject({ text: 'No server · 3 connectors', pending: true });
@@ -88,8 +86,8 @@ describe('the red line under an agent', () => {
   });
 
   test('the agent header links the line to the Gateway page', () => {
-    expect(healthFix('live', session({}), 'lisa', { trouble: loggedOut, alert: lisa })).toEqual({ kind: 'model', project: 'lisa' });
-    expect(healthFix('live', session({ running: false }), 'lisa', { trouble: null, alert: lisa })).toEqual({ kind: 'claude', project: 'lisa' });
-    expect(healthFix('offline', undefined, 'lisa', { trouble: null, alert: lisa })).toBeUndefined();
+    expect(healthFix('live', session({}), 'lisa', lisa)).toEqual({ kind: 'model', project: 'lisa' });
+    expect(healthFix('live', session({ running: false }), 'lisa', lisa)).toEqual({ kind: 'claude', project: 'lisa' });
+    expect(healthFix('offline', undefined, 'lisa', lisa)).toBeUndefined();
   });
 });

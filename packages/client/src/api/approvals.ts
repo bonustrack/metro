@@ -12,9 +12,7 @@ export interface Approval {
   preview: string;
   request: string;
   input: Record<string, unknown> | null;
-  line: string;
   requestedAt: string;
-  inChat: boolean;
   fileBytes: (number | null)[];
   requestedBy: string | null;
   video?: VideoPicker;
@@ -90,7 +88,6 @@ export function approvalOf(raw: unknown): Approval | null {
   const parsed = previewInput(request);
   const shown = visible(parsed);
   const input = isRecord(shown) ? shown : null;
-  const line = str(raw.line);
   const video = raw.tool === 'mcp__metro__generate_video' ? pickerOf(raw.video, input?.model) : undefined;
   return {
     ...(video === undefined ? {} : { video }),
@@ -100,9 +97,7 @@ export function approvalOf(raw: unknown): Approval | null {
     preview: previewOf(request, input),
     request,
     input,
-    line,
     requestedAt: str(raw.requestedAt),
-    inChat: line !== '',
     fileBytes: fileBytes(parsed),
     requestedBy: requestedByOf(raw.requestedBy),
   };

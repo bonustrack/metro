@@ -32,11 +32,10 @@ export type Timeline = ReturnType<typeof useTimeline>;
 interface Props {
   data: Timeline;
   entries: RunEntry[];
-  notice: ReactNode;
   onSelect: (id: string) => void;
 }
 
-export function RunTimeline({ data, entries, notice, onSelect }: Props): ReactNode {
+export function RunTimeline({ data, entries, onSelect }: Props): ReactNode {
   const narrow = useWindowDimensions().width < 700;
   const [charts, setCharts] = useState(false);
   return (
@@ -51,11 +50,10 @@ export function RunTimeline({ data, entries, notice, onSelect }: Props): ReactNo
           <Text size="xs" onPress={() => { setCharts(!charts); }} accessibilityRole="button" accessibilityState={{ expanded: charts }}>{charts ? 'Hide charts' : 'Charts'}</Text>
         </Row>
       </Row>
-      {notice}
       <RunFiltersBar entries={entries} filters={data.filters} onChange={data.change} more={data.more} onMore={data.toggleMore} minute={data.bucket?.start ?? null} onReset={data.reset} narrow={narrow} />
       {charts && <RunTrends entries={data.rows} selected={data.bucket} onSelect={data.selectBucket} />}
       <RunActivity entries={data.filtered} onSelect={onSelect} limit={data.limit} onMore={data.loadMore} onReset={data.reset} />
-      <Text size="xs" color="secondary">Partial history: the last 500 Metro events, 40 SDK events and recent failures.</Text>
+      <Text size="xs" color="secondary">Partial history: the last 40 SDK events and recent failures.</Text>
     </Column>
   );
 }

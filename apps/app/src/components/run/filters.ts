@@ -3,42 +3,26 @@ import type { RunEntry } from './model.js';
 export interface RunFilters {
   q: string;
   sender: string;
-  station: string;
-  account: string;
-  channel: string;
   status: string;
   kind: string;
   time: string;
   worker: string;
-  direction: string;
 }
 
-export const DEFAULT_FILTERS: RunFilters = {
-  q: '', sender: 'All', station: 'All', account: 'All', channel: 'All',
-  status: 'All', kind: 'All', time: 'All', worker: 'All', direction: 'All',
-};
+export const DEFAULT_FILTERS: RunFilters = { q: '', sender: 'All', status: 'All', kind: 'All', time: 'All', worker: 'All' };
 
 export type Dimension = Exclude<keyof RunFilters, 'q'>;
 interface FilterOption { value: string; label: string }
-export const DIMENSIONS: Dimension[] = ['sender', 'station', 'account', 'channel', 'worker', 'status', 'direction', 'time'];
-export const LABELS: Record<Dimension, string> = {
-  sender: 'people', station: 'channels', account: 'accounts', channel: 'chats',
-  status: 'states', kind: 'events', time: 'times', worker: 'workers', direction: 'directions',
-};
+export const DIMENSIONS: Dimension[] = ['sender', 'worker', 'status', 'time'];
+export const LABELS: Record<Dimension, string> = { sender: 'people', status: 'states', kind: 'events', time: 'times', worker: 'workers' };
 
 function valueOf(entry: RunEntry, key: Dimension): string {
   if (key === 'sender') return entry.senderId;
-  if (key === 'channel') return entry.line;
   if (key === 'time') return 'All';
   return entry[key];
 }
 
-function labelOf(entry: RunEntry, key: Dimension): string {
-  if (key === 'sender') return entry.sender;
-  if (key === 'channel') return entry.channel || 'No channel';
-  if (key === 'account') return entry.account || 'No account';
-  return valueOf(entry, key);
-}
+const labelOf = (entry: RunEntry, key: Dimension): string => (key === 'sender' ? entry.sender : valueOf(entry, key));
 
 export function filterOptions(entries: RunEntry[], key: Dimension): FilterOption[] {
   if (key === 'time') return [
@@ -60,8 +44,7 @@ export function filterEntries(entries: RunEntry[], filters: RunFilters, now: num
     for (const key of [...DIMENSIONS, 'kind'] as const) {
       if (key !== 'time' && filters[key] !== 'All' && valueOf(entry, key) !== filters[key]) return false;
     }
-    return query === '' || [entry.sender, entry.senderId, entry.title, entry.text, entry.station, entry.account, entry.channel,
-      entry.line, entry.worker, entry.status, entry.direction, entry.id, entry.messageId, entry.replyTo, entry.toolUseId]
+    return query === '' || [entry.sender, entry.senderId, entry.title, entry.text, entry.worker, entry.status, entry.id, entry.toolUseId]
       .join(' ').toLocaleLowerCase().includes(query);
   });
 }

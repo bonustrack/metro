@@ -16,7 +16,7 @@ const LIST = [GMAIL, NOTION, NOTION_TEAM, SLACK];
 
 describe('a connector key on an approval names its connector', () => {
   test('the key mcp.metro.box gives in the tool name finds the connector it was made from', () => {
-    const asked = approvalOf({ id: 'abcde', tool: 'gmail-fabien-bonustrack-co.create_draft', preview: '{"to":"wan@mcigroup.ch"}', line: '' });
+    const asked = approvalOf({ id: 'abcde', tool: 'gmail-fabien-bonustrack-co.create_draft', preview: '{"to":"wan@mcigroup.ch"}' });
     if (asked === null) throw new Error('not an approval');
     const key = approvalCard(asked).connector ?? '';
     expect(key).toBe('gmail-fabien-bonustrack-co');

@@ -6,13 +6,11 @@ import {
   QueryClient,
   useQueries,
   useQuery,
-  useQueryClient,
   type UseQueryOptions,
   type UseQueryResult,
 } from '@tanstack/react-query';
 import { daemonBase } from '@metro-labs/client/auth/daemon';
-import { carryForward, flattenAccounts, type AccountGroup } from '@metro-labs/client/api/accounts';
-import { AuthError, StoppedError, fetchSession, fetchStations, type StationsView } from '@metro-labs/client/api/client';
+import { AuthError, StoppedError, fetchAgent, fetchSession, type AgentSummary } from '@metro-labs/client/api/client';
 import { fetchClaudeSettings, type ClaudeSettingsFile } from '@metro-labs/client/api/claude';
 import { fetchClaudeSession, fetchClaudeSetup, type ClaudeSessionStatus, type ClaudeSetup } from '@metro-labs/client/api/claude-box';
 import { fetchMode, type ModeInfo } from '@metro-labs/client/api/mode';
@@ -30,9 +28,6 @@ import { useSharedPoll } from './shared-poll.js';
 import { SIGN_IN_OPTIONS } from './sign-in-options.js';
 
 const STALE_MS = 60_000;
-const STARTING_POLL_MS = 3_000;
-const LIVE_MS = 5_000;
-const CHANNEL_POLL_MS = 30_000;
 const STATUS_POLL_MS = 15_000;
 const EXPIRED = 'Your Metro session expired. Reload the page to sign in again.';
 
@@ -40,7 +35,6 @@ type BoxName =
   | 'update'
   | 'approvals'
   | 'machine'
-  | 'run-events'
   | 'claude-session'
   | 'claude-setup'
   | 'claude-account'
@@ -49,11 +43,9 @@ type BoxName =
   | 'model'
   | 'mode'
   | 'session'
-  | 'stations'
-  | 'account-name'
+  | 'agent'
   | 'schedules'
   | 'schedule'
-  | 'sender-cards'
   | 'agent-files';
 
 export type BoxKey = BoxName | readonly [BoxName, ...string[]];
@@ -72,12 +64,6 @@ export function useBoxQuery<T>(key: BoxKey, fn: () => Promise<T>, options: BoxOp
 export function refresh(client: QueryClient, key: BoxKey): Promise<void> {
   return client.invalidateQueries({ queryKey: boxKey(key) });
 }
-
-function refreshQuietly(client: QueryClient, keys: BoxKey[]): void {
-  for (const key of keys) refresh(client, key).catch(() => undefined);
-}
-
-const stationsKey = (): string[] => boxKey('stations');
 
 export function makeQueryClient(onAuthError: () => void): QueryClient {
   const queryCache = new QueryCache({
@@ -258,42 +244,7 @@ export const useModeQuery = ({ live = false }: { live?: boolean } = {}): UseQuer
 
 export const useSessionQuery = (): UseQueryResult<string> => useBoxQuery('session', fetchSession, { staleTime: 5 * 60_000 });
 
-export function useStationsQuery(): UseQueryResult<StationsView> {
-  const client = useQueryClient();
-  return useBoxQuery(
-    'stations',
-    async () => {
-      const next = await fetchStations();
-      const prev = client.getQueryData<StationsView>(stationsKey());
-      return { ...next, groups: carryForward(next.groups, prev?.groups ?? [], next.unavailable) };
-    },
-    { refetchInterval: (query) => stationsPoll(query.state.data) },
-  );
-}
-
-export function stationsPoll(view: StationsView | undefined): number | false {
-  if (view === undefined) return false;
-  if (view.unavailable.length > 0) return STARTING_POLL_MS;
-  const accounts = flattenAccounts(view.groups);
-  if (accounts.some((a) => a.row.status?.state === 'connecting')) return LIVE_MS;
-  return accounts.some((a) => view.reportsStatus.includes(a.station)) ? CHANNEL_POLL_MS : false;
-}
+export const useAgentQuery = (): UseQueryResult<AgentSummary | null> => useBoxQuery('agent', fetchAgent);
 
 export const useClaudeSettingsQuery = (): UseQueryResult<ClaudeSettingsFile[]> =>
   useBoxQuery('claude-settings', fetchClaudeSettings, { staleTime: 30_000 });
-
-export function refreshAgents(client: QueryClient): void {
-  refreshQuietly(client, ['stations']);
-}
-
-function withoutAccount(groups: AccountGroup[], station: string, accountId: string): AccountGroup[] {
-  return groups
-    .map((g) => (g.station === station ? { station: g.station, rows: g.rows.filter((r) => r.id !== accountId) } : g))
-    .filter((g) => g.rows.length > 0);
-}
-
-export function dropAccount(client: QueryClient, station: string, accountId: string): void {
-  client.setQueryData<StationsView>(stationsKey(), (prev) =>
-    prev === undefined ? prev : { ...prev, groups: withoutAccount(prev.groups, station, accountId) },
-  );
-}

@@ -1,6 +1,5 @@
 import type { ModelAlert } from '@metro-labs/client/api/agent-alerts';
 import type { ClaudeSessionStatus } from '@metro-labs/client/api/claude-box';
-import { troubleLine, type ChannelTrouble } from '@metro-labs/client/api/pair-again';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { alertWords } from './model-alerts.js';
 import { rightNow, workingLine } from './right-now.js';
@@ -21,7 +20,6 @@ export interface LineFacts {
   waiting: number;
   ask: string | null | undefined;
   setup: Setup | null;
-  trouble: ChannelTrouble | null;
   session: ClaudeSessionStatus | undefined;
   alert: ModelAlert | null | undefined;
   now: number;
@@ -57,7 +55,6 @@ function liveLine(facts: LineFacts): AgentLine {
 
 function quietLiveLine(facts: LineFacts): AgentLine {
   const { session, setup } = facts;
-  if (facts.trouble !== null) return { text: troubleLine(facts.trouble), tone: 'danger', dot: 'danger', busy: false, needsYou: true };
   if (setup !== null && setup.open !== null)
     return { text: `Setting up: ${String(setup.done)} of ${String(setup.steps.length)}`, tone: 'link', dot: null, busy: false, needsYou: true };
   const working = session === undefined ? null : workingLine(rightNow(session, facts.now));

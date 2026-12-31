@@ -10,12 +10,13 @@ const AGENT = 'aB3-_xYz9Qw';
 
 const AGENT_PAGES: [string, AgentTabId, string | null][] = [
   ['', 'home', null],
-  ['/chats', 'chats', 'Channels'],
-  ['/channel/a1', 'chats', 'Channel'],
-  ['/channel/a1/write', 'chats', 'Channel'],
-  ['/channel/a1/exceptions/typing', 'chats', 'Channel'],
-  ['/voice', 'chats', 'Channels'],
-  ['/sessions', 'chats', 'Conversations'],
+  ['/chats', 'home', null],
+  ['/channels', 'home', null],
+  ['/channel/a1', 'home', null],
+  ['/channel/a1/write', 'home', null],
+  ['/channel/a1/exceptions/typing', 'home', null],
+  ['/voice', 'home', null],
+  ['/sessions', 'home', 'Conversations'],
   ['/memory', 'memory', 'Notes'],
   ['/skills', 'memory', 'Skills'],
   ['/skill/user%3Ax', 'memory', 'Skills'],
@@ -30,14 +31,14 @@ const AGENT_PAGES: [string, AgentTabId, string | null][] = [
   ['/run', 'home', 'Right now'],
   ['/run/event/e04bd134128bfb68', 'home', 'Right now'],
   ['/approvals/abcde', 'home', 'Approval'],
-  ['/chats/add', 'chats', 'Add channel'],
-  ['/chats/add/telegram-bot', 'chats', 'Add channel'],
+  ['/chats/add', 'home', null],
+  ['/chats/add/telegram-bot', 'home', null],
   ['/skills/github', 'memory', 'Skills'],
   ['/profile', 'settings', 'Profile'],
   ['/backup', 'settings', 'Backup'],
 ];
 
-describe('every page of an agent has a place under one of its seven tabs', () => {
+describe('every page of an agent has a place under one of its six tabs', () => {
   test('each address opens the tab and the page it belongs to', () => {
     for (const [suffix, tab, page] of AGENT_PAGES) {
       const selection = routeSelection(`#/${AGENT}${suffix}`);
@@ -46,13 +47,11 @@ describe('every page of an agent has a place under one of its seven tabs', () =>
     }
   });
 
-  test('the Channels and Connectors addresses land on the Channels and Connectors tabs', () => {
-    for (const [old, tab, page] of [['/channels', 'chats', 'Channels'], ['/connectors', 'tools', 'Connectors']] as const) {
-      const selection = routeSelection(`#/${AGENT}${old}`);
-      expect(agentTabOf(selection.kind).id).toBe(tab);
-      expect(agentPageOf(selection.kind)?.label).toBe(page);
-      expect(routeHash(selection)).toEndWith(`/${AGENT}/${tab}`);
-    }
+  test('the Connectors address lands on the Connectors tab', () => {
+    const selection = routeSelection(`#/${AGENT}/connectors`);
+    expect(agentTabOf(selection.kind).id).toBe('tools');
+    expect(agentPageOf(selection.kind)?.label).toBe('Connectors');
+    expect(routeHash(selection)).toEndWith(`/${AGENT}/tools`);
   });
 
   test('an old link to one connector opens on the Connectors tab, Scheduled on its own tab', () => {
@@ -72,8 +71,8 @@ describe('every page of an agent has a place under one of its seven tabs', () =>
       const first = shallowPages(tab)[0];
       if (first !== undefined) expect(first.target(AGENT)).toEqual(target);
     }
-    expect(isPageRoot({ kind: 'chats', project: AGENT })).toBe(true);
-    expect(isPageRoot({ kind: 'station', project: AGENT, accountId: 'a1' })).toBe(false);
+    expect(isPageRoot({ kind: 'tools', project: AGENT })).toBe(true);
+    expect(isPageRoot({ kind: 'sessions', project: AGENT, claudeProject: null, id: null })).toBe(false);
     expect(isPageRoot({ kind: 'skills', project: AGENT })).toBe(true);
     expect(isPageRoot({ kind: 'home', project: AGENT })).toBe(false);
     expect(isPageRoot({ kind: 'run', project: AGENT })).toBe(false);
@@ -83,12 +82,11 @@ describe('every page of an agent has a place under one of its seven tabs', () =>
 
   test('each tab shows one page switch at most, and only Memory has more than one page', () => {
     const shown = Object.fromEntries(AGENT_TABS.map((tab) => [tab.id, shallowPages(tab).map((page) => page.label)]));
-    expect(shown).toEqual({ home: [], chats: ['Channels'], memory: ['Notes', 'Skills'], tools: ['Connectors'], scheduled: ['Scheduled'], access: ['Access'], settings: ['Settings'] });
+    expect(shown).toEqual({ home: [], memory: ['Notes', 'Skills'], tools: ['Connectors'], scheduled: ['Scheduled'], access: ['Access'], settings: ['Settings'] });
   });
 
   test('deeper pages open with crumbs and a title instead of the agent header', () => {
     const deep: Selection[] = [
-      { kind: 'station', project: AGENT, accountId: 'a1', rule: 'write' },
       { kind: 'sessions', project: AGENT, claudeProject: null, id: null },
       { kind: 'memory', project: AGENT, claudeProject: 'p', file: 'people/less.md' },
       { kind: 'scheduled-job', project: AGENT, id: 'cron-agent:1' },
@@ -99,13 +97,11 @@ describe('every page of an agent has a place under one of its seven tabs', () =>
       { kind: 'approval', project: AGENT, id: 'abcde' },
       { kind: 'backup', project: AGENT },
       { kind: 'agent-profile', project: AGENT },
-      { kind: 'add-chat', project: AGENT },
       { kind: 'tools', project: AGENT, connector: AGENT },
     ];
     for (const selection of deep) expect(isDeepPage(selection)).toBe(true);
     const shallow: Selection[] = [
       { kind: 'home', project: AGENT },
-      { kind: 'chats', project: AGENT },
       { kind: 'memory', project: AGENT, claudeProject: null, file: null },
       { kind: 'memory', project: AGENT, claudeProject: 'p', file: 'people' },
       { kind: 'skills', project: AGENT },
@@ -118,8 +114,8 @@ describe('every page of an agent has a place under one of its seven tabs', () =>
     for (const selection of shallow) expect(isDeepPage(selection)).toBe(false);
   });
 
-  test('the seven tabs come in the order of the design', () => {
-    expect(AGENT_TABS.map((tab) => tab.label)).toEqual(['Home', 'Channels', 'Memory', 'Connectors', 'Scheduled', 'Access', 'Settings']);
+  test('the six tabs come in the order of the design', () => {
+    expect(AGENT_TABS.map((tab) => tab.label)).toEqual(['Home', 'Memory', 'Connectors', 'Scheduled', 'Access', 'Settings']);
   });
 });
 
@@ -198,10 +194,8 @@ describe('the shell knows its section and what a phone shows', () => {
 });
 
 describe('setup flows and an approval open full screen, like the launch', () => {
-  test('adding a chat, a connector or a model account, and an approval, are focus pages, and nothing else is', () => {
+  test('adding a connector or a model account, and an approval, are focus pages, and nothing else is', () => {
     const focus: Selection[] = [
-      { kind: 'add-chat', project: AGENT },
-      { kind: 'add-chat', project: AGENT, station: 'xmtp' },
       { kind: 'approval', project: AGENT, id: 'abcde' },
       { kind: 'org-model-add' },
       { kind: 'org-model-add', provider: 'codex' },
@@ -209,7 +203,7 @@ describe('setup flows and an approval open full screen, like the launch', () => 
       { kind: 'org-connector-new' },
     ];
     for (const selection of focus) expect(isFocusPage(selection)).toBe(true);
-    const shell: Selection[] = [{ kind: 'home', project: AGENT }, { kind: 'chats', project: AGENT }, { kind: 'backup', project: AGENT }, { kind: 'run', project: AGENT, view: 'session' }, { kind: 'org-models' }, { kind: 'organization' }, { kind: 'launch' }];
+    const shell: Selection[] = [{ kind: 'home', project: AGENT }, { kind: 'backup', project: AGENT }, { kind: 'run', project: AGENT, view: 'session' }, { kind: 'org-models' }, { kind: 'organization' }, { kind: 'launch' }];
     for (const selection of shell) expect(isFocusPage(selection)).toBe(false);
   });
 

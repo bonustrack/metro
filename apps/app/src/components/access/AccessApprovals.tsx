@@ -7,7 +7,7 @@ import type { Decision } from '@metro-labs/client/api/approvals';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import type { ApprovalOwner } from '../approval/ApprovalFrame.js';
 import { ApprovalScreen, type ApprovalShown, type ApprovalSource } from '../approval/ApprovalPage.js';
-import { ApprovalCardView, ApprovalMark, type ApprovalContext } from '../home/ApprovalCard.js';
+import { ApprovalCardView, ApprovalMark } from '../home/ApprovalCard.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group } from '../ui/Group.js';
 import { ACCESS_HOME, ACCESS_TITLE, accessApprovalLink, accessConnector, APP_RUNS, type ConnectorsRead } from '../../lib/own-access.js';
@@ -17,7 +17,6 @@ import { useOrgConnectorsQuery } from '../../lib/org-connector-queries.js';
 import { queryError } from '../../lib/queries.js';
 
 const CARD_GAP = 16;
-const NO_CONTEXT: ApprovalContext = { agentId: '', groups: [], tools: {} };
 const WAITING_NOTE = { member: 'Asked from your own tools. Nothing runs until you approve it.', admin: 'Asked by members from their own tools, you included. Nothing runs until it is approved.' } as const;
 
 function useAccessOwner(): ApprovalOwner {
@@ -52,7 +51,7 @@ function Card({ found, connectors }: { found: AccessApproval; connectors: Connec
     await decideAccessApproval(found.approval.id, decision);
     await refreshAccessApprovals(client);
   };
-  return <ApprovalCardView approval={found.approval} context={NO_CONTEXT} details={accessApprovalLink(found.approval.id)} decide={decide} connector={accessConnector(found, connectors) ?? undefined} />;
+  return <ApprovalCardView approval={found.approval} details={accessApprovalLink(found.approval.id)} decide={decide} connector={accessConnector(found, connectors) ?? undefined} />;
 }
 
 interface WaitingProps {

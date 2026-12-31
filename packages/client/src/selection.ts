@@ -63,8 +63,6 @@ export type Selection =
   | { kind: 'agent-access'; project: string }
   | { kind: 'terminal'; project: string }
   | { kind: 'model'; project: string }
-  | { kind: 'chats'; project: string }
-  | { kind: 'station'; project: string; accountId: string; rule?: string }
   | { kind: 'tools'; project: string; connector?: string }
   | { kind: 'sessions'; project: string; claudeProject: string | null; id: string | null }
   | { kind: 'memory'; project: string; claudeProject: string | null; file: string | null }
@@ -72,7 +70,6 @@ export type Selection =
   | { kind: 'skills'; project: string }
   | { kind: 'scheduled'; project: string }
   | { kind: 'scheduled-job'; project: string; id: string }
-  | { kind: 'add-chat'; project: string; station?: string }
   | { kind: 'backup'; project: string }
   | { kind: 'agent-profile'; project: string }
   | { kind: 'access-keys'; project: string }

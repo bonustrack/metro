@@ -1,6 +1,7 @@
 {
   "extends": ["expo/tsconfig.base", "@stage-labs/config/tsconfig/react-native.json"],
   "compilerOptions": {
+    "types": ["react", "react-native", "node"],
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noImplicitReturns": true
