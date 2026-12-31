@@ -7,6 +7,7 @@ import { agentNonceStore } from '@metro-labs/connectors/db/agent-nonces';
 import { verifyChatTicket, type ChatTicket } from '@metro-labs/http/chat-ticket';
 import { handleAgentChatsRequest, type AgentChatsDeps } from '../src/chats/agent-api.ts';
 import { handleChatsApiRequest, type ChatsApiDeps } from '../src/chats/api.ts';
+import { AgentDispatch } from '../src/chats/dispatch.ts';
 import { accountId } from '../src/db/account-ids.ts';
 import { openAgents } from './everyone-fixture.ts';
 import { bearer, request, serve, testKeys, TEST_OWNER } from './identity-helper.ts';
@@ -42,8 +43,29 @@ export interface Row {
 
 export const words = (text: string, state = 'done') => ({ parts: text === '' ? [] : [{ type: 'text', text }], state, error: null });
 
+export interface BoxCall {
+  agent: string;
+  path: string;
+  run: string;
+  text: string;
+  context: { name: string; text: string; kind?: string; to?: string }[];
+  user: string;
+  ticket: ChatTicket | null;
+  token: Record<string, unknown>;
+  body: Record<string, unknown>;
+}
+
+export interface FakeBoxes {
+  calls: BoxCall[];
+  status: (call: BoxCall) => number;
+}
+
 export interface Channels {
   held: TestDb;
+  boxes: FakeBoxes;
+  dispatch: AgentDispatch;
+  runs: (count: number) => Promise<BoxCall[]>;
+  quiet: () => Promise<void>;
   clock: { now: number };
   api: (method: string, path: string, body?: unknown, who?: string, role?: 'admin' | 'member') => Promise<Answer>;
   signed: (agent: string, path: string, body: unknown) => Promise<Answer>;
@@ -66,7 +88,38 @@ export async function channels(): Promise<Channels> {
   const seal = randomBytes(32);
   const now = (): number => clock.now;
   const agents = new Map<string, SignedAgent>();
-  const chatsDeps: ChatsApiDeps = { keys, db: () => held.db, seal: () => seal, signer: () => signer, now };
+  const ticket: Channels['ticket'] = (raw) => verifyChatTicket(raw, { keyFor: (kid) => Promise.resolve(kid === 'chat-key' ? pair.publicKey : null) }, clock.now);
+  const boxes: FakeBoxes = { calls: [], status: () => 200 };
+  const plain: ChatsApiDeps = { keys, db: () => held.db, seal: () => seal, signer: () => signer, now };
+  const dispatch = new AgentDispatch({
+    ...plain,
+    mint: (claims) => `head.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.sig`,
+    localFetch: null,
+    fetch: async (url, init) => {
+      const { hostname, pathname } = new URL(url);
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      const read = await ticket(body.ticket);
+      const token = JSON.parse(Buffer.from((new Headers(init?.headers).get('authorization') ?? '').split('.')[1] ?? '', 'base64url').toString('utf8')) as Record<string, unknown>;
+      const call: BoxCall = { agent: hostname.split('.')[0] ?? '', path: pathname, run: read?.message ?? '', text: String(body.text ?? ''), context: JSON.parse(typeof body.context === 'string' ? body.context : '[]') as BoxCall['context'], user: read?.user ?? '', ticket: read, token, body };
+      boxes.calls.push(call);
+      return new Response('{}', { status: boxes.status(call) });
+    },
+  });
+  const chatsDeps: ChatsApiDeps = { ...plain, agents: dispatch };
+  const until = async (met: () => Promise<boolean>, what: string): Promise<void> => {
+    for (let tries = 0; tries < 400; tries += 1) {
+      if (await met()) return;
+      await Bun.sleep(5);
+    }
+    throw new Error(`waited too long for ${what}`);
+  };
+  const quiet = async (): Promise<void> => {
+    await until(async () => {
+      const { rows: due } = await held.db.execute(sql`SELECT 1 FROM chat_agents AS one WHERE (wake_at <= ${clock.now} AND (SELECT count(*) FROM chat_agents AS live WHERE live.chat = one.chat AND live.run IS NOT NULL AND live.wake_at > ${clock.now}) < 10) OR (run IS NOT NULL AND run_seq IS NULL)`);
+      return due.length === 0;
+    }, 'the runs to be handed out');
+    await Bun.sleep(15);
+  };
   const agentDeps: AgentChatsDeps = { ...chatsDeps, identities: agentKeyStore(() => held.db), nonces: agentNonceStore(() => held.db, now), auth: new AgentAuth('', now) };
   const { server, host, base }: { server: Server; host: string; base: string } = await serve((req, res) => handleAgentChatsRequest(req, res, agentDeps) || handleChatsApiRequest(req, res, chatsDeps));
   agentDeps.auth = new AgentAuth(host, now);
@@ -78,6 +131,14 @@ export async function channels(): Promise<Channels> {
 
   return {
     held,
+    boxes,
+    dispatch,
+    quiet,
+    runs: async (count) => {
+      await until(() => Promise.resolve(boxes.calls.length >= count), `${String(count)} calls to an agent's server`);
+      await quiet();
+      return boxes.calls;
+    },
     clock,
     api,
     signed: async (agent, path, body) => {
@@ -86,7 +147,7 @@ export async function channels(): Promise<Channels> {
       const res = await agentCall({ base, host } as never, signedBy, path, body, clock.now);
       return { status: res.status, body: (await res.json()) as Record<string, unknown> };
     },
-    ticket: (raw) => verifyChatTicket(raw, { keyFor: (kid) => Promise.resolve(kid === 'chat-key' ? pair.publicKey : null) }, clock.now),
+    ticket,
     start: async (text = 'Hello there', extra = {}) => {
       const answer = await api('POST', '/api/chats', { agent: EMMA, text, ...extra });
       return { chat: (answer.body.chat as { id: string }).id, message: (answer.body.message as { id: string }).id, answer };
@@ -95,6 +156,9 @@ export async function channels(): Promise<Channels> {
     rows: async (chat, who = ALICE) => (await api('GET', `/api/chats/${chat}?events=1`, undefined, who)).body.messages as Row[],
     reset: async () => {
       clock.now = START;
+      await quiet();
+      boxes.calls.length = 0;
+      boxes.status = () => 200;
       agents.clear();
       await held.reset();
       await held.client.exec('TRUNCATE chats CASCADE');
@@ -105,7 +169,7 @@ export async function channels(): Promise<Channels> {
       }
       for (const [agent, name] of Object.entries(AGENTS)) {
         agents.set(agent, await enrolled(held.db, agent, TEST_OWNER));
-        await held.db.execute(sql`UPDATE agents SET name = ${name} WHERE id = ${agent}`);
+        await held.db.execute(sql`UPDATE agents SET name = ${name}, host = ${`${agent}.box.test`} WHERE id = ${agent}`);
       }
       await openAgents(held.db);
     },

@@ -77,9 +77,11 @@ async function liveIn(db: Database, ids: readonly string[], now: number): Promis
   return live;
 }
 
+const roomIn = (now: number): SQL => sql`(select count(*) from "chat_agents" as "live" where "live"."chat" = "chat_agents"."chat" and "live"."run" is not null and "live"."wake_at" > ${now}) < ${RUNS_LIVE_MAX}`;
+
 export async function claimRuns(db: Database, now: number, max: number): Promise<Claimed[]> {
   return db.transaction(async (tx) => {
-    const due = await tx.select().from(chatAgents).where(lte(chatAgents.wakeAt, now)).orderBy(asc(chatAgents.wakeAt), asc(chatAgents.addedAt)).limit(max).for('update', { skipLocked: true });
+    const due = await tx.select().from(chatAgents).where(and(lte(chatAgents.wakeAt, now), roomIn(now))).orderBy(asc(chatAgents.wakeAt), asc(chatAgents.addedAt)).limit(max).for('update', { skipLocked: true });
     const live = await liveIn(tx, [...new Set(due.map((row) => row.chat))], now);
     const claimed: Claimed[] = [];
     for (const row of due) {
@@ -123,7 +125,7 @@ async function settle(tx: Database, row: AgentRow & { runSeq: number }, now: num
   await tx.update(chatAgents).set({ ...FREE, cursor: sql`greatest(${chatAgents.cursor}, ${row.runSeq})`, tries: 0, wakeAt: more ? now : null }).where(at(row.chat, row.agent));
 }
 
-const lastSeq = async (tx: Database, chat: string): Promise<number> => {
+export const lastSeq = async (tx: Database, chat: string): Promise<number> => {
   const [top] = await tx.select({ seq: chatMessages.seq }).from(chatMessages).where(eq(chatMessages.chat, chat)).orderBy(desc(chatMessages.seq)).limit(1);
   return top?.seq ?? 0;
 };

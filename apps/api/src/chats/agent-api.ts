@@ -9,6 +9,7 @@ import type { AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';
 import { agentFailure, signedRequest } from '../agent-request.js';
 import { agentChat, chatServedBy, type AgentChatsDeps } from './agent-chat.js';
 import { browserAccess } from './browser.js';
+import { RUN_PATH, saveRun } from './agent-runs.js';
 import { BETWEEN } from './between.js';
 import { saveWorker, WORKER_PATH } from './workers.js';
 import type { Database } from '../db/client.js';
@@ -241,6 +242,7 @@ const SAVES: Record<string, (deps: AgentChatsDeps, identity: AgentKeyRow, body: 
   [SESSION_READ_PATH]: readSession,
   [HISTORY_PATH]: readHistory,
   [WORKER_PATH]: saveWorker,
+  [RUN_PATH]: saveRun,
   '/api/agents/chats/browser': browserAccess,
   ...BETWEEN,
 };
