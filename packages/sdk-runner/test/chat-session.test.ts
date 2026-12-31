@@ -305,6 +305,48 @@ describe('a chat session replies at once and posts what its workers bring later'
     await h.running;
   });
 
+  test('an agent that answers a person with a pass is asked once more, and a second pass is an error, never silence', async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.turn(0, text('[pass]', 'p1'));
+    await until(() => s.inputs.length === 2, 'the second ask');
+    expect(JSON.stringify(s.inputs[1]?.message.content)).toContain('Answer them now, here.');
+    s.turn(1, text('On it.'));
+    await until(() => h.done('m1') !== undefined, 'the reply');
+    expect(h.done('m1')).toMatchObject({ state: 'done', error: null });
+    h.session.turn(ask('m2', 'And now?'));
+    await until(() => s.inputs.length === 3, 'the second message');
+    s.turn(2, text('[pass]', 'p2'));
+    await until(() => s.inputs.length === 4, 'the last ask');
+    s.turn(3, text('**[pass]**', 'p3'));
+    await until(() => h.done('m2') !== undefined, 'the error');
+    expect(h.done('m2')).toMatchObject({ state: 'error', error: 'The agent did not answer this message. Send it again.' });
+    expect(h.said('m1')).toBe('On it.');
+    expect(JSON.stringify(h.out).toLowerCase()).not.toContain('[pass]');
+    h.session.end();
+    await h.running;
+  });
+
+  test('a run of a channel may pass or say nothing: Metro reads its words as they are and never asks again', async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.turn(0, text('Hello.'));
+    await until(() => h.done('m1') !== undefined, 'the reply');
+    h.session.turn({ ...ask('r1', 'Metro: new messages.'), quiet: true });
+    await until(() => s.inputs.length === 2, 'the run');
+    s.turn(1, text('[pass]', 'p1'));
+    await until(() => h.done('r1') !== undefined, 'the pass');
+    expect(h.said('r1')).toBe('[pass]');
+    h.session.turn({ ...ask('r2', 'Metro: new messages.'), quiet: true });
+    await until(() => s.inputs.length === 3, 'the second run');
+    s.turn(2);
+    await until(() => h.done('r2') !== undefined, 'the empty run');
+    expect([h.done('r1')?.state, h.done('r2')?.state]).toEqual(['done', 'done']);
+    expect(s.inputs).toHaveLength(3);
+    h.session.end();
+    await h.running;
+  });
+
   test('stop ends the current turn only: what waits is dropped, the workers are spared and the session lives on', async () => {
     const h = harness();
     const s = await h.ready();

@@ -311,6 +311,21 @@ describe('a Codex chat process', () => {
   });
 });
 
+describe('a pass on Codex', () => {
+  test('a person is asked for again and answered, while a run of a channel gives its pass as written, also in persistent mode', async () => {
+    const run = startChat(turn('msg00000021', 'PASS', { effort: 'persistent' }), { METRO_RUNNER_PICK: 'connCodex01/gpt-6.3-astra' });
+    await until(() => doneOf(run, 'msg00000021') !== undefined, 'done');
+    expect(textOf(run, 'msg00000021')).toBe('Hello there');
+    const before = requests(run, 'turn/start').length;
+    run.send(turn('run00000022', 'PASS', { quiet: true, from: null, effort: 'persistent' }));
+    await until(() => doneOf(run, 'run00000022') !== undefined, 'the run');
+    expect(doneOf(run, 'run00000022')).toMatchObject({ state: 'done' });
+    expect(textOf(run, 'run00000022')).toBe('[pass]');
+    expect(requests(run, 'turn/start')).toHaveLength(before + 1);
+    await ended(run);
+  });
+});
+
 describe('a persistent Codex chat', () => {
   const ASTRA = { METRO_RUNNER_PICK: 'connCodex01/gpt-6.3-astra' };
   const checksOf = (run: Run): Line[] => requests(run, 'turn/start').filter((start) => inputText(start).startsWith('Metro: Persistent mode is on'));

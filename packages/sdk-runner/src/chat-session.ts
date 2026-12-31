@@ -13,7 +13,7 @@ import { TagAsks } from './chat-tags-tool.js';
 import { TurnInput } from './chat-input.js';
 import { ChatHeaders, type ChatChoice } from './chat-headers.js';
 import type { SessionLine } from './chat-lines.js';
-import { CallMeter, covers, DONE, NO_ANSWER, outcomeOf, ownOutput, Reply, STOPPED, writtenIn, type Outcome } from './chat-reply.js';
+import { CallMeter, covers, DONE, NO_ANSWER, NUDGE, outcomeOf, ownOutput, Reply, STOPPED, writtenIn, type Outcome } from './chat-reply.js';
 import { settled, turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
 import { personLoader, skillLoader, type SkillLoader } from './chat-skill-load.js';
 import { chatMetro, type ChatMetro, type OpenMetro } from './chat-metro.js';
@@ -29,7 +29,6 @@ import { chatWorkers, WorkerModels } from './worker-models.js';
 import { startedCommand } from './session-watch.js';
 import { chatServer, type SharedFile } from './share-file.js';
 
-const NUDGE = "Metro: your last turn ended without an answer to the person's chat message above. Answer them now, here.";
 const ENDED_EARLY = 'The agent stopped before it finished this reply.';
 const NO_SESSION = "Metro could not give back this chat's earlier messages right now, so this message was not answered. Send it again in a moment.";
 
@@ -69,7 +68,7 @@ export class ChatSession {
 
   async run(cfg: RunnerConfig, request: ChatRequest, live = true): Promise<void> {
     this.ephemeral = request.ephemeral === true;
-    const first = this.turnReply(request.id ?? '');
+    const first = this.turnReply(request);
     this.input = new TurnInput();
     this.asking = first;
     this.headers = new ChatHeaders(process.env.ANTHROPIC_CUSTOM_HEADERS, request);
@@ -129,7 +128,7 @@ export class ChatSession {
   }
 
   stop(): void {
-    for (const request of this.pending.splice(0)) this.turnReply(request.id).finish(STOPPED);
+    for (const request of this.pending.splice(0)) this.turnReply(request).finish(STOPPED);
     this.halt();
   }
 
@@ -275,7 +274,7 @@ export class ChatSession {
 
   private answered(reply: Reply, outcome: Outcome): void {
     if (reply.stopping) this.endTurn(reply, STOPPED);
-    else if (outcome.state === 'error' || reply.spoke) this.endTurn(reply, outcome);
+    else if (outcome.state === 'error' || reply.settled) this.endTurn(reply, outcome);
     else if (reply.nudged) this.endTurn(reply, { state: 'error', error: NO_ANSWER });
     else {
       reply.nudged = true;
@@ -296,7 +295,7 @@ export class ChatSession {
       this.turning = this.notices.pushNext(this.input);
       return;
     }
-    const reply = this.turnReply(request.id);
+    const reply = this.turnReply(request);
     this.asking = reply;
     const switched = this.switched(request).catch((err: unknown) => {
       log.warn({ err: errMsg(err) }, 'chat: the model or effort picked for this message could not be applied, so the last one stays');
@@ -314,8 +313,8 @@ export class ChatSession {
     return session === null || this.headers === null ? Promise.resolve() : this.headers.follow(session, choice);
   }
 
-  private turnReply(id: string): Reply {
-    return new Reply(id, 'turn', this.out, this.book);
+  private turnReply({ id, quiet }: ChatRequest): Reply {
+    return new Reply(id ?? '', 'turn', this.out, this.book, [], quiet);
   }
 
   private message(content: Content, reply: Reply): SDKUserMessage {

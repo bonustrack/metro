@@ -27,6 +27,7 @@ export interface ChatRequest {
   history?: Earlier;
   missed?: Earlier;
   ephemeral?: boolean;
+  quiet?: boolean;
 }
 
 export type TurnRequest = ChatRequest & { id: string };
@@ -55,11 +56,11 @@ function inputOf(raw: unknown): ChatInput | null {
 const inputsOf = (line: Record<string, unknown>): ChatInput[] =>
   (Array.isArray(line.messages) ? line.messages.slice(0, CHAT_QUEUE_MAX) : [line]).map(inputOf).filter((input): input is ChatInput => input !== null);
 
-function extrasOf(line: Record<string, unknown>): Pick<ChatRequest, 'stream' | 'history' | 'missed' | 'ephemeral'> {
+function extrasOf(line: Record<string, unknown>): Pick<ChatRequest, 'stream' | 'history' | 'missed' | 'ephemeral' | 'quiet'> {
   const stream = turnStreamOf(line.stream);
   const history = earlierOf(line.history, line.older);
   const missed = earlierOf(line.missed, line.missedOlder);
-  return { ...(stream === null ? {} : { stream }), ...(history === null ? {} : { history }), ...(missed === null ? {} : { missed }), ...(line.ephemeral === true ? { ephemeral: true } : {}) };
+  return { ...(stream === null ? {} : { stream }), ...(history === null ? {} : { history }), ...(missed === null ? {} : { missed }), ...(line.ephemeral === true ? { ephemeral: true } : {}), ...(line.quiet === true ? { quiet: true } : {}) };
 }
 
 export function requestOf(line: Record<string, unknown> | null): ChatRequest | null {

@@ -98,6 +98,10 @@ function play(thread: string, turn: string, text: string): void {
     return;
   }
   if (text.includes('FAIL')) return finish(thread, turn, 'failed', { message: GATEWAY_ERROR, codexErrorInfo: null });
+  if (text.includes('PASS') && !text.includes('Metro: your last turn')) {
+    say(thread, turn, `msg-${turn}`, ['[pa', 'ss]']);
+    return finish(thread, turn);
+  }
   if (text.includes('SILENT') && !text.includes('Metro: your last turn')) return finish(thread, turn);
   if (text.includes('TOOL')) tool(thread, turn, 'call_1', 'bash');
   if (text.includes('SUB')) subagent(thread, turn);

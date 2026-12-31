@@ -8,7 +8,7 @@ import { computerImages, type ImageReader } from './chat-files.js';
 import type { ChatChoice } from './chat-headers.js';
 import { jobNotice } from './chat-jobs.js';
 import { shareIn, type SessionLine } from './chat-lines.js';
-import { NO_ANSWER, Reply, type Outcome } from './chat-reply.js';
+import { NO_ANSWER, NUDGE, Reply, type Outcome } from './chat-reply.js';
 import { settled, turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
 import { CODEX_CHAT_RULES, EPHEMERAL_CHAT_RULE } from './chat-rules.js';
 import { personLoader, skillLoader, type SkillLoader } from './chat-skill-load.js';
@@ -24,7 +24,6 @@ import { appended, sessionMemory } from './memory.js';
 import type { RunnerConfig } from './config.js';
 import { PrivateHome } from './private-home.js';
 
-const NUDGE = "Metro: your last turn ended without an answer to the person's chat message above. Answer them now, here.";
 
 export interface CodexChatDeps {
   start: (bin: string, places: CodexPlaces, env: NodeJS.ProcessEnv) => CodexChild;
@@ -72,7 +71,7 @@ export class CodexChat {
 
   async run(settings: CodexSettings, request: ChatRequest): Promise<void> {
     this.settings = settings;
-    const reply = this.turnReply(request.id ?? '');
+    const reply = this.turnReply(request);
     this.queue.push(personEntry(request, reply));
     this.load = this.deps.loader ?? skillLoader(settings.cfg.mcpUrl, settings.cfg.key);
     this.images = this.deps.images === undefined ? computerImages(metroOnce(settings.cfg.mcpUrl, settings.cfg.key, request.stream ?? null, undefined, request.ephemeral === true)) : this.deps.images;
@@ -83,7 +82,7 @@ export class CodexChat {
 
   turn(request: TurnRequest): boolean {
     if (this.closed) return false;
-    this.queue.push(personEntry(request, this.turnReply(request.id)));
+    this.queue.push(personEntry(request, this.turnReply(request)));
     this.pump();
     return true;
   }
@@ -141,8 +140,8 @@ export class CodexChat {
   }
 
   private readonly why = (err: unknown): { err?: string } => (this.secret === null ? { err: errMsg(err) } : {});
-  private turnReply(id: string): Reply {
-    return new Reply(id, 'turn', this.out, NO_HOOKS);
+  private turnReply({ id, quiet }: Pick<ChatRequest, 'id' | 'quiet'>): Reply {
+    return new Reply(id ?? '', 'turn', this.out, NO_HOOKS, [], quiet);
   }
 
   private openPost(): Reply {
@@ -265,7 +264,7 @@ export class CodexChat {
   }
 
   private steered(turn: CodexTurn, entry: Entry): void {
-    const reply = entry.reply ?? this.turnReply('');
+    const reply = entry.reply ?? this.turnReply({ id: null });
     if (this.active !== turn) {
       reply.finish(DONE);
       return;
@@ -352,7 +351,7 @@ export class CodexChat {
 
   private answered(turn: CodexTurn, outcome: Outcome): void {
     const { reply } = turn;
-    if (outcome.state !== 'done' || reply.spoke) reply.finish(outcome);
+    if (outcome.state !== 'done' || reply.settled) reply.finish(outcome);
     else if (reply.nudged) reply.finish({ state: 'error', error: NO_ANSWER });
     else {
       reply.nudged = true;

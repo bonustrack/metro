@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { addressed, agentMessageText, askedNote, endsInPass, EQUALS_RULE, isKeep, isPass, mayBePass, recheckNote, runNote, withoutPass } from '../src/chat-agents.ts';
+import { addressed, agentMessageText, askedNote, endsInPass, EQUALS_RULE, isKeep, isPass, mayBePass, recheckNote, runNote } from '../src/chat-agents.ts';
 import { chatAsidesOf, isAside } from '../src/chat-mentions.ts';
 
 const nobody = { mentions: [], repliesTo: null, aside: false };
@@ -37,12 +37,11 @@ describe('a pass', () => {
   });
 
   test('is seen while it streams, and at the end of words', () => {
-    expect(['', '[', '[pa', '[pass]'].every(mayBePass)).toBe(true);
-    expect(mayBePass('[link')).toBe(false);
+    expect(['', '[', '[pa', '[pass]', '**', '**[pa', '`[pass]`', '[pass].'].every(mayBePass)).toBe(true);
+    expect(['[link', '**Bold', '[pass] and'].some(mayBePass)).toBe(false);
     expect(endsInPass('Nothing to add.\n\n[pass]\n')).toBe(true);
     expect(endsInPass('[pass] Nothing to add.')).toBe(true);
     expect(endsInPass('[pass]\nBut wait, there is more.')).toBe(false);
-    expect(withoutPass('[pass]\nBut wait.')).toBe('But wait.');
   });
 });
 
