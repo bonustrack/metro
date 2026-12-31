@@ -222,7 +222,7 @@ async function big(run: Run): Promise<void> {
 async function shrink(run: Run): Promise<void> {
   const id = run.bigs.shift();
   if (id === undefined) return big(run);
-  await replaceReply(held.db, run.chat, id, sealBody(keys, TEST_OWNER, run.chat, id, replyBody(run.random, 3)));
+  await replaceReply(held.db, { chat: run.chat, id, body: sealBody(keys, TEST_OWNER, run.chat, id, replyBody(run.random, 3)) });
 }
 
 function garble(run: Run): void {

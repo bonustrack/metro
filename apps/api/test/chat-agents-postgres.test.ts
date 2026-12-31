@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { claimRuns, RUNS_LIVE_MAX } from '../src/db/chat-runs.js';
-import { appendMessage, replyOf } from '../src/db/chats.js';
+import { claimRuns, RUNS_LIVE_MAX, stopRuns } from '../src/db/chat-runs.js';
+import { appendMessage, ChatStopped, replaceReply, replyOf } from '../src/db/chats.js';
 import { chatAgents } from '../src/db/schema.js';
 import { postgresFixture, TEST_DATABASE_URL } from './connector-postgres-fixture.js';
 
@@ -74,6 +74,19 @@ describe.skipIf(TEST_DATABASE_URL === undefined)('channels on PostgreSQL', () =>
     await appendMessage(db1, reply('msg00000004'));
     expect(await before('msg00000005', 3, one).then(() => 'kept', () => 'refused')).toBe('refused');
     expect([...(await one`SELECT id, agent FROM chat_messages WHERE role = 'assistant'`)]).toEqual([{ id: 'msg00000004', agent: agentId(1) }]);
+  }, LIMIT_MS);
+
+  test('a reply that is replaced while Stop all runs is refused', async () => {
+    const { db1, db2, waiting } = await world(86);
+    await appendMessage(db1, reply('msg00000002'));
+    let late: Promise<unknown> = Promise.resolve();
+    await db2.transaction(async (tx) => {
+      await stopRuns(tx, CHAT);
+      late = replaceReply(db1, { ...reply('msg00000002'), body: 'late' }, [ASKED], { after: 1 }).catch((err: unknown) => err);
+      await waiting('one');
+    });
+    expect(await late).toBeInstanceOf(ChatStopped);
+    expect((await replyOf(db1, CHAT, ASKED))?.body).toBe('from this release');
   }, LIMIT_MS);
 
   test('two servers that look for work at the same moment start at most ten agents of a chat', async () => {

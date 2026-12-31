@@ -250,8 +250,10 @@ async function postsSince(tx: Database, { chat, agent }: NewMessage, since: numb
   return row?.count ?? 0;
 }
 
+const openSince = (chat: string, after: number | undefined) => and(eq(chats.id, chat), after === undefined ? undefined : lt(chats.stoppedSeq, after));
+
 async function openFor(tx: Database, { chat, at }: NewMessage, after: number | undefined): Promise<void> {
-  const rows = await tx.update(chats).set({ updatedAt: at }).where(and(eq(chats.id, chat), after === undefined ? undefined : lt(chats.stoppedSeq, after))).returning({ id: chats.id });
+  const rows = await tx.update(chats).set({ updatedAt: at }).where(openSince(chat, after)).returning({ id: chats.id });
   if (rows.length === 0 && after !== undefined) throw new ChatStopped();
 }
 
@@ -309,8 +311,10 @@ export const appendMessage = (db: Database, row: NewMessage, answers: readonly s
     }),
   );
 
-export async function replaceReply(db: Database, chat: string, id: string, body: string, answers: readonly string[] = [], agent: string | null = null): Promise<void> {
+export async function replaceReply(db: Database, { chat, id, body, agent }: Pick<NewMessage, 'chat' | 'id' | 'body' | 'agent'>, answers: readonly string[] = [], { after }: Follows = {}): Promise<void> {
   await db.transaction(async (tx) => {
+    const open = await tx.select({ id: chats.id }).from(chats).where(openSince(chat, after)).for('update');
+    if (open.length === 0 && after !== undefined) throw new ChatStopped();
     await tx.update(chatMessages).set({ body }).where(and(eq(chatMessages.chat, chat), eq(chatMessages.id, id)));
     await markAnswered(tx, chat, agent, id, answers);
   });

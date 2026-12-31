@@ -99,8 +99,7 @@ async function saveReply(deps: AgentChatsDeps, identity: AgentKeyRow, body: unkn
   const id = kept?.id ?? newId();
   const sealed = sealBody(keys, chat.owner, chat.id, id, reply);
   const row: NewMessage = { id, chat: chat.id, role: 'assistant', author: null, replyTo: asked.id, answeredBy: null, body: sealed, at: now, agent: identity.agent, forUser: asked.author };
-  if (kept === null) await appendMessage(db, row, answers, followsOf(reply, asked)).catch(refusal);
-  else await replaceReply(db, chat.id, id, sealed, answers, identity.agent);
+  await (kept === null ? appendMessage : replaceReply)(db, row, answers, followsOf(reply, asked)).catch(refusal);
   if (asked.seq === 1) await setRunState(db, chat.id, reply.state);
   deps.live?.chat(chat.owner, chat.id);
   if (asked.seq === 1) deps.live?.routines(chat.owner);
@@ -157,7 +156,7 @@ async function savePost(deps: AgentChatsDeps, identity: AgentKeyRow, body: unkno
   const sealed = sealBody(keysOf(deps), chat.owner, chat.id, id, reply);
   const row: NewMessage = { id, chat: chat.id, role: 'assistant', author: null, replyTo: null, answeredBy: null, body: sealed, at: now, agent: identity.agent, forUser: cause.role === 'user' ? cause.author : cause.forUser };
   if (kept === null) await keepPost(db, row, followsOf(reply, cause), now);
-  else await replaceReply(db, chat.id, id, sealed);
+  else await replaceReply(db, row, [], followsOf(reply, cause)).catch(refusal);
   deps.agents?.wake();
   deps.live?.chat(chat.owner, chat.id);
   log.info({ chat: chat.id, agent: identity.agent, state: reply.state, parts: reply.parts.length }, 'chats: an agent post was kept');
