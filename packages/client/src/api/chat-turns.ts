@@ -1,4 +1,6 @@
 import { startedPart } from '@metro-labs/core/chat-workers';
+import { BROWSER_PATH } from '@metro-labs/core/browser';
+import { PHONE_BROWSER_PATH } from '@metro-labs/core/phone-browser';
 import { chatPartOf, replyStateOf, thoughtOf, tokensOf, turnEventOf, underOf, type ChatEffort, type ChatModel, type ChatPart, type ReplyState, type TurnEvent } from '@metro-labs/core/chat';
 import type { ChatDecision } from '@metro-labs/core/chat-question';
 import { baseFromSegment } from '../auth/daemon.js';
@@ -70,6 +72,7 @@ export async function pollTurn(host: string, turn: string, ticket: string, after
 }
 
 export const CHAT_BROWSER_SINCE = '0.1.0-beta.439';
+export const PHONE_BROWSER_SINCE = '0.1.0-beta.448';
 export const CHAT_STREAM_SINCE = '0.1.0-beta.390';
 
 const STREAM_IDLE_MS = 40_000;
@@ -169,12 +172,15 @@ export function toLiveView(value: unknown): LiveView {
 const livePost = (host: string, path: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> =>
   call({ method: 'POST', base: `${liveUrl(host)}${path}`, headers: JSON_HEADERS, body: JSON.stringify(body), ...(signal === undefined ? {} : { signal }) });
 
-export async function browserSocketUrl(host: string, ticket: string, id: string): Promise<string> {
+async function socketUrl(host: string, path: string, ask: Record<string, string>): Promise<string> {
   const base = baseFromSegment(host);
-  const body = await call({ method: 'POST', base: `${base}/api/chat/browser/tickets`, headers: JSON_HEADERS, body: JSON.stringify({ ticket, id }) });
-  if (!isRecord(body) || typeof body.path !== 'string' || !/^\/api\/chat\/browser\/[A-Za-z0-9_-]{43}$/.test(body.path)) throw unexpected();
+  const body = await call({ method: 'POST', base: `${base}${path}/tickets`, headers: JSON_HEADERS, body: JSON.stringify(ask) });
+  if (!isRecord(body) || typeof body.path !== 'string' || !body.path.startsWith(`${path}/`) || !/^[A-Za-z0-9_-]{43}$/.test(body.path.slice(path.length + 1))) throw unexpected();
   return `${base.replace(/^http/, 'ws')}${body.path}`;
 }
+
+export const browserSocketUrl = (host: string, ticket: string, id: string): Promise<string> => socketUrl(host, BROWSER_PATH, { ticket, id });
+export const phoneBrowserUrl = (host: string, ticket: string): Promise<string> => socketUrl(host, PHONE_BROWSER_PATH, { ticket });
 
 export async function pollLive(host: string, ticket: string, after: number, signal: AbortSignal): Promise<LiveView> {
   return toLiveView(await livePost(host, '', { ticket, after }, signal));

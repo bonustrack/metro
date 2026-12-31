@@ -17,7 +17,7 @@ export default defineConfig({
     'packages/client': {
       type: 'library',
       knip: {
-        entry: ['test/**/*.ts'],
+        entry: ['test/**/*.ts', 'src/phone/page/index.ts'],
         project: ['src/**/*.ts'],
         includeEntryExports: true,
       },
