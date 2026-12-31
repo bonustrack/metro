@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { claimRuns, RUNS_LIVE_MAX } from '../src/db/chat-runs.js';
 import { appendMessage, replyOf } from '../src/db/chats.js';
+import { chatAgents } from '../src/db/schema.js';
 import { postgresFixture, TEST_DATABASE_URL } from './connector-postgres-fixture.js';
 
 const ORG = 'org_01CHATAGENTS00';
@@ -72,5 +74,15 @@ describe.skipIf(TEST_DATABASE_URL === undefined)('channels on PostgreSQL', () =>
     await appendMessage(db1, reply('msg00000004'));
     expect(await before('msg00000005', 3, one).then(() => 'kept', () => 'refused')).toBe('refused');
     expect([...(await one`SELECT id, agent FROM chat_messages WHERE role = 'assistant'`)]).toEqual([{ id: 'msg00000004', agent: agentId(1) }]);
+  }, LIMIT_MS);
+
+  test('two servers that look for work at the same moment start at most ten agents of a chat', async () => {
+    const { db1, db2, one } = await world(86, 40);
+    await db1.insert(chatAgents).values(Array.from({ length: 39 }, (_, index) => ({ chat: CHAT, agent: agentId(index + 2), addedBy: 'user_01ANA', addedAt: 6 })));
+    for (let round = 0; round < 10; round += 1) {
+      await one`UPDATE chat_agents SET run = NULL, wake_at = 10`;
+      const claimed = await Promise.all([claimRuns(db1, 20, 24), claimRuns(db2, 20, 24)]);
+      expect(claimed.flat()).toHaveLength(RUNS_LIVE_MAX);
+    }
   }, LIMIT_MS);
 });

@@ -81,6 +81,7 @@ const roomIn = (now: number): SQL => sql`(select count(*) from "chat_agents" as 
 
 export async function claimRuns(db: Database, now: number, max: number): Promise<Claimed[]> {
   return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('metro-chat-runs', 0))`);
     const due = await tx.select().from(chatAgents).where(and(lte(chatAgents.wakeAt, now), roomIn(now))).orderBy(asc(chatAgents.wakeAt), asc(chatAgents.addedAt)).limit(max).for('update', { skipLocked: true });
     const live = await liveIn(tx, [...new Set(due.map((row) => row.chat))], now);
     const claimed: Claimed[] = [];
