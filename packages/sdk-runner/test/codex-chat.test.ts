@@ -122,6 +122,8 @@ describe('a Codex chat process', () => {
     const [started] = requests(run, 'thread/start');
     expect(String(started?.developerInstructions)).toContain('You are in a chat on metro.box');
     expect(String(started?.developerInstructions)).toContain("Metro's computer tools");
+    expect(String(started?.developerInstructions)).toContain('background workers with worker_start');
+    expect(String(started?.developerInstructions)).toContain('This holds in persistent mode too');
     const [first] = requests(run, 'turn/start');
     expect(first?.effort).toBe('low');
     expect(first?.model).toBe('gpt-x');

@@ -40,6 +40,8 @@ exactly: ok" unless said otherwise.
 
 The runner pins Codex 0.180.0 for GPT-6.3 Astra's native `persistent` turn effort. Select Persistent in the ChatGPT effort menu for a task of up to 24 hours. Persistent is an instruction to the model for one turn: Codex starts nothing by itself when the model ends that turn early with work left. So when a persistent turn ends well and nothing waits, Metro asks the agent once more in the same reply to go on or to answer `No response requested.`, which is not shown (`codex-check.ts`). It asks again only after a check in which the agent used a tool, 20 times at most per reply, and never after a stop or an error. A persistent reply may run 24 hours (`LIVE_MAX_MS`), any other 8. Codex keeps effort across turns, so when no route effort is configured Metro sends Astra's explicit `low` default to leave Persistent mode.
 
+Codex's own persistent text asks the model to keep its turn open, and Codex tells it not to start subagents unless asked. Both keep a chat busy, so `CODEX_CHAT_RULES` (`chat-rules.ts`) asks for the opposite: long work goes to background workers with `worker_start`, the turn ends, and each report starts a new turn. These are instructions, so the model may still do long work in its main turn.
+
 Codex CLI 0.177.1 (`codex`):
 
 | Test | Result |

@@ -6,7 +6,7 @@ import { choiceParams } from './codex-start.js';
 import type { CodexTurn, Entry } from './codex-turn.js';
 
 const CHECKS_MAX = 20;
-const CHECK = `Metro: Persistent mode is on and your turn just ended. Look at what was asked and at what is really done. If a step is left that you can do yourself, do it now and carry on to the end. If everything is done, if you only wait for a worker or a background job, or if only a person can unblock you, use no tool and answer exactly: ${SAID.quiet}`;
+const CHECK = `Metro: Persistent mode is on and your turn just ended. Look at what was asked and at what is really done. If a step is left that you can do, do it now, or give it to a worker when it is long, and carry on to the end. If everything is done, if you only wait for a worker or a background job, or if only a person can unblock you, use no tool and answer exactly: ${SAID.quiet}`;
 
 export function checkAfter({ reply, person, choice }: CodexTurn, outcome: Outcome, settings: CodexSettings): Entry | null {
   const { checks, worked } = reply;
