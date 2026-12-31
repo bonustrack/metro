@@ -69,6 +69,7 @@ export async function pollTurn(host: string, turn: string, ticket: string, after
   return toTurnView(await post(host, `/${turn}/events`, { ticket, after }, signal));
 }
 
+export const CHAT_BROWSER_SINCE = '0.1.0-beta.439';
 export const CHAT_STREAM_SINCE = '0.1.0-beta.390';
 
 const STREAM_IDLE_MS = 40_000;
@@ -133,6 +134,7 @@ export interface LivePost {
 }
 
 export interface LiveView {
+  browser?: string;
   seq: number;
   alive: boolean;
   workers: LiveWorker[];
@@ -160,11 +162,19 @@ export function toLiveView(value: unknown): LiveView {
   if (!isRecord(value) || typeof value.seq !== 'number') throw unexpected();
   const workers = Array.isArray(value.workers) ? value.workers.map(liveWorkerOf).filter((w): w is LiveWorker => w !== null) : [];
   const models = toModelUses(value.models);
-  return { seq: value.seq, alive: value.alive === true, workers, post: livePostOf(value.post), ...(models.length === 0 ? {} : { models }) };
+  const browser = typeof value.browser === 'string' && /^[A-Za-z0-9_-]{11}$/.test(value.browser) ? value.browser : null;
+  return { ...(browser ? { browser } : {}), seq: value.seq, alive: value.alive === true, workers, post: livePostOf(value.post), ...(models.length === 0 ? {} : { models }) };
 }
 
 const livePost = (host: string, path: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> =>
   call({ method: 'POST', base: `${liveUrl(host)}${path}`, headers: JSON_HEADERS, body: JSON.stringify(body), ...(signal === undefined ? {} : { signal }) });
+
+export async function browserSocketUrl(host: string, ticket: string, id: string): Promise<string> {
+  const base = baseFromSegment(host);
+  const body = await call({ method: 'POST', base: `${base}/api/chat/browser/tickets`, headers: JSON_HEADERS, body: JSON.stringify({ ticket, id }) });
+  if (!isRecord(body) || typeof body.path !== 'string' || !/^\/api\/chat\/browser\/[A-Za-z0-9_-]{43}$/.test(body.path)) throw unexpected();
+  return `${base.replace(/^http/, 'ws')}${body.path}`;
+}
 
 export async function pollLive(host: string, ticket: string, after: number, signal: AbortSignal): Promise<LiveView> {
   return toLiveView(await livePost(host, '', { ticket, after }, signal));

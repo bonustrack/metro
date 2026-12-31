@@ -1,6 +1,7 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { chatName, clip, STEP_TEXT_MAX, TOOL_TEXT_MAX, UNDER_MAX, WORKER_ID_RE, type ToolPart } from '@metro-labs/core/chat';
 import { blocksOf, HANDBACK } from '@metro-labs/core/chat-worker';
+import { isBrowserTool } from '@metro-labs/core/chat-tools';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { ChatParts, ToolHooks } from './chat-parts.js';
 import { SAID, THOUGHT } from './chat-text.js';
@@ -37,8 +38,8 @@ interface Placed {
   n: number;
 }
 
-const stepInput = (input: unknown): string => {
-  if (!isRecord(input)) return '';
+const stepInput = ({ name, input }: Record<string, unknown>): string => {
+  if (isBrowserTool(name) || !isRecord(input)) return '';
   const first = ['description', 'command', 'file_path', 'path', 'pattern', 'query', 'url', 'prompt'].map((key) => input[key]).find((value) => typeof value === 'string');
   return typeof first === 'string' ? first.replace(/\s+/g, ' ').trim() : '';
 };
@@ -73,7 +74,7 @@ function stepsIn(message: unknown): Steps {
   const blocks = blocksOf(message);
   const calls = blocks.filter(isStep);
   const last = calls.at(-1);
-  return { count: calls.length, last: last === undefined ? null : clip(`${String(last.name)} ${stepInput(last.input)}`.trim(), STEP_TEXT_MAX), thought: blocks.flatMap(noteOf).at(-1) ?? null };
+  return { count: calls.length, last: last === undefined ? null : clip(`${String(last.name)} ${stepInput(last)}`.trim(), STEP_TEXT_MAX), thought: blocks.flatMap(noteOf).at(-1) ?? null };
 }
 
 const moved = (steps: Steps): boolean => steps.count > 0 || steps.thought !== null;

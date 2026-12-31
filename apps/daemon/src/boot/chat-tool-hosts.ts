@@ -2,13 +2,28 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { deliverBetween } from '../chat/between.js';
 import type { ChatFiles } from '../chat/files.js';
 import type { ChatTurns } from '../chat/turns.js';
-import { postChatSessions, postChatTags, postChatTitle } from '../connectors/chat-reply.js';
+import { Browsers } from '../browser/browsers.js';
+import { setBrowserHost } from '../mcp/browser-tool.js';
+import { browserAllowed, postChatSessions, postChatTags, postChatTitle } from '../connectors/chat-reply.js';
 import { setChatToolsHost } from '../mcp/chat-tools.js';
 import { setSessionToolsHost } from '../mcp/session-tools.js';
 
 const kept = <T>(turns: ChatTurns, chat: string, refusal: string, step: () => Promise<T>): Promise<T> => (turns.isEphemeral(chat) ? Promise.reject(new ApiError(refusal, 403)) : step());
 
-export function installChatTools(turns: ChatTurns, files: ChatFiles): void {
+export function installChatTools(turns: ChatTurns, files: ChatFiles): Browsers {
+  const browsers = new Browsers({ show: turns.browser, allowed: browserAllowed });
+  const chatOf = (stream: string): string | null => {
+    const chat = turns.chatOfStream(stream);
+    return chat === null || turns.isEphemeral(chat) ? null : chat;
+  };
+  setBrowserHost({
+    actor: (stream) => {
+      const turn = turns.videoTurn(stream);
+      const by = turn?.users[0];
+      return turn && by ? { chat: turn.chat, by, stream } : null;
+    },
+    run: (actor, command) => browsers.run(actor, command),
+  });
   setChatToolsHost({
     chatOf: turns.chatOfStream,
     poll: turns.poll,
@@ -17,11 +32,9 @@ export function installChatTools(turns: ChatTurns, files: ChatFiles): void {
     check: (path) => files.check(path),
   });
   setSessionToolsHost({
-    chatOf: (stream) => {
-      const chat = turns.chatOfStream(stream);
-      return chat === null || turns.isEphemeral(chat) ? null : chat;
-    },
+    chatOf,
     call: postChatSessions,
     deliver: (sent, by, text) => deliverBetween(turns, sent, by, text),
   });
+  return browsers;
 }

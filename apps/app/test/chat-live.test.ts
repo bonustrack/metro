@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { LiveView } from '@metro-labs/client/api/chat-turns';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
-import { keptPost, keptView, liveAllowed, pendingPost, shouldReread } from '../src/lib/chat-live.ts';
+import { browserAllowed, keptPost, keptView, liveAllowed, pendingPost, shouldReread } from '../src/lib/chat-live.ts';
 
 const view = (extra: Partial<LiveView> = {}): LiveView => ({ seq: 1, alive: true, workers: [], post: null, ...extra });
 const post = { id: 'post0000001', parts: [{ type: 'text' as const, text: 'Moved 42 rows.' }], done: true, state: 'done' as const, delivery: 'pending' as const, since: null };
@@ -37,6 +37,10 @@ describe('the live session of a chat on the page', () => {
     expect(liveAllowed(status({ version: '0.1.0-beta.351' }))).toBe(false);
     expect(liveAllowed(status({ state: 'offline' }))).toBe(false);
     expect(liveAllowed(undefined)).toBe(false);
+    expect(browserAllowed(status({ version: '0.1.0-beta.438' }))).toBe(false);
+    expect(browserAllowed(status({ version: '0.1.0-beta.439' }))).toBe(true);
+    expect(browserAllowed(status({ version: null }))).toBe(true);
+    expect(browserAllowed(status({ state: 'offline', version: null }))).toBe(false);
   });
 
   test('a post shows live until the chat holds it, and the chat is read again once it is saved or the session ends', () => {

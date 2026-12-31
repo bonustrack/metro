@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { CHAT_STREAM_SINCE, pollLive, stopLiveWorkers, streamLive, streamRefused, type LivePost, type LiveView, type StreamHandlers } from '@metro-labs/client/api/chat-turns';
+import { CHAT_BROWSER_SINCE, CHAT_STREAM_SINCE, pollLive, stopLiveWorkers, streamLive, streamRefused, type LivePost, type LiveView, type StreamHandlers } from '@metro-labs/client/api/chat-turns';
 import { ForbiddenError } from '@metro-labs/client/api/client';
 import { watchTicket, type ChatMessage } from '@metro-labs/client/api/chats';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
@@ -29,6 +29,8 @@ export const stopDone = (stop: Pick<WorkerStopState, 'worker' | 'all'>, view: Li
   view === null || !view.alive || (stop.all ? view.workers.length === 0 : !view.workers.some((one) => one.id === stop.worker));
 
 export const liveAllowed = (status: ServerStatus | undefined): boolean => status !== undefined && status.state === 'live' && !olderThan(status.version, CHAT_LIVE_SINCE);
+
+export const browserAllowed = (status: ServerStatus | undefined): boolean => status?.state === 'live' && !olderThan(status.version, CHAT_BROWSER_SINCE);
 
 export const streamAllowed = (status: ServerStatus | undefined): boolean => status !== undefined && status.state === 'live' && !olderThan(status.version, CHAT_STREAM_SINCE);
 
@@ -93,6 +95,7 @@ export async function streamed<T>({ open, take, retryMs, noStream }: StreamRead<
 
 export interface ChatLive {
   view: LiveView | null;
+  browserEnded?: boolean;
   post: LivePost | null;
   stop: WorkerStopState | null;
   stopWorker: (worker: string, all: boolean) => void;
@@ -171,6 +174,7 @@ export class LiveFollow {
 export function useChatLive(host: string | null, chat: string, ticket: string, enabled: boolean, streams = false, reads = false, ephemeral?: () => Promise<string>): ChatLive {
   const client = useQueryClient();
   const [view, setView] = useState<LiveView | null>(null);
+  const [browserEnded, setBrowserEnded] = useState(false);
   const [post, setPost] = useState<LivePost | null>(null);
   const [stop, setStop] = useState<WorkerStopState | null>(null);
   const current = useRef(ticket);
@@ -183,12 +187,14 @@ export function useChatLive(host: string | null, chat: string, ticket: string, e
   const isEphemeral = ephemeral !== undefined;
   useEffect(() => {
     setView(null);
+    setBrowserEnded(false);
     setPost(null);
     if (host === null || !enabled) return undefined;
     const control = new AbortController();
     const apply = (last: LiveView | null, next: LiveView): LiveView => {
       if (!isEphemeral && shouldReread(last, next)) refreshChat(client, chat).then(() => refreshChats(client)).catch(logError('chat live'));
       setStop((asked) => (asked !== null && asked.busy && stopDone(asked, next) ? { ...asked, busy: false } : asked));
+      if (last?.browser !== next.browser) setBrowserEnded(next.browser === undefined);
       const kept = keptView(last, next);
       shown.current = kept;
       setView(kept);
@@ -218,5 +224,5 @@ export function useChatLive(host: string | null, chat: string, ticket: string, e
       (err: unknown) => { settle(queryError(err, all ? 'The workers were not stopped.' : 'The worker was not stopped.')); },
     );
   };
-  return { view, post, stop, stopWorker };
+  return { view, browserEnded, post, stop, stopWorker };
 }

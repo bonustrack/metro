@@ -1,6 +1,12 @@
 import { expect, test } from 'bun:test';
 import { toLiveView, toTurnView } from '../src/api/chat-turns.js';
 
+test('a live browser is an opaque id only, never a supplied socket address or picture', () => {
+  const live = { seq: 1, alive: true, workers: [], post: null };
+  expect(toLiveView({ ...live, browser: 'browser0001', image: 'jpeg' })).toEqual({ ...live, browser: 'browser0001' });
+  for (const browser of [null, undefined, 7, 'bad', 'wss://box/a', { id: 'browser0001' }]) expect(toLiveView({ ...live, browser })).toEqual(live);
+});
+
 test('a live worker reads when it started, and anything else reads as unknown', () => {
   const view = toLiveView({ seq: 1, alive: true, workers: [{ id: 'toolu_w1', since: 1_797_000_000_000 }, { id: 'toolu_w2', since: 'soon' }, { id: 'toolu_w3', since: -5 }, { id: 'toolu_w4' }], post: null });
   expect(view.workers.map((worker) => worker.since)).toEqual([1_797_000_000_000, null, null, null]);

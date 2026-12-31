@@ -9,6 +9,8 @@ import { chatLink, CLOSED_CHAT } from '@metro-labs/core/chat-links';
 import { SESSION_HOPS_MAX, SESSION_SENDS_PER_HOUR } from '@metro-labs/core/chat-sessions';
 import { handleAgentChatsRequest, type AgentChatsDeps } from '../src/chats/agent-api.ts';
 import { handleChatsApiRequest, type ChatsApiDeps } from '../src/chats/api.ts';
+import { signChatTicket } from '@metro-labs/http/chat-ticket';
+import { chatMembers } from '../src/db/schema.ts';
 import { accountId } from '../src/db/account-ids.ts';
 import { openAgents } from './everyone-fixture.ts';
 import { bearer, request, serve, testKeys, TEST_OWNER } from './identity-helper.ts';
@@ -51,7 +53,7 @@ async function api(method: string, path: string, body?: unknown, who = ALICE): P
 
 async function act(name: 'list' | 'read' | 'send', body: Record<string, unknown>, agent = ours): Promise<Answer> {
   now += 1000;
-  const res = await agentCall({ base, host } as never, agent, `/api/agents/chats/sessions/${name}`, { by: ALICE, ...body }, now);
+  const res = await agentCall({ base, host }, agent, `/api/agents/chats/sessions/${name}`, { by: ALICE, ...body }, now);
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
 
@@ -180,5 +182,61 @@ describe('a chat that reaches another chat', () => {
     expect((await act('send', { chat: from, target: near, text: 'hi' })).status).toBe(409);
     now += 60 * 60_000;
     expect((await act('send', { chat: from, target: near, text: 'hi' })).status).toBe(200);
+  });
+});
+
+async function browser(body: Record<string, unknown>, agent = ours): Promise<boolean> {
+  const res = await agentCall({ base, host }, agent, '/api/agents/chats/browser', body, ++now);
+  const value: unknown = await res.json();
+  return res.status === 200 && typeof value === 'object' && value !== null && 'allowed' in value && value.allowed === true;
+}
+
+describe('a live browser on the signing agent', () => {
+  test('only a current writer can act and a viewer needs a signed reading ticket for this chat', async () => {
+    const chat = await start('Browser', { members: [BOB] });
+    const other = await start('Other');
+    const { ticket } = (await api('POST', `/api/chats/${chat}/ticket`, undefined, BOB)).body;
+    expect(await browser({ chat, by: BOB })).toBe(true);
+    expect(await browser({ chat, ticket })).toBe(true);
+    expect(await browser({ chat, ticket }, theirs)).toBe(false);
+    expect(await browser({ chat: other, ticket })).toBe(false);
+    expect(await browser({ chat, ticket: 'invalid' })).toBe(false);
+    expect(await browser({ chat })).toBe(false);
+    const sent = await api('POST', `/api/chats/${chat}/messages`, { text: 'go' });
+    expect(await browser({ chat, ticket: sent.body.ticket })).toBe(false);
+    expect((await api('PATCH', `/api/chats/${chat}`, { members: [BOB], readers: [BOB] })).status).toBe(200);
+    expect(await browser({ chat, by: BOB })).toBe(false);
+    const { watch } = (await api('POST', `/api/chats/${chat}/ticket`, undefined, BOB)).body;
+    expect(await browser({ chat, ticket: watch })).toBe(true);
+    expect((await api('PATCH', `/api/chats/${chat}`, { members: [] })).status).toBe(200);
+    expect(await browser({ chat, ticket: watch })).toBe(false);
+    expect(await browser({ chat, ticket })).toBe(false);
+  });
+
+  test('a guest must keep a seat to see the stream', async () => {
+    const chat = await start('Browser');
+    const user = 'user_01GUEST';
+    await held.db.execute(sql`INSERT INTO users (id, name, email, updated_at) VALUES (${user}, 'Guest', 'guest@example.com', 'now')`);
+    await held.db.insert(chatMembers).values({ chat, userId: user, addedBy: ALICE, addedAt: now, access: 'read', guest: true });
+    const ticket = signChatTicket(signer, { organization: TEST_OWNER, agent: AGENT, chat, user, name: 'Guest', email: null, admin: false, guest: true, act: 'watch', message: null, digest: null, files: [], group: true }, now);
+    expect(await browser({ chat, ticket })).toBe(true);
+    expect(await browser({ chat, by: user })).toBe(false);
+    await held.db.execute(sql`DELETE FROM chat_members WHERE chat = ${chat}`);
+    expect(await browser({ chat, ticket })).toBe(false);
+  });
+
+  test('a still-signed ticket cannot outlive membership, the chat or its own expiry', async () => {
+    const chat = await start('Browser', { members: [BOB] });
+    const { ticket } = (await api('POST', `/api/chats/${chat}/ticket`, undefined, BOB)).body;
+    const alice = (await api('POST', `/api/chats/${chat}/ticket`)).body.ticket;
+    expect(await browser({ chat, ticket })).toBe(true);
+    await held.db.execute(sql`DELETE FROM memberships WHERE user_id = ${BOB}`);
+    expect(await browser({ chat, ticket })).toBe(false);
+    expect(await browser({ chat, by: BOB })).toBe(false);
+    now += 121_000;
+    expect(await browser({ chat, ticket: alice })).toBe(false);
+    expect(await browser({ chat, by: ALICE })).toBe(true);
+    expect((await api('DELETE', `/api/chats/${chat}`)).status).toBe(200);
+    expect(await browser({ chat, by: ALICE })).toBe(false);
   });
 });

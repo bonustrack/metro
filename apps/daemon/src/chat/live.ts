@@ -41,6 +41,7 @@ export interface LiveModelUse {
 }
 
 export interface LiveView {
+  browser?: string;
   seq: number;
   alive: boolean;
   workers: LiveWorker[];
@@ -49,6 +50,7 @@ export interface LiveView {
 }
 
 interface LiveChat {
+  browser?: string;
   seq: number;
   alive: boolean;
   workers: LiveWorker[];
@@ -97,7 +99,7 @@ export class ChatLive {
 
   view(chat: string): LiveView {
     const live = this.chats.get(chat);
-    return live === undefined ? { seq: 0, alive: false, workers: [], post: null } : { seq: live.seq, alive: live.alive, workers: [...live.workers, ...live.pooled], post: postOf(live.post), ...(live.models.length === 0 ? {} : { models: live.models }) };
+    return live === undefined ? { seq: 0, alive: false, workers: [], post: null } : { seq: live.seq, alive: live.alive, workers: [...live.workers, ...live.pooled], post: postOf(live.post), ...(live.browser ? { browser: live.browser } : {}), ...(live.models.length === 0 ? {} : { models: live.models }) };
   }
 
   async watch(chat: string, after: number, waitMs: number): Promise<LiveView> {
@@ -113,6 +115,13 @@ export class ChatLive {
       live.waiters.add(done);
     });
     return this.view(chat);
+  }
+
+  browser(chat: string, id: string | null): void {
+    const live = this.of(chat);
+    if (id === null) delete live.browser;
+    else live.browser = id;
+    this.changed(chat);
   }
 
   alive(chat: string, alive: boolean): void {
@@ -196,7 +205,7 @@ export class ChatLive {
     const known = this.chats.get(chat);
     if (known !== undefined) return known;
     if (this.chats.size >= CHATS_KEPT) {
-      const quiet = [...this.chats].find(([, live]) => !live.alive && live.pooled.length === 0 && live.post === null && live.waiters.size === 0);
+      const quiet = [...this.chats].find(([, live]) => !live.alive && !live.browser && live.pooled.length === 0 && live.post === null && live.waiters.size === 0);
       if (quiet !== undefined) this.chats.delete(quiet[0]);
     }
     const made: LiveChat = { seq: 0, alive: false, workers: [], pooled: [], shells: 0, models: [], post: null, waiters: new Set() };

@@ -21,7 +21,7 @@ import type { Section } from '../../packages/client/src/export/pack.ts';
 import * as transfer from '../../packages/client/src/export/transfer.ts';
 import * as schedules from '../../packages/client/src/api/schedules.ts';
 import { getRunEvents, RUN_EVENTS_SINCE } from '../../packages/client/src/api/run-events.js';
-import { CHAT_NOW_SINCE, CHAT_STREAM_SINCE, nowTurn, streamLive, streamTurn } from '../../packages/client/src/api/chat-turns.ts';
+import { browserSocketUrl, CHAT_BROWSER_SINCE, CHAT_NOW_SINCE, CHAT_STREAM_SINCE, nowTurn, streamLive, streamTurn } from '../../packages/client/src/api/chat-turns.ts';
 
 const need = (name: string): string => {
   const v = process.env[name];
@@ -143,6 +143,7 @@ if (!olderThan(daemonMode?.version ?? null, CHAT_STREAM_SINCE)) {
   await refused('streamTurn refuses a stale chat ticket', /fresh ticket/, () => streamTurn(host, 'msg00000001', 'stale', 0, new AbortController().signal, quiet));
   await refused('streamLive refuses a stale chat ticket', /fresh ticket/, () => streamLive(host, 'stale', -1, new AbortController().signal, quiet));
 }
+if (!olderThan(daemonMode?.version ?? null, CHAT_BROWSER_SINCE)) await refused('browserSocketUrl refuses a stale chat ticket', /fresh ticket/, () => browserSocketUrl(host, 'stale', 'session0001'));
 if (!olderThan(daemonMode?.version ?? null, CHAT_NOW_SINCE)) await refused('nowTurn refuses a stale chat ticket', /fresh ticket/, () => nowTurn(host, 'msg00000001', 'stale'));
 
 await ok('fetchModel', () => model.fetchModel());

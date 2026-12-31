@@ -8,6 +8,7 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { APPROVAL_ID_RE } from '@metro-labs/http/approval-rules';
 import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-http';
 import { textDigest, type ChatTicket } from '@metro-labs/http/chat-ticket';
+import type { Browsers } from '../browser/browsers.js';
 import type { ChatFiles } from './files.js';
 import { ephemeralHistoryOf } from './ephemeral.js';
 import type { ChatGate } from './tickets.js';
@@ -27,6 +28,7 @@ export interface ChatApiDeps {
   gate: ChatGate;
   turns: ChatTurns;
   files: ChatFiles;
+  browsers?: Browsers;
   waitMs?: number;
   streams?: ChatStreams;
 }
@@ -141,6 +143,12 @@ async function liveChat(req: IncomingMessage, deps: ChatApiDeps, use: Use = 'wri
   return { chat: asked.ticket.chat, ...asked };
 }
 
+async function browserTicket(req: IncomingMessage, deps: ChatApiDeps): Promise<{ path: string }> {
+  const { ticket, body } = await ticketFor(req, deps, 'read');
+  if (!deps.browsers) throw new ApiError('Browser unavailable.', 404);
+  return deps.browsers.mint(ticket, field(body, 'ticket'), field(body, 'id'));
+}
+
 async function liveView(req: IncomingMessage, deps: ChatApiDeps): Promise<LiveView> {
   const { chat, body } = await liveChat(req, deps, 'read');
   return deps.turns.watchLive(chat, afterOf(body, -1), deps.waitMs ?? WAIT_MS);
@@ -199,6 +207,7 @@ function liveHandler(path: string): Handler | null | undefined {
 }
 
 function handlerOf(path: string): Handler | null {
+  if (path === '/api/chat/browser/tickets') return browserTicket;
   if (path === START) return start;
   const closed = EPHEMERAL_CLOSE.exec(path);
   if (closed?.[1] !== undefined) return (req, deps) => closeEphemeral(req, deps, closed[1] ?? '');

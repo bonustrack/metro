@@ -8,6 +8,7 @@ import type { ChatFile } from '@metro-labs/core/chat';
 import { ApiError } from '@metro-labs/http/api-error';
 import { setBearerSessions } from '@metro-labs/http/api-http';
 import { signChatTicket, textDigest, type ChatTicketClaims } from '@metro-labs/http/chat-ticket';
+import { Browsers } from '../src/browser/browsers.ts';
 import { handleChatRequest, type ChatApiDeps } from '../src/chat/api.ts';
 import { ChatFiles } from '../src/chat/files.ts';
 import { handleChatFileRequest } from '../src/chat/files-api.ts';
@@ -64,6 +65,12 @@ describe('the chat routes with a watch ticket', () => {
   const home = mkdtempSync(join(tmpdir(), 'metro-chat-watch-'));
   const files = new ChatFiles(() => join(home, 'chat-files'));
   const made = rig();
+  let browser: string | null = null;
+  const browsers = new Browsers({
+    allowed: () => Promise.resolve(true),
+    show: (_chat, id) => { browser = id; },
+    start: () => Promise.resolve({ watch: () => undefined, run: () => Promise.resolve({ text: 'ok' }), stop: () => Promise.resolve() }),
+  });
   let server: Served;
   let base = '';
 
@@ -75,7 +82,7 @@ describe('the chat routes with a watch ticket', () => {
       return Promise.resolve(userId === undefined ? null : { subject: OWNER, userId, sessionId: 's', role: 'member' });
     });
     const outsider = (req: IncomingMessage): Promise<string | null> => Promise.resolve(req.headers.authorization === 'Bearer gina' ? GINA : null);
-    const deps: ChatApiDeps = { gate: new ChatGate({ keys, owner: () => OWNER, server: () => AGENT, now: () => Date.now(), outsider }), turns: made.turns, files, waitMs: 200 };
+    const deps: ChatApiDeps = { gate: new ChatGate({ keys, owner: () => OWNER, server: () => AGENT, now: () => Date.now(), outsider }), turns: made.turns, browsers, files, waitMs: 200 };
     server = await serveApi((req, res) => handleChatRequest(req, res, deps) || handleChatFileRequest(req, res, deps));
     base = server.base;
   });
@@ -126,6 +133,29 @@ describe('the chat routes with a watch ticket', () => {
     expect(await file.text()).toBe('HELLO');
     expect((await fileRequest('GET', watchOf({ chat: 'chat0000002' }), 'bob')).status).toBe(404);
     expect((await post(`/api/chat/turns/${TURN}/events`, { ticket: watchOf({ chat: 'chat0000002' }), after: 0 })).status).toBe(404);
+  });
+
+  test('the browser exchanges only a matching read ticket and bearer for a one-time path', async () => {
+    await browsers.run({ chat: CHAT, by: ALICE, stream: 'stream00001' }, { action: 'open', url: 'https://example.com/' });
+    const issue = (ticket: string, who: string, id = browser): Promise<Response> => post('/api/chat/browser/tickets', { ticket, id }, who);
+    try {
+      expect((await issue(watchOf(), 'nobody')).status).toBe(401);
+      expect((await issue(watchOf(), 'alice')).status).toBe(403);
+      expect((await issue(ticketOf(), 'alice')).status).toBe(403);
+      expect((await issue(watchOf({ chat: 'chat0000002' }), 'bob')).status).toBe(404);
+      expect((await issue(viewOf(), 'alice', 'browser0000')).status).toBe(404);
+      for (const [ticket, who] of [[watchOf(), 'bob'], [viewOf(), 'alice'], [watchOf({ user: GINA, guest: true }), 'gina']] as const) {
+        const response = await issue(ticket, who);
+        expect(response.status).toBe(200);
+        const { path } = await response.json() as { path: string };
+        expect(path).toMatch(/^\/api\/chat\/browser\/[\w-]{43}$/);
+        const key = path.split('/').at(-1) ?? '';
+        expect(browsers.take(key)).not.toBeNull();
+        expect(browsers.take(key)).toBeNull();
+      }
+    } finally {
+      await browsers.stop();
+    }
   });
 
   test('every route that changes something refuses a watch ticket with 403, and nothing reaches the session', async () => {

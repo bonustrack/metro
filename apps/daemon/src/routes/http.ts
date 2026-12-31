@@ -28,6 +28,7 @@ import type { Endpoint } from '@metro-labs/core/endpoints';
 import { findEndpointByWebhookId, listEndpoints, tokenMatches } from '../stations/webhook-endpoints.js';
 import { attachmentEventUrl, handleAttachRequest, webhookPort } from '../files/attach-serve.js';
 import { webhookEntry } from '@metro-labs/webhook';
+import { browserSockets } from '../browser/socket.js';
 import { attachTerminalSockets } from '../terminal/socket.js';
 import { terminalCommand } from '../terminal/api.js';
 import { handleModeRequest } from '@metro-labs/http/mode-api';
@@ -187,8 +188,9 @@ export async function startWebhookServer(
       if (!res.headersSent) res.writeHead(500).end();
     });
   });
-  if (apis.terminalApi !== undefined)
-    attachTerminalSockets(server, { command: apis.terminalApi.command ?? terminalCommand });
+  const terminal = apis.terminalApi === undefined ? undefined : { command: apis.terminalApi.command ?? terminalCommand };
+  const browsers = apis.chatApi?.browsers;
+  if (terminal || browsers) attachTerminalSockets(server, terminal, browsers && browserSockets(browsers));
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     const host = process.env.METRO_HTTP_HOST ?? '127.0.0.1';

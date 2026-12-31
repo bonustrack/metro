@@ -18,7 +18,7 @@ export function publicConnectorAddress(address: string, family: number): boolean
   return isIP(address) === 6 && globalV6.check(address, 'ipv6') && !blocked.check(address, 'ipv6');
 }
 
-function publicHost(host: string): boolean {
+export function publicHost(host: string): boolean {
   const family = isIP(host);
   if (family !== 0) return publicConnectorAddress(host, family);
   if (/(^|\.)(localhost|local|internal|lan|home|invalid|test|onion)$/.test(host)) return false;

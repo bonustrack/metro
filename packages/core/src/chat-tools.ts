@@ -3,6 +3,8 @@ import { CHAT_TITLE_MAX, fileNameOf } from './chat.js';
 import { CHAT_LABELS_MAX, CHAT_PRIORITIES, CHAT_TAG_MAX, chatTagOptionsOf, chatTagsChangeOf, chatTagsOf, type ChatTagsChange } from './chat-tags.js';
 import { isRecord } from './is-record.js';
 
+export { BROWSER_ACTIONS, BROWSER_KEYS, BROWSER_TOOL, BROWSER_PATH, browserCommand, isBrowserTool, type BrowserCommand } from './browser.js';
+
 export const SHARE_FILE_TOOL = 'share_file';
 export const RENAME_CHAT_TOOL = 'rename_chat';
 export const CHAT_TAGS_TOOL = 'chat_tags';

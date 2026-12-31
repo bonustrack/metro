@@ -38,6 +38,13 @@ export function postChatTags(chat: string, change: ChatTagsChange, api: MetroApi
   return agentCall(api, key, TAGS_PATH, { chat, ...change }, { timeoutMs: TIMEOUT_MS });
 }
 
+export async function browserAllowed(chat: string, proof: { by: string } | { ticket: string }): Promise<boolean> {
+  const key = readAgentKey();
+  if (key === null) return false;
+  const reply = await agentCall(METRO_API, key, '/api/agents/chats/browser', { chat, ...proof }, { timeoutMs: 5_000 });
+  return reply.allowed === true;
+}
+
 export async function postChatWorkers(chat: string, running: boolean, api: MetroApi = METRO_API, key: AgentKey | null = readAgentKey()): Promise<void> {
   if (key === null) throw new Error('this box has no agent key yet, so metro.box cannot show that workers run');
   await agentCall(api, key, WORKERS_PATH, { chat, running }, { timeoutMs: TIMEOUT_MS });

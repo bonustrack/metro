@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { clearAccount } from '../src/auth/account.ts';
 import { fetchChat, fetchSharedChat, viewTicket, watchTicket } from '../src/api/chats.js';
+import { browserSocketUrl } from '../src/api/chat-turns.js';
 import { installTestAccount } from './account-fixture.js';
 
 const realFetch = globalThis.fetch;
@@ -54,6 +55,16 @@ describe('a watch ticket for a person who only reads a chat', () => {
     expect(again.watch).toBe('watch.two');
     expect(await watchTicket('chat0000001')).toBe('watch.three');
     expect(urls.at(-1)?.endsWith('/api/shared/chats/chat0000001/ticket')).toBe(true);
+  });
+
+  test('a browser uses only a one-time path from this box, never the chat ticket or a supplied host', async () => {
+    const path = `/api/chat/browser/${REV}`;
+    const host = 'box.agents.metro.box';
+    const socket = (): Promise<string> => browserSocketUrl(host, 'watch.one', 'browser0001');
+    serve({ path }, { path: `wss://elsewhere.example${path}` }, { path: `${path}?query` }, { path: '/api/terminal/other' });
+    expect(await socket()).toBe(`wss://${host}${path}`);
+    expect(urls).toEqual([`https://${host}/api/chat/browser/tickets`]);
+    for (let i = 0; i < 3; i += 1) await expect(socket()).rejects.toThrow();
   });
 
   test('a fresh ticket from metro.box gives the reader the watch ticket and the writer the view ticket', async () => {

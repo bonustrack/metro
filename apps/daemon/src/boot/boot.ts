@@ -169,12 +169,13 @@ setVideoHost({
   enqueue: (target, key, ticket) => videos.enqueue(target, key, ticket),
 });
 installWorkers(chatTurns, workerPool, runner);
-installChatTools(chatTurns, chatFiles);
+const browsers = installChatTools(chatTurns, chatFiles);
 
 function chatApi(keys: KeySource): ChatApiDeps {
   return {
     gate: new ChatGate({ keys, owner: localOwner, server: () => enrolledServer(), now: () => Date.now(), outsider: async (req) => (await bearerSession(req, keys))?.userId ?? null }),
     turns: chatTurns,
+    browsers,
     files: chatFiles,
   };
 }
@@ -234,7 +235,7 @@ async function main(): Promise<void> {
   });
   const metroMcp = await createMetroMcp({ liveEvents: liveEvents(), publish: emit, jobEnded: (stream, job) => { chatTurns.jobEnded(stream, job); workerPool.jobEnded(stream, job); } });
   liveJobs = metroMcp.liveJobs;
-  setStreamEnded(metroMcp.endStream);
+  setStreamEnded((stream) => { browsers.endStream(stream); metroMcp.endStream(stream); });
   watchModelChanges(models, metroMcp.switchModel);
   webhookServer = await startWebhookServer(
     emit,
@@ -353,6 +354,7 @@ async function shutdown(): Promise<void> {
   shuttingDown = true;
   log.info('dispatcher shutting down');
   workerPool.close(exitCode === HOLD_EXIT);
+  const closingBrowsers = browsers.stop();
   const closingChats = chatTurns.closeAll(exitCode === RESTART_EXIT ? CHATS_RESTARTED : exitCode === HOLD_EXIT ? CHATS_HELD : CHATS_STOPPED, CHAT_CLOSE_MS, exitCode === HOLD_EXIT);
   stopMcpServer().catch((err: unknown) => {
     log.warn({ err: errMsg(err) }, 'mcp-server: could not stop the approval relay');
@@ -380,7 +382,7 @@ async function shutdown(): Promise<void> {
       }),
     ]);
   }
-  await closingChats;
+  await Promise.all([closingChats, closingBrowsers]);
   await supervisor.stop();
   process.exit(exitCode);
 }

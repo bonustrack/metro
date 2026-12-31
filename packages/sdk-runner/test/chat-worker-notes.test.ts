@@ -36,6 +36,12 @@ function setUp(): { book: WorkBook; parts: ChatParts; take: (message: SDKMessage
 const inner = (content: unknown[]): SDKMessage => assistant('w', content, 'agent_1');
 
 describe("a running worker's live line shows its latest note", () => {
+  test('a browser step never copies the URL into the worker line', () => {
+    const { take, row } = setUp();
+    take(inner([call('s1', 'mcp__metro__browser', { action: 'open', url: 'https://example.com/?private' })]));
+    expect(row()).toMatchObject({ steps: 1, now: 'mcp__metro__browser' });
+  });
+
   test('a note is the live line, and steps still count only tool calls', () => {
     const { take, row } = setUp();
     take(inner([call('s1', 'Bash', { command: 'ls' }), note('  Found three errors, now reading the first.  ')]));

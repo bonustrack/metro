@@ -109,7 +109,7 @@ export async function enrolled(db: Database, agent: string, owner: string, liste
   return { row, signing: pair.privateKey };
 }
 
-export function agentCall(api: Api, agent: SignedAgent, path: string, body: unknown, at: number, headers: Record<string, string> = {}): Promise<Response> {
+export function agentCall(api: Pick<Api, 'base' | 'host'>, agent: SignedAgent, path: string, body: unknown, at: number, headers: Record<string, string> = {}): Promise<Response> {
   const text = body === undefined ? '' : JSON.stringify(body);
   const authorization = signAgentRequest({ method: 'POST', host: api.host, path, body: Buffer.from(text) }, agent.signing, agent.row.keyId, at);
   return fetch(`${api.base}${path}`, { method: 'POST', headers: { authorization, ...(text === '' ? {} : { 'content-type': 'application/json' }), ...headers }, body: text === '' ? undefined : text });
