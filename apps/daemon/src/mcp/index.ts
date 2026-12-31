@@ -1,8 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import {
-  BodyTooLargeError,
-  readBody as readBodyBuffer,
-} from '../routes/http.js';
+import { BodyTooLargeError, readBody as readBodyBuffer } from '../routes/body.js';
 import {
   authenticate,
   runWithIdentity,
@@ -65,7 +62,7 @@ async function readOrReject(
 }
 
 const NO_SESSION_HEADER = 'Bad Request: Mcp-Session-Id header is required';
-const SIDE_NO_STREAM = 'Method Not Allowed: only the agent session receives channel messages; this session can list and call tools';
+const SIDE_NO_STREAM = 'Method Not Allowed: only the agent session receives events; this session can list and call tools';
 
 type Routed = { main: McpSession } | { side: StreamableHTTPServerTransport };
 
@@ -163,9 +160,7 @@ export async function createMetroMcp(options: { liveEvents?: boolean; publish?: 
   await activeSides?.closeAll();
   const slot = new SessionSlot(options.liveEvents);
   activeSlot = slot;
-  const sides = new SideSessions((id) => {
-    slot.current?.relay.noteSent(id);
-  }, Date.now, options.jobEnded);
+  const sides = new SideSessions(Date.now, options.jobEnded);
   activeSides = sides;
   stopToolNotices?.();
   stopToolNotices = onConnectorToolsChanged(() => {
@@ -174,7 +169,6 @@ export async function createMetroMcp(options: { liveEvents?: boolean; publish?: 
   connectOwnerRoute({
     promptLine: (requestId) => promptLineIn(slot.current, requestId),
     knownLine: () => slot.current?.relay.knownLine,
-    live: () => slot.liveEvents,
     publish: options.publish ?? publishEvent,
   });
 

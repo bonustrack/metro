@@ -1,6 +1,6 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { ApiError } from '@metro-labs/http/api-error';
 import { clientHeaders, clientMetadata, methodUrl, operationUrl, setupBases } from '@metro-labs/http/antigravity';
 import { nonEmpty } from '@metro-labs/connectors/codex-tokens';

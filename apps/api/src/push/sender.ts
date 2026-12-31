@@ -1,6 +1,6 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 
 export const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 export const PUSH_BATCH_MAX = 100;

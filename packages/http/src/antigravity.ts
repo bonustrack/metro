@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isRecord } from '@metro-labs/core/is-record';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 
 const CODE_ASSIST = 'https://cloudcode-pa.googleapis.com';
 const CODE_ASSIST_DAILY = 'https://daily-cloudcode-pa.googleapis.com';

@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { APPROVAL_ID_RE } from '@metro-labs/http/approval-rules';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { agents, connectors, organizations, pushOutbox } from '@metro-labs/connectors/db/schema';
 import { approvalNote } from '../src/approval-push.ts';
 import { createAgentToken } from '@metro-labs/connectors/db/agent-tokens';

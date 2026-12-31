@@ -1,4 +1,4 @@
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { KeySource } from '@metro-labs/http/user-token';
 import type { OrgModelStore } from '@metro-labs/connectors/db/models';

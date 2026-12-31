@@ -1,21 +1,15 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { type Server } from 'node:http';
-import { userSelf } from '@metro-labs/core/events';
-import { setTrainCallBackend } from '../stations/train-call.js';
 import { errMsg, log, logFatalSync } from '@metro-labs/core/log';
-import { acquireLock, STATE_DIR, trainsDir } from './paths.js';
+import { acquireLock, STATE_DIR } from './paths.js';
 import { installCrashGuard, markDaemonReady } from './crash-guard.js';
 import { METRO_VERSION } from '@metro-labs/core/version';
-import { publicBaseUrl, webhookPort } from '../files/attach-serve.js';
+import { localPort, publicBaseUrl } from '../server/address.js';
 import { localConnectHint, publicConnectHint } from './connect-hint.js';
-import { TrainSupervisor } from '../stations/supervisor.js';
-import {
-  makeEmit,
-  startWebhookServer,
-  trainEventToMetroEvent,
-} from '../routes/http.js';
-import { agentsDir, fileSource } from '../agents/files.js';
+import { makeEmit } from '../channels/emit.js';
+import { startHttpServer } from '../routes/http.js';
+import { agentsDir } from '../agents/files.js';
 import { stopMcpServer, watchMcpServer } from '../mcp-server/link.js';
 import { stopConnectorEvents, watchConnectorEvents } from '../mcp-server/event-link.js';
 import { connectorEventTaker } from '../channels/connector-event.js';
@@ -31,7 +25,6 @@ import { installChatTools } from './chat-tool-hosts.js';
 import { LAST_CHAT_FILE, removeOldOwnerChat, setLastChatFile } from '../channels/last-chat.js';
 import { holdServerApproval } from '../mcp/server-approvals.js';
 import { removeConnectorLeftovers } from '../connectors/leftovers.js';
-import { removeMailLeftovers } from './mail-leftovers.js';
 import { runningAsRoot } from '../metro-user/privilege.js';
 import { prepareAgentRunner, provisionAgentUser } from '../agent-user/provision.js';
 import { agentUserMissing, claudeHome } from '../agent-user/user.js';
@@ -68,25 +61,12 @@ import { ensureLocalAgent, localOwner } from '../agents/file-admin.js';
 import { ensureRunnerKey } from '../agents/runner-key.js';
 import { runnerSpawner, runtimeSetupFor } from '../chat/runner-setup.js';
 import { setRunnerKey } from '../agents/keys.js';
-import { ensureStationDeps } from '../stations/runtime-deps.js';
 import { localSessionApis } from '../routes/local-mode.js';
 import type { SessionApis } from '../routes/session-apis.js';
 import { announceToolList, createMetroMcp } from '../mcp/index.js';
 import { startPromptExpiry } from '../approvals/pending.js';
 import { approvalAgentOf, setApprovalAgent } from '../approvals/link.js';
-import { gatherAccountsForAgents } from '../mcp/accounts.js';
-import { stationToolGroups } from '../mcp/tool-catalog.js';
-import {
-  accountStationCapabilities,
-  forgetOrphans,
-  stationByName,
-} from '../stations/registry.js';
-import { prepareAccount } from '../stations/attach.js';
-import { knownAccounts, soleAgent } from '../agents/map.js';
-import { materializeFrom, reloadFrom } from '../stations/materialize.js';
-import type { StationName } from '@metro-labs/core/station-names';
-import { startUploadReaper } from '../files/upload-store.js';
-import { ATTACH_SWEEP_MS, attachMaxBytes, attachTtlMs, startAttachReaper } from '../files/attach-reaper.js';
+import { loadAgent, soleAgent } from '../agents/load.js';
 import { startOrgModels, stopOrgModels } from '../gateway/org-models.js';
 import { watchModelChanges } from '../gateway/effective.js';
 import { removeModelLeftovers } from '../gateway/model-leftovers.js';
@@ -109,41 +89,19 @@ setChatMarksFile(join(agentsDir(), 'chat-approvals.json'));
 setLastChatFile(join(agentsDir(), LAST_CHAT_FILE));
 setApprovalAgent(() => approvalAgentOf(localOwner(), readAgentKey()?.enrollment, rowNames()));
 
-log.info({ self: userSelf() }, 'user identity');
-
 process.stdout.on('error', (err) => {
   if ((err as NodeJS.ErrnoException).code !== 'EPIPE')
     log.warn({ err: errMsg(err) }, 'stdout error');
 });
 
-const supervisor = new TrainSupervisor();
 const emit = makeEmit();
 
-supervisor.onTrainEvent((env, train) => {
-  const entry = trainEventToMetroEvent(env, train);
-  if (entry) emit(entry);
-});
-
-let webhookServer: Server | null = null;
-
-setTrainCallBackend((train, action, args) =>
-  supervisor.call(train, action, args),
-);
+let httpServer: Server | null = null;
 
 function announceLocalEndpoint(): void {
   const given = publicBaseUrl();
-  const hint = given === null ? localConnectHint(webhookPort(), localOwner()) : publicConnectHint(given, localOwner());
+  const hint = given === null ? localConnectHint(localPort(), localOwner()) : publicConnectHint(given, localOwner());
   process.stderr.write(`\n${hint}`);
-}
-
-async function syncStations(station: StationName): Promise<void> {
-  const { removed } = await reloadFrom(fileSource);
-  if (stationByName(station)?.hasTrain === false) return;
-  if (removed.includes(station)) await supervisor.stopTrain(station);
-  else {
-    ensureStationDeps(station);
-    supervisor.requestReload(station);
-  }
 }
 
 const chatSessionCalls = chatSessionStore(METRO_API, () => readAgentKey());
@@ -188,10 +146,6 @@ const restartMetro = (): void => {
 
 function sessionApis(setLiveEvents: (on: boolean) => void, chat: ChatApiDeps): SessionApis {
   const apis = localSessionApis({
-      syncStations,
-      reloadAgents: async () => {
-        await reloadFrom(fileSource);
-      },
       restart: restartMetro,
       chatsWorking,
       chatAskers: chatTurns.askersOf, workers: workerPool,
@@ -201,10 +155,6 @@ function sessionApis(setLiveEvents: (on: boolean) => void, chat: ChatApiDeps): S
         exitCode = HOLD_EXIT;
         onShutdown();
       },
-      gatherAccounts: gatherAccountsForAgents,
-      capabilities: accountStationCapabilities,
-      toolGroups: stationToolGroups,
-      prepareAccount,
       liveEvents: setLiveEvents,
     });
   const rules = { packageFile: join(skillsDir(cliPackageDir()), 'METRO.md') };
@@ -215,19 +165,15 @@ function sessionApis(setLiveEvents: (on: boolean) => void, chat: ChatApiDeps): S
 async function main(): Promise<void> {
   removeConnectorLeftovers();
   removeModelLeftovers();
-  removeMailLeftovers();
   removeVoiceLeftovers();
   removeGitHubSkillsLeftovers();
   removeSkillsLeftovers();
   removeOldOwnerChat(STATE_DIR);
   applyLocalOwner();
   const signingKeys = installBearerSessions(agentsDir(), localOwner, process.env, () => enrolledServer());
-  log.info({ agent: await ensureLocalAgent() }, 'local daemon: agent');
+  log.info({ agent: ensureLocalAgent() }, 'local daemon: agent');
   makeRunnerKey();
-  await materializeFrom(fileSource);
-  ensureStationDeps();
-  forgetOrphans(knownAccounts());
-  supervisor.start();
+  loadAgent();
   const models = startOrgModels({ owner: localOwner, key: () => readAgentKey(), api: METRO_API });
   watchRowNames({ owner: localOwner, key: () => readAgentKey(), api: METRO_API });
   moveOldChatSessions(agentsDir(), chatSessions).catch((err: unknown) => {
@@ -237,8 +183,7 @@ async function main(): Promise<void> {
   liveJobs = metroMcp.liveJobs;
   setStreamEnded((stream) => { browsers.endStream(stream); metroMcp.endStream(stream); });
   watchModelChanges(models, metroMcp.switchModel);
-  webhookServer = await startWebhookServer(
-    emit,
+  httpServer = await startHttpServer(
     sessionApis(metroMcp.setLiveEvents, chatApi(signingKeys)),
     metroMcp.httpHandler,
     true,
@@ -246,10 +191,8 @@ async function main(): Promise<void> {
   metroMcp.startInbound();
   watchRestartRequest(STATE_DIR, { restart: restartMetro, busy: chatsWorking });
   startPromptExpiry();
-  startUploadReaper();
-  startAttachReaper();
   videos.start();
-  startChatFileReaper(chatFiles, attachTtlMs, attachMaxBytes, ATTACH_SWEEP_MS);
+  startChatFileReaper(chatFiles);
   watchMcpServer({
     owner: localOwner,
     hold: holdServerApproval,
@@ -264,7 +207,7 @@ async function main(): Promise<void> {
   startSessionSaving({ ...sessionPlaces, chatOf: (session) => chatSessions.chatOf(session), liveSessions: () => chatTurns.liveChats().flatMap((chat) => chatSessions.of(chat) ?? []) });
   announceLocalEndpoint();
   log.info(
-    { trainsDir: trainsDir(), mcp: '/', version: METRO_VERSION },
+    { mcp: '/', version: METRO_VERSION },
     'dispatcher ready',
   );
   markDaemonReady();
@@ -369,8 +312,8 @@ async function shutdown(): Promise<void> {
   stopMemoryGuard();
   backfill.stop();
   unwatchSession();
-  if (webhookServer) {
-    const server = webhookServer;
+  if (httpServer) {
+    const server = httpServer;
     await Promise.race([
       new Promise<void>((r) => {
         server.close(() => {
@@ -383,7 +326,6 @@ async function shutdown(): Promise<void> {
     ]);
   }
   await Promise.all([closingChats, closingBrowsers]);
-  await supervisor.stop();
   process.exit(exitCode);
 }
 const onShutdown = (): void => {

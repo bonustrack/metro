@@ -1,5 +1,5 @@
 import { errMsg, log } from '@metro-labs/core/log';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { isDeadGrant, refreshCodex, type Refreshed } from './codex-tokens.js';
 import type { ModelConnectionRow, ModelEdit, OrgModelStore } from './db/models.js';
 import { refreshGemini } from './gemini-tokens.js';

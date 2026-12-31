@@ -1,5 +1,4 @@
 import { RESERVED_SEGMENTS } from '@metro-labs/core/route-segments';
-import { RETIRED_STATIONS, STATIONS } from '@metro-labs/core/station-names';
 import { looksLikeHost } from '@metro-labs/client/auth/daemon';
 import { splitOrganization } from '@metro-labs/client/auth/org-route';
 import { location } from '@metro-labs/client/platform';
@@ -9,7 +8,8 @@ const PLAIN = /^(?!\.{1,2}$)[^%/\\\p{Cc}\p{Cs}]+$/u;
 const HOME = '#/';
 
 const NOT_PAGES = new Set(['auth', 'expo-development-client']);
-const LINE_STARTS = new Set<string>([...STATIONS, ...RETIRED_STATIONS, 'connector', 'metro', 'claude', 'user', 'attachment']);
+const OLD_LINES = ['xmtp', 'telegram-bot', 'telegram', 'discord-bot', 'whatsapp', 'threema', 'webhook', 'outlook', 'gmail'];
+const LINE_STARTS = new Set<string>([...OLD_LINES, 'connector', 'metro', 'claude', 'user', 'attachment']);
 
 const namesHost = (first: string, second: string): boolean => looksLikeHost(first) || (!RESERVED_SEGMENTS.has(first) && looksLikeHost(second));
 

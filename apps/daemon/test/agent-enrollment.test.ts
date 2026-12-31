@@ -85,7 +85,7 @@ async function fakeApi(req: IncomingMessage, res: ServerResponse): Promise<void>
     enrolledServer = server;
     if (loseEnrollmentAnswer) throw new Error('answer lost after commit');
   }
-  send(res, 200, { server: enrolledServer, organization: OWNER, keyId: agentKeyId(signingKey), enrolledAt: '2026-10-09T00:00:00.000Z', organizationSlug: 'stage-labs', agentSlug: 'emma', agentName: 'Emma' });
+  send(res, 200, { server: enrolledServer, organization: OWNER, keyId: agentKeyId(signingKey), enrolledAt: '2026-10-09T00:00:00.000Z', organizationSlug: 'stage-labs', agentSlug: 'emma' });
 }
 
 const enroll = (body: unknown, role = 'admin'): Promise<Response> => fetch(`${agentBase}/api/enrollment`, {
@@ -217,7 +217,7 @@ describe('POST /api/enrollment', () => {
     expect(seen[0]?.body).toEqual({ ticket: TICKET, organization: OWNER, signingKey: key?.signingKey });
     expect(storedEnrollment()).toMatchObject({ server: SERVER, organization: OWNER });
     expect(readAgentKey(dir)?.enrollment?.server).toBe(SERVER);
-    expect(rowNames()).toEqual({ server: SERVER, organization: OWNER, organizationSlug: 'stage-labs', agentSlug: 'emma', agentName: 'Emma' });
+    expect(rowNames()).toEqual({ server: SERVER, organization: OWNER, organizationSlug: 'stage-labs', agentSlug: 'emma' });
   });
 
   test('enrolling again gives the agent a new key', async () => {

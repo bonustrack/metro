@@ -7,7 +7,7 @@ import { mcpServerTools } from '@metro-labs/http/mcp-server-tools';
 import { connectorTools, refreshConnectorTools } from '../src/mcp-server/connector-tools.ts';
 import { NOT_SET_UP, UNAVAILABLE } from '../src/mcp-server/answers.ts';
 import { callSkillTool } from '../src/mcp-server/skill-client.ts';
-import { declaredGroup, UNGATED } from '../src/mcp/tool-catalog.ts';
+import { declaredGroup } from '../src/mcp/tool-catalog.ts';
 import { toolList } from '../src/mcp/tool-dispatch.ts';
 import { keepEnv } from './env.ts';
 import { toolSession as session } from './mcp-server-fixture.ts';
@@ -83,7 +83,7 @@ afterAll(async () => {
 });
 
 describe('the skill tools the box makes from the skills of mcp.metro.box', () => {
-  test('are listed only while the agent has skills, read-only and ungated, with the built-ins first and no person-only skill', async () => {
+  test('are listed only while the agent has skills, read-only, with the built-ins first and no person-only skill', async () => {
     expect(connectorTools().map((tool) => tool.name)).toEqual(['tool_search', 'tool_call', 'skill', 'skill_file']);
     const byName = new Map(toolList().tools.map((tool) => [tool.name, tool]));
     expect(byName.get('skill')?._meta).toEqual({ 'anthropic/alwaysLoad': true });
@@ -92,7 +92,6 @@ describe('the skill tools the box makes from the skills of mcp.metro.box', () =>
     expect(byName.get('skill_file')?._meta).toBeUndefined();
     for (const name of ['skill', 'skill_file']) {
       expect(declaredGroup(name)).toBe('read');
-      expect(UNGATED.has(name)).toBe(true);
       expect(Object.keys(byName.get(name)?.inputSchema.properties as object)).not.toContain('approval');
       expect(byName.get(name)?.annotations).toMatchObject({ readOnlyHint: true });
     }

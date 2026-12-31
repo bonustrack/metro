@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { escapesHome } from '../src/agent-user/agent-fs.ts';
 import type { AgentUser } from '../src/agent-user/user.ts';
-import { curlArgs } from '../src/stations/attach-resolve.ts';
 
 const root = mkdtempSync(join(tmpdir(), 'metro-boundary-'));
 
@@ -44,16 +43,5 @@ describe('a read of the agent home never lands on a metro file', () => {
 
   test('metro own files outside the agent home are not the agent home rule', () => {
     expect(escapesHome(join(metro, 'private.json'), user)).toBe(false);
-  });
-});
-
-describe('an attachment url is fetched by curl as the agent', () => {
-  test('the url is never read as an option and only http(s) is followed', () => {
-    const args = curlArgs('-o/etc/x');
-    expect(args.at(-1)).toBe('-o/etc/x');
-    expect(args.at(-2)).toBe('--');
-    expect(args).toContain('=http,https');
-    expect(args[args.indexOf('--proto-redir') + 1]).toBe('=http,https');
-    expect(args).toContain('--max-filesize');
   });
 });

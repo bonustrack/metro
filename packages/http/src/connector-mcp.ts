@@ -1,5 +1,5 @@
 import { isRecord } from '@metro-labs/core/is-record';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { ApiError } from './api-error.js';
 import { whyUnreachable } from './connector-reach.js';
 import { ConnectorUnauthorized, refused } from './connector-url.js';

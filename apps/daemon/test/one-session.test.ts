@@ -2,8 +2,8 @@
  * A box runs one agent, so the daemon holds one MCP session at a time. These
  * pin what that single slot still has to do, over real HTTP against the real
  * `createMetroMcp`: the runner initializing again supersedes, an unknown id is
- * adopted, a message sent while the agent was away is replayed, a line whose
- * account maps to no agent is never delivered, and another client on the box
+ * adopted, a message sent while the agent was away is replayed, a line of
+ * another agent is never delivered, and another client on the box
  * (a worker's script) gets a tools-only side session that never takes the
  * agent's stream.
  */
@@ -11,17 +11,15 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { createMetroMcp } from '../src/mcp/index.ts';
 import { setKeyMap } from '../src/agents/keys.ts';
-import { setAgentMap } from '../src/agents/map.ts';
+import { setSoleAgent } from '../src/agents/load.ts';
 import { publishEvent } from '@metro-labs/core/events';
 import { initSession, mcpHeaders, msgOn as msg, openGet, RUNNER } from './mcp-probe.ts';
 import { serve, type Served } from './serve.ts';
 import { settle, waitFor } from './wait.ts';
 
 const TOKEN = 'mk_one_tony';
-const ACCOUNT = 'a1-onetony';
-const STRAY_ACCOUNT = 'a9-unmapped';
-const LINE = `metro://whatsapp/${ACCOUNT}/111@lid`;
-const STRAY_LINE = `metro://whatsapp/${STRAY_ACCOUNT}/222@lid`;
+const LINE = 'metro://connector/agent000001/conn0000001';
+const STRAY_LINE = 'metro://connector/agent000009/conn0000001';
 
 let server: Served | undefined;
 let base = '';
@@ -31,7 +29,7 @@ const url = (): string => `${base}/mcp?token=${TOKEN}`;
 
 beforeAll(async () => {
   setKeyMap([{ key: TOKEN, agentId: 'agent000001' }]);
-  setAgentMap({ [`whatsapp/${ACCOUNT}`]: 'agent000001' }, { ['agent000001']: 'Tony' });
+  setSoleAgent({ id: 'agent000001', name: 'Tony' });
   const handler = await createMetroMcp();
   handler.startInbound();
   switchModel = handler.switchModel;
@@ -43,7 +41,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   setKeyMap([]);
-  setAgentMap({}, {});
+  setSoleAgent(null);
   await server?.close();
 });
 
@@ -79,7 +77,7 @@ describe('one session per box', () => {
     expect(body).toContain('"tools"');
   }, 30000);
 
-  test('a line whose account maps to no agent is never delivered', async () => {
+  test('a line of another agent is never delivered', async () => {
     const sessionId = await initSession(url(), RUNNER);
     const stream = await openGet(url(), sessionId);
     await settle(150);
@@ -92,7 +90,7 @@ describe('one session per box', () => {
     await stream.stop();
     expect(body).toContain(mine);
     expect(body).not.toContain(stray);
-    expect(body).not.toContain(STRAY_ACCOUNT);
+    expect(body).not.toContain('agent000009');
   }, 30000);
 
   test('a gap message arrives after reconnecting a dropped stream', async () => {

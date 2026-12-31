@@ -1,4 +1,4 @@
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import type { AgentAuth } from '@metro-labs/connectors/agent-auth';
 import type { AskerAccess, GrantItem } from '@metro-labs/connectors/db/asker-access';
 import type { AgentKeyStore } from '@metro-labs/connectors/db/agent-keys';

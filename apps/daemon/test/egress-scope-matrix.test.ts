@@ -20,25 +20,20 @@ import { serveStandaloneGet } from '../src/mcp/raw-get-stream.ts';
 import { bootDaemon, type Daemon } from './http-harness.ts';
 import { publishEvent, type MetroEvent } from '@metro-labs/core/events';
 import { eventInScope } from '../src/agents/scope.ts';
-import { setAgentMap } from '../src/agents/map.ts';
 import { setKeyMap } from '../src/agents/keys.ts';
 import { newId } from '@metro-labs/core/ids';
-import { asLine, Line } from '@metro-labs/core/lines';
+import { Line } from '@metro-labs/core/lines';
 import { metroNotice } from '../src/channels/notice.ts';
 import { connectorEvent } from '../src/channels/connector-event.ts';
-import { SessionSlot } from '../src/mcp/session-slot.ts';
-import { diagnosticTag, incomingDiagnostic } from '../src/mcp/diagnostics.ts';
-import { auth, TEST_OWNER } from './identity-helper.js';
 
 const STREAM = '_GET_stream';
 
-const TONY_LINE = 'metro://whatsapp/m1-tony/111@lid';
-const GHOST_LINE = 'metro://whatsapp/m99-ghost/444@lid';
-const TONY_HOOK = 'metro://webhook/a1-gh';
-const GHOST_HOOK = 'metro://webhook/nobody-gh';
-
 const TONY_EVENT = 'metro://connector/agent000001/conn0000001';
 const OTHER_EVENT = 'metro://connector/agent000002/conn0000001';
+
+const TONY_AGENT = 'metro://agent/agent000001';
+const OTHER_AGENT = 'metro://agent/agent000002';
+const OLD_CHANNEL = 'metro://telegram-bot/agent000001/-100777';
 
 const TONY_CHAT = `${TONY_EVENT}/chat/-100777`;
 const OTHER_CHAT = `${OTHER_EVENT}/chat/-100777`;
@@ -62,22 +57,10 @@ interface Case {
 }
 
 const CASES: Case[] = [
-  { name: 'its own account', reader: TONY, line: TONY_LINE, delivered: true },
-  {
-    name: 'an account with no owning agent',
-    reader: TONY,
-    line: GHOST_LINE,
-    delivered: false,
-  },
-  { name: 'any account at all', reader: NOBODY, line: TONY_LINE, delivered: false },
-  { name: 'its own webhook', reader: TONY, line: TONY_HOOK, delivered: true },
-  {
-    name: 'a webhook with no owning agent',
-    reader: TONY,
-    line: GHOST_HOOK,
-    delivered: false,
-  },
-  { name: 'any webhook at all', reader: NOBODY, line: TONY_HOOK, delivered: false },
+  { name: 'a notice for itself', reader: TONY, line: TONY_AGENT, delivered: true },
+  { name: 'a notice for another agent', reader: TONY, line: OTHER_AGENT, delivered: false },
+  { name: 'a notice for any agent at all', reader: NOBODY, line: TONY_AGENT, delivered: false },
+  { name: 'a line of a removed channel', reader: TONY, line: OLD_CHANNEL, delivered: false },
   { name: 'its own connector event', reader: TONY, line: TONY_EVENT, delivered: true },
   { name: 'a connector event of another agent', reader: TONY, line: OTHER_EVENT, delivered: false },
   { name: 'any connector event at all', reader: NOBODY, line: TONY_EVENT, delivered: false },
@@ -86,28 +69,19 @@ const CASES: Case[] = [
   { name: 'a notice for any connector chat at all', reader: NOBODY, line: TONY_CHAT, delivered: false },
 ];
 
-const NEVER_SHOWS_CONNECTOR_EVENTS = new Set(['Run events', 'content-free MCP diagnostic']);
-
 let daemon: Daemon | undefined;
 let monitorBase = '';
 
 beforeAll(async () => {
-  setAgentMap(
-    { 'whatsapp/m1-tony': 'agent000001', 'webhook/a1-gh': 'agent000001' },
-    { ['agent000001']: 'Tony' },
-  );
   setKeyMap([{ key: TONY_KEY, agentId: 'agent000001' }]);
   daemon = await bootDaemon({}, { monitor: true });
   monitorBase = daemon.base;
 });
 
 afterAll(async () => {
-  setAgentMap({}, {});
   setKeyMap([]);
   if (daemon) await daemon.close();
 });
-
-const stationOf = (line: string): string => line.split('/')[2] ?? 'whatsapp';
 
 const connectorInbound = (line: string, text: string): MetroEvent =>
   connectorEvent(
@@ -115,23 +89,7 @@ const connectorInbound = (line: string, text: string): MetroEvent =>
     Line.parseConnector(line)?.agentId ?? '',
   );
 
-const inbound = (line: string, text: string): MetroEvent => {
-  if (Line.parseConnectorChat(line) !== null) return metroNotice(line, text);
-  return Line.isConnector(line) ? connectorInbound(line, text) : chatInbound(line, text);
-};
-
-const chatInbound = (line: string, text: string): MetroEvent =>
-  ({
-    id: `id-${randomUUID()}`,
-    ts: new Date().toISOString(),
-    station: stationOf(line),
-    line: asLine(line),
-    from: asLine(`${line}/sender`),
-    to: asLine(line),
-    text,
-    messageId: `m-${randomUUID()}`,
-    event: { type: 'msg' },
-  }) as unknown as MetroEvent;
+const inbound = (line: string, text: string): MetroEvent => (Line.parseConnector(line) === null ? metroNotice(line, text) : connectorInbound(line, text));
 
 interface Stream {
   attached: boolean;
@@ -142,7 +100,7 @@ function channelSession(stream: Stream): {
   notifs: Notif[];
   channel: ChannelRelay;
 } {
-  const { relay, notifs } = makeRelay(['whatsapp', 'webhook']);
+  const { relay, notifs } = makeRelay();
   return {
     notifs,
     channel: new ChannelRelay({
@@ -200,7 +158,7 @@ const notification = (line: string, content: string): JSONRPCMessage =>
 
 async function sseResume(reader: Reader, line: string, text: string): Promise<boolean> {
   const store = new BoundedEventStore();
-  const base = await store.storeEvent(STREAM, notification(TONY_LINE, 'baseline'));
+  const base = await store.storeEvent(STREAM, notification(TONY_AGENT, 'baseline'));
   await store.storeEvent(STREAM, notification(line, text));
 
   const out = new PassThrough();
@@ -267,22 +225,6 @@ async function monitorTail(reader: Reader, line: string, text: string): Promise<
   return buf.includes(text);
 }
 
-async function runEvents(reader: Reader, line: string, text: string): Promise<boolean> {
-  publishEvent(inbound(line, text));
-  const headers = reader.token === undefined ? {} : { authorization: await auth(TEST_OWNER) };
-  const response = await fetch(`${monitorBase}/api/run/events?agent=agent000001`, { headers });
-  if (response.status !== 200) return false;
-  const page = await response.json() as { events: { text?: string }[] };
-  return page.events.some((event) => event.text === text);
-}
-
-function incomingStatus(reader: Reader, line: string, text: string): Promise<boolean> {
-  const event = inbound(line, text);
-  publishEvent(event);
-  const snapshot = incomingDiagnostic(new SessionSlot(), reader.scope);
-  return Promise.resolve(snapshot.accounts.some((account) => account.latestEventTag === diagnosticTag(event.messageId ?? event.id)));
-}
-
 const EGRESS: Record<
   string,
   (reader: Reader, line: string, text: string) => Promise<boolean>
@@ -291,8 +233,6 @@ const EGRESS: Record<
   'channel bus replay after reconnect': busReplayAfterReconnect,
   'SSE resumption from Last-Event-ID': sseResume,
   'monitor tail': monitorTail,
-  'content-free MCP diagnostic': incomingStatus,
-  'Run events': runEvents,
 };
 
 describe('every egress applies the same scope predicate', () => {
@@ -306,24 +246,21 @@ describe('every egress applies the same scope predicate', () => {
 
   test('the matrix covers every place eventInScope is consulted', () => {
     expect(Object.keys(EGRESS).sort()).toEqual([
-      'Run events',
       'SSE resumption from Last-Event-ID',
       'channel bus replay after reconnect',
       'channel live delivery',
-      'content-free MCP diagnostic',
       'monitor tail',
     ]);
   });
 
   for (const [path, run] of Object.entries(EGRESS)) {
     for (const c of CASES) {
-      const delivered = c.delivered && !(Line.isConnector(c.line) && NEVER_SHOWS_CONNECTOR_EVENTS.has(path));
-      const verb = delivered ? 'delivered' : 'withheld';
+      const verb = c.delivered ? 'delivered' : 'withheld';
       test(
         `${path}: ${c.reader.label} and ${c.name} -> ${verb}`,
         async () => {
           const text = `probe-${randomUUID()}`;
-          expect(await run(c.reader, c.line, text)).toBe(delivered);
+          expect(await run(c.reader, c.line, text)).toBe(c.delivered);
         },
         15000,
       );

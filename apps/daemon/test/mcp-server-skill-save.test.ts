@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { mcpServerTools } from '@metro-labs/http/mcp-server-tools';
 import { skillSaveTool } from '@metro-labs/http/skill-save-tool';
 import { connectorTools, onConnectorToolsChanged, refreshConnectorTools } from '../src/mcp-server/connector-tools.ts';
-import { declaredGroup, ungated } from '../src/mcp/tool-catalog.ts';
+import { declaredGroup } from '../src/mcp/tool-catalog.ts';
 import { toolSchemaSignature } from '../src/mcp/tool-dispatch.ts';
 import { keepEnv } from './env.ts';
 import { toolSession as session } from './mcp-server-fixture.ts';
@@ -79,10 +79,9 @@ afterAll(async () => {
 });
 
 describe('skill_save on the box', () => {
-  test('is forwarded as served: a write that is not destructive, ungated, with no approval field', () => {
+  test('is forwarded as served: a write that is not destructive, with no approval field', () => {
     expect(connectorTools().map((tool) => tool.name)).toEqual(['tool_search', 'tool_call', 'skill', 'skill_file', 'skill_save']);
     expect(declaredGroup('skill_save')).toBe('write');
-    expect(ungated('skill_save')).toBe(true);
     expect(connectorTools().find((tool) => tool.name === 'skill_save')?.inputSchema).toEqual(skillSaveTool().inputSchema);
   });
 

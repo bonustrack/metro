@@ -1,5 +1,5 @@
 import { isRecord } from '@metro-labs/core/is-record';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { asForm, grantOf, nonEmpty, tokenCall, type Grant } from './codex-tokens.js';
 import type { GeminiSecret } from './model-secret.js';
 

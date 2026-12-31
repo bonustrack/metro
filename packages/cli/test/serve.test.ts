@@ -86,7 +86,7 @@ describe('metro serve arguments', () => {
 });
 
 describe('the daemon a serve plan starts', () => {
-  test('is local, with trains and state of its own, and never linked or hosted', () => {
+  test('is local, with state of its own, and never linked or hosted', () => {
     process.env.DATABASE_URL = 'postgres://prod';
     delete process.env.METRO_HTTP_HOST;
     delete process.env.METRO_STATE_DIR;
@@ -99,19 +99,9 @@ describe('the daemon a serve plan starts', () => {
     expect(plan.env.METRO_VERSION).toMatch(/^\d+\.\d+\.\d+/);
     expect(plan.env.METRO_CLI_BIN).toBe(process.argv[1] ?? '');
     expect(plan.env.METRO_WEBHOOK_PORT).toBe('8421');
-    expect(plan.env.METRO_TRAINS_DIR).toBe(join('/opt/metro/runtime', 'trains'));
     expect(plan.env.METRO_STATE_DIR).toBe('/tmp/cache-home/metro/serve');
     expect(plan.env.DATABASE_URL).toBeUndefined();
     expect(plan.env.METRO_RUNTIME_STORE).toBe('/opt/metro/runtime');
-  });
-
-  test('a runtime store names itself and its manifest to the daemon, so channels attached later install their SDK', () => {
-    const store = { dir: '/home/u/.metro/runtime', entry: '/home/u/.metro/runtime/x', trains: '/home/u/.metro/runtime/trains', manifest: '/opt/cli/runtime/stations.json' };
-    const plan = servePlan({ runtime: store, port: 8420, owner: null, publicUrl: PUBLIC_URL });
-    expect(plan.cwd).toBe('/home/u/.metro/runtime');
-    expect(plan.env.METRO_TRAINS_DIR).toBe('/home/u/.metro/runtime/trains');
-    expect(plan.env.METRO_RUNTIME_STORE).toBe('/home/u/.metro/runtime');
-    expect(plan.env.METRO_RUNTIME_MANIFEST).toBe('/opt/cli/runtime/stations.json');
   });
 
   test('the public address is named to the daemon, which listens on every interface for the proxy in front of it', () => {

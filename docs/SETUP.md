@@ -42,7 +42,7 @@ The guard is a `PreToolUse` hook in `~/.claude/settings.json`, written in Node s
 | Tool | Why it stays |
 | --- | --- |
 | `Agent`, `Workflow` | Delegation. The whole point, and the only way back if you break something. |
-| `mcp__metro__*` except `mcp__metro__tool_call` | Talking to the outside world through the metro tools, and finding a connector tool (`mcp__metro__tool_search`). A connector call (`mcp__metro__tool_call`, or any other MCP tool) is work, so a worker runs it. |
+| `mcp__metro__*` except `mcp__metro__tool_call` | Metro's own light tools, such as finding a connector tool (`mcp__metro__tool_search`) or loading a skill. A connector call (`mcp__metro__tool_call`, or any other MCP tool) and a computer tool are work, so a worker runs them, an answer in a chat included. |
 | `ToolSearch` | Loads schemas for deferred tools. Without it the metro tools cannot be called at all. |
 | `Skill`, `ScheduleWakeup`, `Monitor`, `Cron*`, `Task*` | Scheduling and tracking. They coordinate work rather than perform it. |
 | `Read`, raster images only | So a screenshot someone sends can be looked at directly. `.svg` and `.pdf` are text underneath, so they stay denied. |
@@ -75,8 +75,9 @@ copy edited on the box is never touched, so edits stick.
 
 ### The standing rules
 
-The rules (the CLI's `skills/METRO.md`): read `addressed` before answering, react first,
-delegate everything that is work, never wait on the terminal, report like a relay, keep going.
+The rules (the CLI's `skills/METRO.md`): read `addressed` before answering, have a worker answer
+where the person wrote with that connector's tools, delegate everything that is work, never wait
+on the terminal, finish the whole request, report only what was verified.
 mcp.metro.box serves them (`metro/rules`), and `metro agent` puts them in the session's system
 prompt at every start, so they survive compaction; when mcp.metro.box cannot answer, the
 installed CLI's copy is used. They are not edited on the box: Claude Code's own skills are off
@@ -84,11 +85,9 @@ since 2026-12-05, so a folder in `~/.claude/skills` is ignored and never touched
 
 ### The Stage skill
 
-`stage` tells the agent how to use Stage channels (XMTP groups) with the metro tools: create a
-channel, rename it, add or remove members, set labels and assignees, and send, reply, react,
-delete and read messages. It is one of Metro's own skills, read only: mcp.metro.box gives it
-to every agent and the agent loads it with the metro tool `skill` when it needs it. It only
-works when the agent has an XMTP account, and it says so.
+`stage` tells the agent how to use Stage channels (XMTP groups). It is one of Metro's own skills,
+read only, served by mcp.metro.box. **It no longer works**: the metro tools it names went with the
+XMTP channel on 2026-12-31 (`docs/rules/REMOVED.md`).
 
 ### The memory skill and the daily memory routine
 
@@ -166,7 +165,7 @@ work and uncertain side effects, and obey the existing tool policy.
 `metro task status [routine]` reads receipts without exposing prompts or creating files.
 The queue lives beside `agent-session.json`, under `automation` (also when
 `METRO_RUNNER_STATE` selects an isolated state path). It uses a private, bounded native
-SQLite store, not a journal of channel messages. Prompts are at most 64 KiB in UTF-8 and
+SQLite store, not a journal of what the agent received. Prompts are at most 64 KiB in UTF-8 and
 128 KiB plus two quote bytes when JSON encoded, leaving room for the host envelope within
 normal input admission. At most 512 requests are retained, and submissions older than
 seven days or more than five minutes ahead are refused. Settled records stay at least seven days; unresolved work is never evicted to make
@@ -236,10 +235,10 @@ directory anywhere. `claude project purge <path>` removes one project's traces.
 ## Live messages
 
 On by default, switchable on the Harness page (`liveEvents` in `claude-setup.json`). Off, the
-daemon stops pushing chat messages into the session at once, with no restart: nothing arrives
-on its own, and messages that come in meanwhile are not delivered later. The agent keeps every
-tool (send, react, read and the rest), and a permission prompt is answered on metro.box only,
-since no answer from a chat can reach it.
+daemon stops pushing connector events (a chat message, a new email) into the session at once,
+with no restart: nothing arrives on its own, and what comes in meanwhile is not delivered later.
+The agent keeps every tool, its connectors included. An approval then waits on metro.box with no
+link posted in the chat.
 
 ## Check it
 
@@ -248,8 +247,8 @@ since no answer from a chat can reach it.
 - **Harness page**: Agent SDK activity shows the session's state, its workers and recent
   events.
 - **Terminal tab**: the tmux session the daemon started shows `metro agent` running.
-- **From chat**: send the agent a message. It should react, then answer. Ask it to run
-  `echo hi`: the main thread is orchestrator-only, so it hands that to a worker.
+- **From a chat of one of its connectors**: send the agent a message. It should answer there. Ask
+  it to run `echo hi`: the main thread is orchestrator-only, so it hands that to a worker.
 
 ## What it costs
 

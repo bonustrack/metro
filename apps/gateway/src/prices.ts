@@ -1,5 +1,5 @@
 import { errMsg, log } from '@metro-labs/core/log';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { routewayModels } from '@metro-labs/connectors/model-lists';
 import type { AttemptCall } from '@metro-labs/inference/attempts';
 import type { Connection } from '@metro-labs/inference/model-config';

@@ -188,14 +188,6 @@ describe('the runner starts the Claude Code that comes with the pinned SDK', () 
     const cfg = runnerConfig({ ...base, METRO_RUNNER_CLAUDE: '/home/agent/.metro/sdk-runner/node_modules/@anthropic-ai/claude-agent-sdk-linux-arm64/claude' }, '/tmp');
     expect(runnerOptions(cfg, tools, allow, 'resume-id', {}).pathToClaudeCodeExecutable).toBe(cfg.claude ?? '');
   });
-
-  test('registers send as terminal without replacing existing terminal tool names', () => {
-    expect(runnerEnv({}).CLAUDE_CODE_TERMINAL_MCP_TOOLS).toBe('mcp__metro__send');
-    const env = { CLAUDE_CODE_TERMINAL_MCP_TOOLS: ' mcp__other__deliver, ,mcp__metro__send,mcp__other__deliver ', PATH: '/usr/bin' };
-    expect(runnerEnv(env)).toMatchObject({ CLAUDE_CODE_TERMINAL_MCP_TOOLS: 'mcp__other__deliver,mcp__metro__send', PATH: '/usr/bin' });
-    expect(env.CLAUDE_CODE_TERMINAL_MCP_TOOLS).toBe(' mcp__other__deliver, ,mcp__metro__send,mcp__other__deliver ');
-    expect(runnerEnv({ CLAUDE_CODE_TERMINAL_MCP_TOOLS: ' , ' }).CLAUDE_CODE_TERMINAL_MCP_TOOLS).toBe('mcp__metro__send');
-  });
 });
 
 describe('the session reaches connectors through the metro server only', () => {

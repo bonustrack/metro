@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { declaredIcons, readToolListings } from '@metro-labs/connectors/db/connector-tools';
 import { FAILURE_PAUSE_MS, TOOL_LIST_TTL_MS } from '../src/tool-lists.ts';
 import { addConnector, assign, callTool, enrollAgent, headerSecret, PGLITE_START_MS, rewrite, startApp, testDb, texts, type TestAgent, type TestApp, type TestDb } from './helpers.ts';

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { CHAT_MCP_HEADER } from '@metro-labs/core/chat';
 import { publishEvent, type MetroEvent } from '@metro-labs/core/events';
 import { setKeyMap } from '../src/agents/keys.ts';
-import { setAgentMap } from '../src/agents/map.ts';
+import { setSoleAgent } from '../src/agents/load.ts';
 import { CHAT_MCP_INSTRUCTIONS, MCP_INSTRUCTIONS } from '../src/mcp/instructions.ts';
 import { createMetroMcp } from '../src/mcp/index.ts';
 import { initSession, mcpHeaders, msgOn, openGet, RUNNER } from './mcp-probe.ts';
@@ -11,8 +11,7 @@ import { serve, type Served } from './serve.ts';
 import { settle, waitFor } from './wait.ts';
 
 const TOKEN = 'mk_chat_side';
-const ACCOUNT = 'a1-chatside';
-const LINE = `metro://whatsapp/${ACCOUNT}/111@lid`;
+const LINE = 'metro://connector/agent000001/conn0000001';
 
 let server: Served | undefined;
 let url = '';
@@ -69,7 +68,7 @@ const msg = (text: string): MetroEvent => msgOn(LINE, text);
 
 beforeAll(async () => {
   setKeyMap([{ key: TOKEN, agentId: 'agent000001' }]);
-  setAgentMap({ [`whatsapp/${ACCOUNT}`]: 'agent000001' }, { ['agent000001']: 'Tony' });
+  setSoleAgent({ id: 'agent000001', name: 'Tony' });
   const handler = await createMetroMcp();
   handler.startInbound();
   server = await serve((req, res) => {
@@ -80,7 +79,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   setKeyMap([]);
-  setAgentMap({}, {});
+  setSoleAgent(null);
   await server?.close();
 });
 
@@ -122,12 +121,12 @@ describe('the MCP client of a metro.box chat', () => {
     await stream.stop();
   }, 30000);
 
-  test('gets the channel tools loaded only on demand, since a chat answers in plain text, while the agent session keeps them loaded', async () => {
+  test('gets video generation on top of the tools of the agent session', async () => {
     const agent = await initSession(url, RUNNER);
     const chatTools = await toolsOf(await toolsList(await chatInit()));
     const agentTools = await toolsOf(await fetch(url, { method: 'POST', headers: { ...HEADERS, 'mcp-session-id': agent }, body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/list' }) }));
     expect(chatTools.map((tool) => tool.name).sort()).toEqual(['generate_video', ...agentTools.map((tool) => tool.name)].sort());
-    expect(loadedOf(agentTools)).toEqual(['react', 'reply', 'send', 'tool_call', 'tool_search', 'typing']);
+    expect(loadedOf(agentTools)).toEqual(['tool_call', 'tool_search']);
     expect(loadedOf(chatTools)).toEqual(['tool_call', 'tool_search']);
   }, 30000);
 

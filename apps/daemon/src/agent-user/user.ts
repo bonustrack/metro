@@ -83,12 +83,6 @@ export const asAgent = (file: string, args: readonly string[], extra: Record<str
 export const asAgentSession = (file: string, args: readonly string[], extra: Record<string, string> = {}): [string, string[]] =>
   asUserSession(agentUser(), file, args, extra);
 
-export const agentCommand = (command: readonly string[], extra: Record<string, string> = {}): string[] => {
-  const [file = '', ...args] = command;
-  const [bin, argv] = asAgent(file, args, extra);
-  return [bin, ...argv];
-};
-
 export function tmuxBin(user: AgentUser | null = agentUser(), fs?: RuntimeFs): string {
   if (user === null) return 'tmux';
   return pickRuntime(fs, TMUX_PATHS) ?? TMUX;

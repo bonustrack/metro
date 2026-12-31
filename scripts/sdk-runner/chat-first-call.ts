@@ -22,7 +22,7 @@ process.env.METRO_LOG_LEVEL ??= 'error';
 
 const { createMetroMcp } = await import('../../apps/daemon/src/mcp/index.ts');
 const { setKeyMap } = await import('../../apps/daemon/src/agents/keys.ts');
-const { setAgentMap } = await import('../../apps/daemon/src/agents/map.ts');
+const { setSoleAgent } = await import('../../apps/daemon/src/agents/load.ts');
 const { refreshConnectorTools } = await import('../../apps/daemon/src/mcp-server/connector-tools.ts');
 const { noteChatCall } = await import('../../apps/daemon/src/mcp-server/chat-askers.ts');
 const { handleMemoryEndpoint } = await import('../../apps/daemon/src/mcp/memory-endpoint.ts');
@@ -31,7 +31,7 @@ const { CHAT_MCP_INSTRUCTIONS, MCP_INSTRUCTIONS } = await import('../../apps/dae
 const AGENT = 'agent000001';
 const KEY = `mk_${randomUUID()}`;
 setKeyMap([{ key: KEY, agentId: AGENT }]);
-setAgentMap({}, { [AGENT]: 'Probe' });
+setSoleAgent({ id: AGENT, name: 'Probe' });
 const memory = await startMemoryUpstream(PORT + 2, { 'MEMORY.md': '# Memory index\n' }, () => 0);
 process.env.METRO_MCP_SERVER_URL = memory.url;
 writeFileSync(join(AGENTS, 'mcp-token'), `mcp_${'h'.repeat(43)}\n`);

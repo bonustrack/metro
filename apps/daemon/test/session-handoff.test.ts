@@ -1,32 +1,19 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { EventEmitter } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { PassThrough } from 'node:stream';
 import { asLine } from '@metro-labs/core/lines';
 import { publishEvent } from '@metro-labs/core/events';
-import { setAgentMap } from '../src/agents/map.ts';
+import { metroNotice } from '../src/channels/notice.ts';
 import { SessionSlot } from '../src/mcp/session-slot.ts';
 import { serveChannelGet } from '../src/mcp/raw-get-stream.ts';
 import type { McpSession } from '../src/mcp/session.ts';
 import { settle, waitFor } from './wait.ts';
 
 const identity = { kind: 'agent', agentId: 'agent000001' } as const;
-const line = asLine('metro://whatsapp/handoff-test/111@lid');
+const line = asLine('metro://connector/agent000001/conn0000001');
 
-beforeEach(() => setAgentMap({ 'whatsapp/handoff-test': identity.agentId }, {}));
-afterEach(() => setAgentMap({}, {}));
-
-const emit = (text: string): void => publishEvent({
-  id: text,
-  ts: new Date().toISOString(),
-  station: 'whatsapp',
-  line,
-  from: asLine(`${line}/sender`),
-  to: line,
-  text,
-  messageId: text,
-  event: { type: 'msg' },
-});
+const emit = (text: string): void => publishEvent(metroNotice(line, text));
 
 async function attach(session: McpSession): Promise<() => string> {
   const out = new PassThrough();
@@ -56,11 +43,11 @@ function hold(session: McpSession, delivered = false): { entered: Promise<void>;
   const entered = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   const handle = session.relay.handleEvent.bind(session.relay);
-  session.relay.handleEvent = async (event, replay) => {
-    if (delivered) await handle(event, replay);
+  session.relay.handleEvent = async (event) => {
+    if (delivered) await handle(event);
     entered.resolve();
     await release.promise;
-    if (!delivered) await handle(event, replay);
+    if (!delivered) await handle(event);
   };
   return { entered: entered.promise, release: () => release.resolve() };
 }
@@ -149,7 +136,7 @@ describe('pending events across the real session and stream lifecycle', () => {
     }
   });
 
-  test('handoff rechecks the new session scope, including account ownership changes while queued', async () => {
+  test('handoff rechecks the scope of the new session', async () => {
     const slot = new SessionSlot();
     slot.startInbound();
     const old = await slot.open(identity, 'handoff-scope-old');
@@ -159,13 +146,12 @@ describe('pending events across the real session and stream lifecycle', () => {
       emit('handoff-private-in-flight');
       await blocked.entered;
       emit('handoff-private-queued');
-      const fresh = await slot.open(identity, 'handoff-scope-fresh');
-      const body = await attach(fresh);
-      setAgentMap({ 'whatsapp/handoff-test': 'agent000002' }, {});
+      const other = await slot.open({ kind: 'agent', agentId: 'agent000002' }, 'handoff-scope-other');
+      const body = await attach(other);
       blocked.release();
       await settle(40);
       expect(body()).not.toContain('handoff-private');
-      const owner = await slot.open({ kind: 'agent', agentId: 'agent000002' }, 'handoff-scope-owner');
+      const owner = await slot.open(identity, 'handoff-scope-owner');
       const ownerBody = await attach(owner);
       await waitFor(() => ownerBody().includes('handoff-private-queued'));
       expect(occurrences(ownerBody(), 'handoff-private-in-flight')).toBe(1);

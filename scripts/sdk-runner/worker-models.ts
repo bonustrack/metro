@@ -56,7 +56,7 @@ async function check(start: number, model: string, path: string, parent = main):
 async function persistent(): Promise<void> {
   const agent = await h.boot(10_000_000);
   try {
-    h.chat(h.LESS, prompt(first));
+    h.chat(prompt(first));
     await check(0, first, 'agent');
     assert.equal(Object.keys(seen[0]?.workers ?? {}).length, 17);
     h.say('verified', { path: 'full route', listed: 17, workerListChars: seen[0]?.workerListChars });
@@ -66,7 +66,7 @@ async function persistent(): Promise<void> {
     await agent.runner.switchModel(main, h.cfg.routeModels);
     const start = seen.length;
     const at = h.now();
-    h.chat(h.LESS, prompt(first));
+    h.chat(prompt(first));
     await h.until('the stale worker refusal', () => h.turnsSince(at) > 0, 15_000);
     assert(seen.slice(start).some((row) => row.workerDenied));
     assert(!seen.slice(start).some((row) => row.worker));

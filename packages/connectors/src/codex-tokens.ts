@@ -1,5 +1,5 @@
 import { isRecord } from '@metro-labs/core/is-record';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import type { CodexSecret } from './model-secret.js';
 
 export const CODEX_ISSUER = 'https://auth.openai.com';

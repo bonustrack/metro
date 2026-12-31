@@ -22,21 +22,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 #    lockfile + turbo config + EVERY workspace manifest (apps/* + packages/*) so Bun resolves the
 #    full workspace and hoists the @metro-labs/* symlinks before the rest of the source is copied.
 #    The `COPY --parents` glob (BuildKit/dockerfile:1.7-labs) preserves each manifest's path and
-#    matches new workspace packages automatically, so adding a station can never again silently
+#    matches new workspace packages automatically, so adding a package can never again silently
 #    break the frozen install.
 COPY package.json bun.lock turbo.json ./
 COPY --parents apps/*/package.json packages/*/package.json ./
 # The root patchedDependencies (apps/app's Expo patches) must exist for the frozen install to
 # resolve, even though no service installs those packages.
 COPY patches ./patches
-# --filter installs only what the service and the packages it depends on need: no station SDK
-# and no daemon ever lands in a hosted image (the api: 68 packages and 168 MB instead of the whole
+# --filter installs only what the service and the packages it depends on need: no page and
+# no daemon ever lands in a hosted image (the api: 68 packages and 168 MB instead of the whole
 # workspace at 1.5 GB, measured 2026-09-09). drizzle-kit is the api's alone (migrations run from
 # apps/api only) and stays in apps/api/node_modules/.bin, where the migration command finds it.
 ARG SERVICE
 RUN bun install --frozen-lockfile --production --filter @metro-labs/${SERVICE}
 
-# 2) Only the sources the service runs. The daemon, the stations and the page never enter.
+# 2) Only the sources the service runs. The daemon and the page never enter.
 COPY apps/${SERVICE} ./apps/${SERVICE}
 COPY packages/core ./packages/core
 COPY packages/http ./packages/http

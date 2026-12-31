@@ -21,11 +21,6 @@ export function setKeyMap(entries: KeyOwner[]): void {
   );
 }
 
-export function registerKey(key: string, agentId: string): void {
-  if (!usable({ key, agentId })) return;
-  agentIdByKeyHash.set(digest(key), agentId);
-}
-
 export function setRunnerKey(key: string | null): void {
   runnerKeyHash = key === null || key === '' ? null : digest(key);
 }

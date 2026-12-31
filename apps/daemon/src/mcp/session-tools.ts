@@ -3,7 +3,7 @@ import { SESSION_LIST_TOOL, SESSION_READ_DEFAULT, SESSION_READ_MAX, SESSION_READ
 import { neutralTags } from '@metro-labs/core/chat-tags-text';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
-import type { ToolResult } from '@metro-labs/core/stations/types';
+import type { ToolResult } from '@metro-labs/core/tool';
 import { ApiError } from '@metro-labs/http/api-error';
 import { errResult, ok } from './ctx.js';
 import type { ToolDef } from './tool-def.js';

@@ -1,5 +1,5 @@
 import { errMsg, log } from '@metro-labs/core/log';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { CODEX_BUILT_IN, CODEX_FETCH_MS, CODEX_FRESH_MS, CODEX_REGISTRY, codexVersionOf, npmCodexVersion } from '@metro-labs/http/codex-version';
 
 let learned: { version: string; at: number } | null = null;

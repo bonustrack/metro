@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { openConnectorSecret } from '@metro-labs/connectors/model';
 import { fullPolicy, type ConnectorView } from '../src/connectors/model.js';
 import { connectorAgents, connectors } from '../src/db/schema.js';

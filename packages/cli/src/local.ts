@@ -15,9 +15,9 @@ export function agentsDir(): string {
   return explicit !== undefined && explicit !== '' ? explicit : join(homedir(), '.metro', 'agents');
 }
 
-function agentFile(dir: string): { id?: unknown; key?: unknown; stations?: unknown } | null {
+function agentFile(dir: string): { id?: unknown; key?: unknown } | null {
   try {
-    return JSON.parse(readFileSync(join(dir, 'agent.json'), 'utf8')) as { id?: unknown; key?: unknown; stations?: unknown };
+    return JSON.parse(readFileSync(join(dir, 'agent.json'), 'utf8')) as { id?: unknown; key?: unknown };
   } catch {
     return null;
   }
@@ -26,17 +26,6 @@ function agentFile(dir: string): { id?: unknown; key?: unknown; stations?: unkno
 export function localAgent(dir = agentsDir()): LocalAgent | null {
   const file = agentFile(dir);
   return typeof file?.id === 'string' && typeof file.key === 'string' ? { id: file.id, key: file.key } : null;
-}
-
-export function localStations(dir = agentsDir()): string[] {
-  const stations = agentFile(dir)?.stations;
-  if (!Array.isArray(stations)) return [];
-  const out = new Set<string>();
-  for (const s of stations) {
-    const station = (s as { station?: unknown }).station;
-    if (typeof station === 'string') out.add(station);
-  }
-  return [...out].sort();
 }
 
 export async function localDaemonUp(base = localUrl()): Promise<boolean> {

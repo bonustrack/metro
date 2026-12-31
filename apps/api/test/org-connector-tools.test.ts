@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { connectors, connectorAgents } from '../src/db/schema.ts';
 import { orgConnectorStore } from '@metro-labs/connectors/db/connectors';
 import { declaredIcons, readToolListings } from '@metro-labs/connectors/db/connector-tools';

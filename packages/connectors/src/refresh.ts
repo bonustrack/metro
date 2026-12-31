@@ -1,4 +1,4 @@
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { OAuthInvalidGrant, refreshTokens } from '@metro-labs/http/connector-oauth';
 import type { AssignedConnector, ConnectorCaller, ConnectorDeliveryStore } from './db/connector-delivery.js';
 import type { ConnectorEdit, ConnectorRow } from './db/connectors.js';

@@ -25,12 +25,10 @@ function makeRelay(cap: Capture): InboundRelay {
   return new InboundRelay({
     mcp: fakeMcp as never,
     log: () => {},
-    getStations: () => new Set(['discord-bot']),
-    senderAllowed: () => true,
   });
 }
 
-const msg = (text: string): MetroEvent => msgOn('metro://discord-bot/acc/chan1', text, 'metro://discord-bot/acc/sender1');
+const msg = (text: string): MetroEvent => msgOn('metro://connector/agent000001/conn0000001', text);
 
 describe('channel reconnect backfill', () => {
   test('an event whose delivery fails is replayed (not lost) on reconnect', async () => {

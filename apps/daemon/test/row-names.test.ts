@@ -4,13 +4,10 @@ import { approvalAgentOf, approvalLinkOf, setApprovalAgent } from '../src/approv
 import { newAgentKey, type AgentKey } from '../src/connectors/agent-key.ts';
 import type { MetroApi } from '../src/connectors/metro-api.ts';
 import { rowNames, RowNamesWatch, stopRowNames, watchRowNames } from '../src/connectors/row-names.ts';
-import { setAgentMap } from '../src/agents/map.ts';
-import { approvalNotice } from '../src/mcp/permission-prompt.ts';
 import { waitFor } from './wait.ts';
 
 const ORG = 'org_01ROWNAMES0000000';
 const ROW = 'row00000001';
-const AGENT = 'local-agent-1';
 const ENROLLMENT = { server: ROW, organization: ORG, at: '2026-11-16T00:00:00.000Z' };
 
 interface Seen {
@@ -37,7 +34,7 @@ const api: MetroApi = {
 };
 
 const session = (current: AgentKey, extra: Record<string, unknown> = {}): Record<string, unknown> => ({ server: ROW, organization: ORG, keyId: current.keyId, enrolledAt: '2026-11-16T00:00:00.000Z', ...extra });
-const NAMED = { organizationSlug: 'stage-labs', agentSlug: 'emma', agentName: 'Emma' };
+const NAMED = { organizationSlug: 'stage-labs', agentSlug: 'emma' };
 const watch = (): RowNamesWatch => new RowNamesWatch({ owner: () => owner, key: () => key, api });
 const linkNow = (): string => {
   setApprovalAgent(() => approvalAgentOf(owner, key?.enrollment, rowNames()));
@@ -57,7 +54,6 @@ afterEach(() => {
 
 afterAll(() => {
   setApprovalAgent(() => ({ owner: null, agent: null }));
-  setAgentMap({}, {});
 });
 
 describe('the names of this agent on metro.box', () => {
@@ -75,17 +71,14 @@ describe('the names of this agent on metro.box', () => {
     expect(rowNames()).toEqual({ server: ROW, organization: ORG, ...NAMED });
   });
 
-  test('an older api.metro.box without them, and values that are not slugs or names, read as none', async () => {
+  test('an older api.metro.box without them, and values that are not slugs, read as none', async () => {
     key = enrolledKey();
     answer = (current) => ({ status: 200, body: session(current) });
     await watch().refresh();
-    expect(rowNames()).toEqual({ server: ROW, organization: ORG, organizationSlug: null, agentSlug: null, agentName: null });
-    answer = (current) => ({ status: 200, body: session(current, { organizationSlug: 'Stage Labs', agentSlug: 'settings', agentName: ' \n\u0007 ' }) });
+    expect(rowNames()).toEqual({ server: ROW, organization: ORG, organizationSlug: null, agentSlug: null });
+    answer = (current) => ({ status: 200, body: session(current, { organizationSlug: 'Stage Labs', agentSlug: 'settings' }) });
     await watch().refresh();
-    expect(rowNames()).toEqual({ server: ROW, organization: ORG, organizationSlug: null, agentSlug: null, agentName: null });
-    answer = (current) => ({ status: 200, body: session(current, { agentName: `Em\nma\u0007 ${'x'.repeat(300)}` }) });
-    await watch().refresh();
-    expect(rowNames()?.agentName).toBe(`Em ma ${'x'.repeat(114)}`);
+    expect(rowNames()).toEqual({ server: ROW, organization: ORG, organizationSlug: null, agentSlug: null });
   });
 
   test('a failure keeps the last answer and only logs once, an answer for another agent is not taken, and agent_key_missing clears them', async () => {
@@ -98,11 +91,11 @@ describe('the names of this agent on metro.box', () => {
       answer = () => ({ status: 503, body: { error: 'down for a moment' } });
       await failing.refresh();
       await failing.refresh();
-      expect(rowNames()?.agentName).toBe('Emma');
+      expect(rowNames()?.agentSlug).toBe('emma');
       expect(warnings).toHaveBeenCalledTimes(1);
-      answer = (current) => ({ status: 200, body: { ...session(current, { agentName: 'Mallory' }), server: 'row00000009' } });
+      answer = (current) => ({ status: 200, body: { ...session(current, { agentSlug: 'mallory' }), server: 'row00000009' } });
       await watch().refresh();
-      expect(rowNames()?.agentName).toBe('Emma');
+      expect(rowNames()?.agentSlug).toBe('emma');
       answer = () => ({ status: 401, body: { error: 'not enrolled', code: 'agent_key_missing' } });
       await watch().refresh();
       expect(rowNames()).toBeNull();
@@ -121,7 +114,7 @@ describe('the names of this agent on metro.box', () => {
   });
 });
 
-describe('the approval link and the chat text', () => {
+describe('the approval link', () => {
   test('the link uses the slugs of this row, and ids when they are unknown, belong to another row or another organization', async () => {
     expect(linkNow()).toBe(`https://metro.box/#/${ORG}/agents`);
     key = enrolledKey();
@@ -134,22 +127,5 @@ describe('the approval link and the chat text', () => {
     key = { ...key, enrollment: ENROLLMENT };
     owner = 'org_01SOMEONEELSE0000';
     expect(linkNow()).toBe('https://metro.box/#/org_01SOMEONEELSE0000/agents');
-  });
-
-  test('the chat names the agent as metro.box does, else by its local name, else "the agent"', async () => {
-    setAgentMap({ 'telegram-bot/tb1': AGENT }, { [AGENT]: 'Andy' });
-    key = enrolledKey();
-    answer = (current) => ({ status: 200, body: session(current, NAMED) });
-    await watch().refresh();
-    linkNow();
-    expect(approvalNotice('jkmnp', { tool: 'draft', place: 'Gmail (fabien@bonustrack.co)' })).toBe('Approval needed: Emma wants to run draft on Gmail (fabien@bonustrack.co).\nApprove or deny it on metro.box: https://metro.box/#/stage-labs/emma/approvals/jkmnp');
-    answer = (current) => ({ status: 200, body: session(current, { ...NAMED, agentName: 'n'.repeat(90) }) });
-    await watch().refresh();
-    expect(approvalNotice('jkmnp', { tool: 'draft' })).toStartWith(`Approval needed: ${'n'.repeat(59)}… wants to run draft.`);
-    answer = (current) => ({ status: 200, body: session(current) });
-    await watch().refresh();
-    expect(approvalNotice('jkmnp', { tool: 'draft' })).toBe(`Approval needed: Andy wants to run draft.\nApprove or deny it on metro.box: https://metro.box/#/${ORG}/${ROW}/approvals/jkmnp`);
-    setAgentMap({ 'telegram-bot/tb1': AGENT }, { [AGENT]: AGENT });
-    expect(approvalNotice('jkmnp', { tool: 'draft' })).toStartWith('Approval needed: the agent wants to run draft.');
   });
 });

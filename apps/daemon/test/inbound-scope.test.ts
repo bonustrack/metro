@@ -11,23 +11,23 @@ import { makeRelay, type Notif } from './relay-fixture.ts';
 import { settle } from './wait.ts';
 import { eventInScope } from '../src/agents/scope.ts';
 import { publishEvent } from '@metro-labs/core/events';
-import { setAgentMap } from '../src/agents/map.ts';
+import { setSoleAgent } from '../src/agents/load.ts';
 import { msgOn as inbound } from './mcp-probe.ts';
 
 const TONY = new Set(['agent000001']);
-const TONY_LINE = 'metro://whatsapp/a1-tony/111@lid';
-const STRAY_LINE = 'metro://whatsapp/a9-stray/222@lid';
+const TONY_LINE = 'metro://connector/agent000001/conn0000001';
+const STRAY_LINE = 'metro://connector/agent000009/conn0000001';
 
 beforeEach(() =>
-  setAgentMap({ 'whatsapp/a1-tony': 'agent000001' }, { ['agent000001']: 'Tony' }),
+  setSoleAgent({ id: 'agent000001', name: 'Tony' }),
 );
-afterAll(() => setAgentMap({}, {}));
+afterAll(() => setSoleAgent(null));
 
 function makeSession(stream: { attached: boolean }): {
   notifs: Notif[];
   channel: ChannelRelay;
 } {
-  const { relay, notifs } = makeRelay(['whatsapp']);
+  const { relay, notifs } = makeRelay();
   return {
     notifs,
     channel: new ChannelRelay({

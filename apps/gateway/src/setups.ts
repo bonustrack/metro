@@ -1,6 +1,6 @@
 import { WORKER_PREFIX, workerChoice } from '@metro-labs/core/worker-choice';
 import type { WorkerStart } from '@metro-labs/core/worker-choice';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import type { Database } from '@metro-labs/connectors/db/database';
 import { agentModelSetup } from '@metro-labs/connectors/db/model-delivery';
 import { connectionsOf, orgModelStore } from '@metro-labs/connectors/db/models';

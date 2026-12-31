@@ -1,7 +1,7 @@
 import type { ConnectorIcon } from '@metro-labs/core/brands';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { authHeaders, declaredAccount, INITIALIZE, mcpPost, resultOf, type ConnectorAuth } from './connector-mcp.js';
 import { ConnectorUnauthorized, refused } from './connector-url.js';
 import { declaresEvents, EVENT_NAME_RE, EVENTS_LIST, senderPointersOf, WEBHOOK_DELIVERY, type SenderPointers } from './mcp-events.js';

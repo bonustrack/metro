@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { Server } from 'node:http';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { Favicons } from '@metro-labs/connectors/favicons';
 import type { ConnectorIcon } from '@metro-labs/core/brands';
 import { handleIconRequest } from '../src/icons.ts';

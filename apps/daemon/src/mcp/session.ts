@@ -2,16 +2,13 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { InboundRelay } from '../channels/inbound.js';
 import { lastChat, noteLastChat } from '../channels/last-chat.js';
-import { forgetPromptsOf, isPromptHeld } from '../approvals/pending.js';
-import { approvalLinkOf } from '../approvals/link.js';
+import { forgetPromptsOf } from '../approvals/pending.js';
 import { ChannelRelay, type ReplayLedger } from '../channels/relay.js';
 import { errMsg } from '@metro-labs/core/log';
-import { allowlistForLine, lineReceives, senderPermitted } from '../agents/map.js';
-import { accountStationNames } from '../stations/registry.js';
 import { eventInScope } from '../agents/scope.js';
 import { MCP_INSTRUCTIONS } from './instructions.js';
 import { BoundedEventStore } from './event-store.js';
-import { linePosts, metroSend, registerPermissionRelay } from './permission-relay.js';
+import { registerPermissionRelay } from './permission-relay.js';
 import { registerToolHandlers, toolSchemaSignature } from './tool-dispatch.js';
 import { web, type RawGetSink } from './raw-get-stream.js';
 import { clientDiagnostic, diagnosticTag, type SessionDiagnostic } from './diagnostics.js';
@@ -22,16 +19,6 @@ export const channelLog = (...a: unknown[]): void => {
 };
 
 export const RUNNER_CLIENT = 'metro-sdk-runner';
-
-const getStations = (): Set<string> => new Set(accountStationNames());
-
-const senderAllowed = (from: string, line: string, verified?: boolean): boolean =>
-  senderPermitted(allowlistForLine(line), from, verified);
-
-async function pointToApproval(id: string, line: string): Promise<void> {
-  if (!isPromptHeld(id)) return;
-  await metroSend(line, `Approval ${id} is answered on metro.box, not in chat: ${approvalLinkOf(id)}`);
-}
 
 export function sessionTransport(
   id: string,
@@ -107,19 +94,11 @@ export class McpSession {
       deliver: (send): void => {
         this.deliverSchemaNotice(send, 'request');
       },
-    }, {
-      onSent: (id): void => {
-        this.relay.noteSent(id);
-      },
-      ...(this.computer === undefined ? {} : { computer: this.computer }),
-    });
+    }, this.computer === undefined ? {} : { computer: this.computer });
     this.relay = new InboundRelay({
       mcp: this.server,
       log: channelLog,
-      getStations,
-      senderAllowed,
-      pointToApproval,
-      lastChat: { line: lastChat(), note: noteLastChat, posts: (line) => lineReceives(line) && linePosts(line) },
+      lastChat: { line: lastChat(), note: noteLastChat },
     });
     registerPermissionRelay({
       mcp: this.server,

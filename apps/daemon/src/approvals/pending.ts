@@ -18,7 +18,7 @@ export interface PendingPrompt {
   preview: string;
   line: string | undefined;
   at: number;
-  origin?: 'mcp-server' | 'channel';
+  origin?: 'mcp-server' | 'video';
   requestedBy?: string;
   audience?: readonly string[];
   audienceFixed?: true;
@@ -45,7 +45,7 @@ interface Held extends PendingPrompt {
 const ANSWERED = {
   claude: 'approvals: a Claude Code permission prompt answered',
   'mcp-server': 'approvals: an mcp.metro.box approval answered',
-  channel: 'approvals: a channel approval answered',
+  video: 'approvals: a video approval answered',
 } as const;
 
 const PENDING_MAX = 500;

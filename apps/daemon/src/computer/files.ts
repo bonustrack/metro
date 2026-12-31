@@ -1,5 +1,5 @@
 import { join, resolve } from 'node:path';
-import type { ToolResult } from '@metro-labs/core/stations/types';
+import type { ToolResult } from '@metro-labs/core/tool';
 import { errMsg } from '@metro-labs/core/log';
 import { errResult, ok } from '../mcp/ctx.js';
 import type { ComputerHost } from './host.js';

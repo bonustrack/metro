@@ -13,9 +13,6 @@ const PLAIN_KEY_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 const CONTROL_RE = /[\p{Cc}\u2028\u2029]/u;
 const BREAK_RE = /\r\n?|[\n\u2028\u2029]/g;
 
-export const CONNECTOR_LINE_REFUSAL =
-  'metro: that line is a connector event, not a chat, so the messaging tools cannot use it. Act on the event with tool_search and tool_call on its connector (the `connector` of the event), from a worker.';
-
 const isText = (value: unknown): value is string => typeof value === 'string' && (value.length > SCALAR_MAX || value.search(BREAK_RE) >= 0);
 
 const isPlain = (value: unknown): boolean => value === null || typeof value === 'number' || typeof value === 'boolean' || (typeof value === 'string' && !CONTROL_RE.test(value));
@@ -108,15 +105,14 @@ export function connectorEvent(event: McpConnectorEvent, agentId: string, agentN
   };
 }
 
-export const isConnectorEvent = (ev: Record<string, unknown>): boolean =>
-  typeof ev.line === 'string' && Line.parseConnector(ev.line) !== null && ev.from === ev.line && isRecord(ev.event) && ev.event.type === 'system' && ev.event.source === SOURCE;
+export const isConnectorEvent = (ev: MetroEvent): boolean => Line.parseConnector(ev.line) !== null && ev.from === ev.line && ev.event?.source === SOURCE;
 
-export function connectorEventMeta(ev: Record<string, unknown>): Record<string, string> {
+export function connectorEventMeta(ev: MetroEvent): Record<string, string> {
   const meta = isRecord(ev.payload) && isRecord(ev.payload.meta) ? ev.payload.meta : {};
   return Object.fromEntries(Object.entries(meta).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
 }
 
-export function connectorEventChat(ev: Record<string, unknown>): string | null {
+export function connectorEventChat(ev: MetroEvent): string | null {
   const chat = isRecord(ev.payload) ? ev.payload.chat : undefined;
   return typeof chat === 'string' && Line.parseConnectorChat(chat) !== null ? chat : null;
 }

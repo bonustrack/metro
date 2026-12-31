@@ -1,7 +1,7 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { FORWARD_META, SKILL_FILE_TOOL, SKILL_TOOL } from '@metro-labs/core/skill-use';
-import type { ToolGroup } from '@metro-labs/core/stations/types';
+import type { ToolGroup } from '@metro-labs/core/tool';
 import { TOOL_CALL, TOOL_SEARCH } from '@metro-labs/http/mcp-server-protocol';
 import { mcpServerTools, type McpServerTool } from '@metro-labs/http/mcp-server-tools';
 import { CALL_TIMEOUT_MS, errorResult, LIST_TIMEOUT_MS, NOT_SET_UP, UNAVAILABLE, type ConnectorResult } from './answers.js';

@@ -1,5 +1,5 @@
 import { generateKeyPairSync, randomBytes, type KeyObject } from 'node:crypto';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { agentKeyId, rawPublicKey, signAgentRequest } from '@metro-labs/http/agent-signature';
 import { AgentAuth } from '@metro-labs/connectors/agent-auth';
 import { agentKeyStore, type AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';

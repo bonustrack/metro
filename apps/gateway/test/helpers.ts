@@ -1,4 +1,4 @@
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { generateKeyPairSync, randomBytes, randomInt } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { agentKeyId, rawPublicKey } from '@metro-labs/http/agent-signature';

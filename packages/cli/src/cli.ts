@@ -15,7 +15,7 @@ import { currentVersion } from './version.js';
 const USAGE = `metro: run your agent on this machine
 
   metro serve --public-url https://<address> [--port <n>] [--owner <organization id>]
-                  run the daemon: the agent, its channels and its connectors live in
+                  run the daemon: the agent and its connectors live in
                   ~/.metro/agents here, and it is published at the https address the
                   reverse proxy in front of this machine serves, which --public-url names
                   (required); the page at metro.box manages it through the

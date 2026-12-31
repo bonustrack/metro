@@ -1,13 +1,13 @@
 import type { MetroEvent } from '@metro-labs/core/events';
 import { log } from '@metro-labs/core/log';
 import { Line } from '@metro-labs/core/lines';
-import { agentIdForLine, lineReceives, soleAgent } from '../agents/map.js';
+import { soleAgent } from '../agents/load.js';
+import { eventInScope } from '../agents/scope.js';
 import { metroNotice } from '../channels/notice.js';
 
 export interface OwnerRoute {
   promptLine: (requestId: string) => string | undefined;
   knownLine: () => string | undefined;
-  live: () => boolean;
   publish: (event: MetroEvent) => void;
 }
 
@@ -19,19 +19,13 @@ export function connectOwnerRoute(next: OwnerRoute | undefined): void {
 
 export const ownerPromptLine = (requestId: string): string | undefined => route?.promptLine(requestId);
 
-const hasAgent = (line: string): boolean => {
-  const chat = Line.parseConnectorChat(line);
-  return chat === null ? agentIdForLine(line) !== undefined : chat.agentId === soleAgent()?.id;
-};
-
-const reachable = (line: string | undefined): line is string => line !== undefined && hasAgent(line) && lineReceives(line);
-
-const noticeLine = (preferred: string | undefined): string | undefined => [preferred, route?.knownLine()].find(reachable);
-
-export const canTellAgent = (preferred: string | undefined): boolean => route?.live() === true && noticeLine(preferred) !== undefined;
-
 export function tellAgent(text: string, preferred: string | undefined): void {
-  const line = noticeLine(preferred);
-  if (route === undefined || line === undefined) log.warn('approvals: no chat is known to tell the agent the answer');
-  else route.publish(metroNotice(line, text));
+  const agent = soleAgent();
+  if (route === undefined || agent === null) {
+    log.warn('approvals: no agent session is known to tell the answer to');
+    return;
+  }
+  const own = new Set([agent.id]);
+  const line = [preferred, route.knownLine()].find((known) => known !== undefined && eventInScope(own, known));
+  route.publish(metroNotice(line ?? Line.agent(agent.id), text));
 }

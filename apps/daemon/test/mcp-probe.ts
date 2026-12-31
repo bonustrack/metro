@@ -1,22 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import type { MetroEvent } from '@metro-labs/core/events';
-import { asLine, Line } from '@metro-labs/core/lines';
+import { Line } from '@metro-labs/core/lines';
+import { connectorEvent } from '../src/channels/connector-event.ts';
+import { metroNotice } from '../src/channels/notice.ts';
 
 export const RUNNER = 'metro-sdk-runner';
 
-export const msgOn = (line: string, text: string, from = `${line}/sender`, extra: Record<string, unknown> = {}): MetroEvent =>
-  ({
-    id: `id-${randomUUID()}`,
-    ts: new Date().toISOString(),
-    station: Line.station(line) ?? '',
-    line: asLine(line),
-    from: asLine(from),
-    to: asLine(line),
-    text,
-    messageId: `m-${randomUUID()}`,
-    event: { type: 'msg' },
-    ...extra,
-  }) as unknown as MetroEvent;
+export const CONNECTOR_ID = 'conn0000001';
+
+export const msgOn = (line: string, text: string): MetroEvent => metroNotice(line, text);
+
+export function chatEventOn(chatLine: string, text: string, sender = 'user 111'): MetroEvent {
+  const target = Line.parseConnectorChat(chatLine);
+  if (target === null) throw new Error(`${chatLine} is not a connector chat`);
+  return connectorEvent({ id: randomUUID(), eventId: randomUUID(), event: 'message.received', timestamp: new Date().toISOString(), connector: { id: target.connectorId, key: 'telegram', name: 'Telegram' }, data: { text }, sender, senderVerified: true, chat: target.chat }, target.agentId);
+}
 
 export const mcpHeaders = (sessionId?: string): Record<string, string> => ({
   'content-type': 'application/json',

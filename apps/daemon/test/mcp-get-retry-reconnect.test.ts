@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { createMetroMcp } from '../src/mcp/index.ts';
 import { setKeyMap } from '../src/agents/keys.ts';
-import { setAgentMap } from '../src/agents/map.ts';
+import { setSoleAgent } from '../src/agents/load.ts';
 import { publishEvent, type MetroEvent } from '@metro-labs/core/events';
 import { initSession, msgOn, openGet } from './mcp-probe.ts';
 import { serve, type Served } from './serve.ts';
@@ -10,11 +10,11 @@ import { settle, waitFor } from './wait.ts';
 
 const TOKEN = 'mk_test_agent_key';
 setKeyMap([{ key: TOKEN, agentId: 'agent000001' }]);
-beforeAll(() => setAgentMap({ 'discord-bot/acc': 'agent000001' }, { ['agent000001']: 'Tony' }));
-afterAll(() => setAgentMap({}, {}));
+beforeAll(() => setSoleAgent({ id: 'agent000001', name: 'Tony' }));
+afterAll(() => setSoleAgent(null));
 
 
-const msgEvent = (text: string): MetroEvent => msgOn('metro://discord-bot/acc/chan1', text, 'metro://discord-bot/acc/sender1');
+const msgEvent = (text: string): MetroEvent => msgOn('metro://connector/agent000001/conn0000001', text);
 
 interface Frame {
   id?: string;

@@ -2,7 +2,7 @@
   "name": "@metro-labs/daemon",
   "version": "0.1.0-beta.15",
   "private": true,
-  "description": "The metro daemon a user runs on their own machine with `metro serve`: the MCP server Claude Code connects to, the station subprocesses it supervises, the model gateway, and the signed-identity APIs the page at metro.box talks to.",
+  "description": "The metro daemon a user runs on their own machine with `metro serve`: the MCP server Claude Code connects to, the connector events and chats it delivers, the model gateway, and the signed-identity APIs the page at metro.box talks to.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -25,13 +25,6 @@
     "@metro-labs/core": "workspace:*",
     "@metro-labs/http": "workspace:*",
     "@metro-labs/inference": "workspace:*",
-    "@metro-labs/discord-bot": "workspace:*",
-    "@metro-labs/telegram": "workspace:*",
-    "@metro-labs/telegram-bot": "workspace:*",
-    "@metro-labs/threema": "workspace:*",
-    "@metro-labs/webhook": "workspace:*",
-    "@metro-labs/whatsapp": "workspace:*",
-    "@metro-labs/xmtp": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.12.0",
     "ws": "^8.18.0",
     "zod": "^3.23.8"

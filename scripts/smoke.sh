@@ -56,7 +56,6 @@ import { prepareRuntime } from '$ROOT/packages/cli/src/runtime-install.ts';
 const r = prepareRuntime({
   sources: '$ROOT/packages/cli/runtime',
   store: '$TMP/store',
-  agents: '$TMP/agents',
   log: (line) => process.stderr.write(line + '\n'),
 });
 process.stdout.write(r.entry);
@@ -64,8 +63,8 @@ TS
 ENTRY=$(bun "$TMP/prepare.ts")
 echo "   store entry: ${ENTRY#"$TMP/"} ($(ls "$TMP/store/node_modules" | wc -l | tr -d ' ') top-level packages)"
 P1=$(port)
-METRO_STATE_DIR="$TMP/state" METRO_AGENTS_DIR="$TMP/agents" METRO_TRAINS_DIR="$TMP/store/trains" \
-  METRO_RUNTIME_STORE="$TMP/store" METRO_RUNTIME_MANIFEST="$ROOT/packages/cli/runtime/stations.json" \
+METRO_STATE_DIR="$TMP/state" METRO_AGENTS_DIR="$TMP/agents" \
+  METRO_RUNTIME_STORE="$TMP/store" \
   METRO_WEBHOOK_PORT="$P1" METRO_HTTP_HOST=127.0.0.1 METRO_LOG_LEVEL=warn \
   bun --no-install "$ENTRY" >"$TMP/daemon.log" 2>&1 &
 PIDS+=("$!")

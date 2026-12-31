@@ -1,6 +1,6 @@
 import { generateKeyPairSync, randomBytes, type KeyObject } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { agentKeyId, rawPublicKey, signAgentRequest } from '@metro-labs/http/agent-signature';
 import { agentKeyStore, type AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';
 import type { Database } from '@metro-labs/connectors/db/database';

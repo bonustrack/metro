@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,26 +8,16 @@ const REPO = join(CLI, '..', '..');
 const OUT = join(CLI, 'runtime');
 const MODULES = join(OUT, 'node_modules', '@metro-labs');
 
-const CORE_SOURCES = [
+const SOURCES = [
   ['apps/daemon', 'daemon'],
   ['packages/core', 'core'],
   ['packages/http', 'http'],
   ['packages/inference', 'inference'],
 ];
-const STATION_SOURCES = [
-  ['packages/xmtp', 'xmtp'],
-  ['packages/telegram-bot', 'telegram-bot'],
-  ['packages/telegram', 'telegram'],
-  ['packages/discord-bot', 'discord-bot'],
-  ['packages/whatsapp', 'whatsapp'],
-  ['packages/threema', 'threema'],
-  ['packages/webhook', 'webhook'],
-];
-
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(MODULES, { recursive: true });
 
-for (const [from, name] of [...CORE_SOURCES, ...STATION_SOURCES]) {
+for (const [from, name] of SOURCES) {
   const src = join(REPO, from);
   const dest = join(MODULES, name);
   mkdirSync(dest, { recursive: true });
@@ -36,8 +25,6 @@ for (const [from, name] of [...CORE_SOURCES, ...STATION_SOURCES]) {
   cpSync(join(src, 'package.json'), join(dest, 'package.json'));
 }
 
-mkdirSync(join(OUT, 'trains'), { recursive: true });
-writeFileSync(join(OUT, 'trains', '.keep'), '');
 writeFileSync(join(OUT, 'server.ts'), "import './node_modules/@metro-labs/daemon/src/server.ts';\n");
 
 const { version } = JSON.parse(readFileSync(join(CLI, 'package.json'), 'utf8'));
@@ -52,29 +39,10 @@ const vendor = (from) => {
 };
 const manifest = {
   core: Object.fromEntries(
-    CORE_SOURCES.flatMap(([from]) => Object.entries(vendor(from))).sort(([a], [b]) => a.localeCompare(b)),
+    SOURCES.flatMap(([from]) => Object.entries(vendor(from))).sort(([a], [b]) => a.localeCompare(b)),
   ),
-  stations: Object.fromEntries(STATION_SOURCES.map(([from, name]) => [name, vendor(from)])),
+  stations: {},
 };
-const runtimeDependencies = new Set(
-  [manifest.core, ...Object.values(manifest.stations)].flatMap((deps) =>
-    Object.entries(deps).map(([name, version]) => `${name}@${version}`),
-  ),
-);
-const { patchedDependencies = {} } = JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8'));
-const patches = Object.fromEntries(
-  Object.entries(patchedDependencies)
-    .filter(([name]) => runtimeDependencies.has(name))
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([name, path]) => {
-      const content = readFileSync(join(REPO, path));
-      const target = `patches/${createHash('sha256').update(content).digest('hex')}.patch`;
-      mkdirSync(join(OUT, 'patches'), { recursive: true });
-      writeFileSync(join(OUT, target), content);
-      return [name, target];
-    }),
-);
-if (Object.keys(patches).length > 0) manifest.patchedDependencies = patches;
 writeFileSync(join(OUT, 'stations.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 
 const RUNNER = join(OUT, 'sdk-runner');

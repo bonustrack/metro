@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { log } from '@metro-labs/core/log';
-import type { FetchLike } from '@metro-labs/core/stations/oauth';
+import type { FetchLike } from '@metro-labs/core/oauth';
 import { claimPushes, PUSH_ATTEMPTS_MAX, PUSH_KEEP_MS, queuePush, type PushRequest } from '@metro-labs/connectors/db/push-outbox';
 import { dropPushTokens, pushTokensOf, registerPushDevice } from '../src/db/push-devices.ts';
 import { pushOutbox } from '../src/db/schema.ts';

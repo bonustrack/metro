@@ -8,20 +8,12 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { log } from '@metro-labs/core/log';
 import { ensureSecureDir } from '@metro-labs/core/secure-fs';
 
 export const STATE_DIR =
   process.env.METRO_STATE_DIR ?? join(homedir(), '.cache', 'metro');
 ensureSecureDir(STATE_DIR);
-
-
-export function trainsDir(): string {
-  const env = process.env.METRO_TRAINS_DIR?.trim();
-  if (env !== undefined && env !== '') return env;
-  return fileURLToPath(new URL('../../trains', import.meta.url));
-}
 
 function readLockPid(lockFile: string): number {
   try {
