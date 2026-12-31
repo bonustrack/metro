@@ -201,6 +201,7 @@ describe('an approval asked by mcp.metro.box', () => {
     setAnnouncedFile(file);
     expect(announcedLine('npqrs')).toBeUndefined();
     await rig.arrives('npqrs');
+    await waitFor(() => rig.says().length === 1);
     expect(rig.says()).toEqual([asked('npqrs', LINE, 'update_page')]);
   });
 
@@ -271,6 +272,7 @@ describe('an approval asked by mcp.metro.box', () => {
     expect(gaps[1]).toBeGreaterThanOrEqual(35);
     expect(gaps[2]).toBeGreaterThanOrEqual(75);
     await rig.arrives('ghkmn');
+    await waitFor(() => rig.says().length === 1);
     expect(rig.says()).toEqual([asked('ghkmn', LINE, 'update_page')]);
   });
 
