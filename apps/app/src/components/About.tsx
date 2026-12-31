@@ -9,6 +9,7 @@ import { TabRoot } from './shell/TabRoot.js';
 import { ErrorState } from './ui/ErrorState.js';
 import { Group, Groups } from './ui/Group.js';
 import { Item } from './ui/Item.js';
+import { isDevClient } from '../lib/app-kind.js';
 import { appUpdateAvailable, applyAppUpdate } from '../lib/app-update.js';
 import { currentBuild } from '../lib/build.js';
 import { apkUpdateAvailable, canCheckApk, installApk } from '../lib/dev-client.js';
@@ -80,6 +81,7 @@ function NativeUpdate(): ReactNode {
 }
 
 function AppUpdate(): ReactNode {
+  if (isDevClient()) return <Item title="Metro" subtitle="Open Updates in the Metro Dev launcher to choose a build." />;
   if (__DEV__ || !isEnabled) return <Item title="Metro" subtitle="Updates are not available in this build." />;
   if (Platform.OS === 'web') return <UpdateRow title="Metro" check={webUpdateAvailable} action="Reload" apply={() => reloadAsync()} failure="Could not reload Metro." />;
   return <NativeUpdate />;

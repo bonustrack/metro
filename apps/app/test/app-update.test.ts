@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 
 const scene = JSON.parse(process.env.TEST_SCENE);
+mock.module('expo-application', () => ({ applicationId: scene.devClient ? 'box.metro.dev' : 'box.metro' }));
 const calls = [];
 let listener = null;
 let removed = false;
@@ -31,9 +32,9 @@ for (const step of scene.steps) {
   await settle();
 }
 assert.deepEqual(calls, scene.calls);
-assert.equal(listener !== null, scene.enabled);
+assert.equal(listener !== null, scene.enabled && !scene.devClient);
 stop();
-assert.equal(removed, scene.enabled);
+assert.equal(removed, scene.enabled && !scene.devClient);
 `;
 
 interface Step {
@@ -42,6 +43,7 @@ interface Step {
 }
 
 interface Scene {
+  devClient?: boolean;
   enabled: boolean;
   available: boolean;
   isNew: boolean;
@@ -55,6 +57,7 @@ const open = (at: number): Step => ({ at, state: 'active' });
 const base: Scene = { enabled: true, available: true, isNew: true, steps: [], calls: [] };
 
 const scenes: Record<string, Partial<Scene>> = {
+  'Metro Dev cannot check even when Expo updates are enabled': { devClient: true, steps: [leave(MINUTE), open(10 * MINUTE)] },
   'a build without updates, like the dev client or the web, follows nothing': { enabled: false, steps: [leave(MINUTE), open(10 * MINUTE)] },
   'coming back soon after the start asks nothing': { steps: [leave(MINUTE), open(2 * MINUTE)] },
   'coming back five minutes after the last check downloads the update, and it is not applied while the person is there': { steps: [leave(MINUTE), open(6 * MINUTE), leave(7 * MINUTE), open(7 * MINUTE + 30_000)], calls: ['check', 'fetch'] },

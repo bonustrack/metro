@@ -42,6 +42,7 @@ test('About downloads on request, skips a pending download, and never restarts a
   run(`
     import assert from 'node:assert/strict';
     import { mock } from 'bun:test';
+    mock.module('expo-application', () => ({ applicationId: 'box.metro' }));
     mock.module('react-native', () => ({ AppState: {} }));
     const calls = [];
     let available = false;

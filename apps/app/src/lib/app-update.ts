@@ -1,5 +1,6 @@
 import { AppState, type AppStateStatus } from 'react-native';
 import { checkForUpdateAsync, fetchUpdateAsync, isEnabled, reloadAsync } from 'expo-updates';
+import { isDevClient } from './app-kind.js';
 import { logError } from './log.js';
 
 export const CHECK_EVERY_MS = 5 * 60_000;
@@ -39,7 +40,7 @@ function back(follow: Follow, now: number): void {
 }
 
 export function followAppUpdates(now: () => number = Date.now): () => void {
-  if (!isEnabled) return () => undefined;
+  if (!isEnabled || isDevClient()) return () => undefined;
   const follow: Follow = { ready: false, checkedAt: now(), leftAt: null };
   const watch = AppState.addEventListener('change', (state: AppStateStatus) => {
     if (state === 'active') back(follow, now());
