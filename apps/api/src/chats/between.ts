@@ -14,7 +14,7 @@ import { peopleOf } from '../db/chat-people.js';
 import { chatsOpenTo, messageOf, messagesOf, type ChatRow } from '../db/chats.js';
 import type { Database } from '../db/client.js';
 import { agentChat, type AgentChatsDeps } from './agent-chat.js';
-import { entryOf, writersOf } from './agent-history.js';
+import { entryOf, markIn, writersOf } from './agent-history.js';
 import { withTitles } from './links.js';
 import { memberAccess, messageView, openTitle, sealBody, senderOf, type ChatKeys } from './model.js';
 import { activitiesOf, bodyOf, keysOf } from './read.js';
@@ -88,9 +88,9 @@ async function read(deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown):
   const { row } = await targetOf(asking);
   const views = await withTitles(db, keys, { owner: row.owner, user: by }, (await messagesOf(db, row.id)).map((message) => messageView(keys, row.owner, message)));
   const people = new Map((await peopleOf(db, views.flatMap((view) => (view.author === null ? [] : [view.author])))).map((person) => [person.id, person]));
-  const names = await agentNames(db, row.owner, writersOf(views));
+  const reader = { agent, names: await agentNames(db, row.owner, writersOf(views)), ...(row.id === asking.chat.id ? markIn(row) : {}) };
   const all = views.flatMap((view) => {
-    const entry = entryOf(view, people, { agent, names });
+    const entry = entryOf(view, people, reader);
     return entry === null || entry.text === '' ? [] : [{ who: entry.name, text: entry.text, at: view.at }];
   });
   const said = all.slice(0, Math.max(0, all.length - skipOf(input.skip)));

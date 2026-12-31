@@ -63,12 +63,12 @@ export interface ChannelSender {
   reply: (to: Replying | null) => void;
 }
 
-export function useChannelSender(chat: string, { hostOf, face }: Directory): ChannelSender {
+export function useChannelSender(chat: Pick<Chat, 'id' | 'agent'>, { hostOf, face }: Directory): ChannelSender {
   const client = useQueryClient();
   const [replying, reply] = useState<Replying | null>(null);
   const post = async (text: string, files: readonly PickedFile[], repliesTo: string | null): Promise<void> => {
     const shown = outgoingMessage(activeAccount()?.user.id ?? null, text, files, Date.now());
-    await sendOutgoing(chat, shown, files, () => sendToChannel(client, chat, { text, files, repliesTo }, hostOf));
+    await sendOutgoing(chat.id, shown, files, () => sendToChannel(client, chat, { text, files, repliesTo }, hostOf));
   };
   const send = useStable(async (text: string, files: readonly PickedFile[] = []) => {
     const to = replying;

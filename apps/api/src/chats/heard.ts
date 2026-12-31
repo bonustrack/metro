@@ -1,4 +1,4 @@
-import { clip } from '@metro-labs/core/chat';
+import { clip, type ChatFile } from '@metro-labs/core/chat';
 import { askedNote, HEARD_CHARS_MAX, runNote, type Room } from '@metro-labs/core/chat-agents';
 import { ASIDE_TEXT_MAX, CHAT_ASIDES_MAX, HEARD_MAX, HEARD_TEXT_MAX, type ChatAside } from '@metro-labs/core/chat-mentions';
 import { agentNames, agentRowOf } from '../db/chat-agents.js';
@@ -6,7 +6,7 @@ import { peopleOf, type Person } from '../db/chat-people.js';
 import { lastAsked, unreadBy, type Span } from '../db/chat-runs.js';
 import { messageOf, type ChatRow, type MessageRow } from '../db/chats.js';
 import type { Database } from '../db/client.js';
-import { NO_NAME, said } from './agent-history.js';
+import { markIn, NO_NAME, said, type FileMark } from './agent-history.js';
 import { messageView, senderOf, type ChatKeys } from './model.js';
 
 const CONTEXT_BYTES_MAX = 24 * 1024;
@@ -30,19 +30,21 @@ async function namesOf(db: Database, row: ChatRow, rows: readonly MessageRow[]):
 
 const nameIn = (names: Names, agent: string | null | undefined): string => names.agents.get(agent ?? '') ?? NO_NAME;
 
-function wordsOf(text: string | null, files: readonly { name: string }[], max: number): string {
-  return [...(text === null || text.trim() === '' ? [] : [clip(text, max)]), ...files.map((file) => `[file: ${file.name}]`)].join('\n');
+const nameMark: FileMark = (file) => `[file: ${file.name}]`;
+
+function wordsOf(text: string | null, files: readonly ChatFile[], max: number, mark: FileMark = nameMark): string {
+  return [...(text === null || text.trim() === '' ? [] : [clip(text, max)]), ...files.map(mark)].join('\n');
 }
 
 type Said = ReturnType<typeof messageView>;
 
-const spoken = (row: MessageRow, view: Said): string =>
-  row.role === 'assistant' ? clip(said(view.reply?.parts ?? []), HEARD_TEXT_MAX) : wordsOf(view.text, view.files, row.role === 'aside' ? ASIDE_TEXT_MAX : HEARD_TEXT_MAX);
+const spoken = (row: MessageRow, view: Said, mark: FileMark | undefined): string =>
+  row.role === 'assistant' ? clip(said(view.reply?.parts ?? [], mark), HEARD_TEXT_MAX) : wordsOf(view.text, view.files, row.role === 'aside' ? ASIDE_TEXT_MAX : HEARD_TEXT_MAX, mark);
 
 function itemOf({ keys, row: chat }: Open, names: Names, row: MessageRow): ChatAside | null {
   const view = messageView(keys, chat.owner, row);
   const asked = Object.keys(row.asked ?? {});
-  const text = spoken(row, view);
+  const text = spoken(row, view, markIn(chat).mark);
   if (text === '') return null;
   if (row.role === 'assistant' || view.via !== undefined) return { name: nameIn(names, row.agent ?? asked[0]), email: null, text, kind: 'agent' };
   const person = { ...senderOf(names.people.get(row.author ?? '')), text };

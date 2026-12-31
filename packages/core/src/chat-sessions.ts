@@ -12,6 +12,13 @@ export const SESSION_READ_MAX = 30;
 export const SESSION_SENDS_PER_HOUR = 20;
 export const SESSION_HOPS_MAX = 6;
 
+const KB = 1024;
+const MB = KB * KB;
+const sizeText = (bytes: number): string => (bytes >= MB ? `${(bytes / MB).toFixed(1)} MB` : `${String(Math.max(1, Math.round(bytes / KB)))} KB`);
+
+export const sharedFileText = ({ id, name, size }: { id: string; name: string; size: number }): string =>
+  `[file: "${name}", ${sizeText(size)}. To open it, call ${SESSION_READ_TOOL} with chat "${OWN_CHAT}" and file "${id}"]`;
+
 const attribute = (value: string): string => value.replace(/[\r\n]+/g, ' ').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export interface SessionMessage {

@@ -10,6 +10,7 @@ import { APPROVAL_ID_RE } from '@metro-labs/http/approval-rules';
 import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-http';
 import { textDigest, type ChatTicket } from '@metro-labs/http/chat-ticket';
 import type { Browsers } from '../browser/browsers.js';
+import type { FilePulls } from './file-pulls.js';
 import type { ChatFiles } from './files.js';
 import { ephemeralHistoryOf } from './ephemeral.js';
 import type { ChatGate } from './tickets.js';
@@ -29,6 +30,7 @@ export interface ChatApiDeps {
   gate: ChatGate;
   turns: ChatTurns;
   files: ChatFiles;
+  pulls?: Pick<FilePulls, 'get'>;
   browsers?: Browsers;
   waitMs?: number;
   streams?: ChatStreams;

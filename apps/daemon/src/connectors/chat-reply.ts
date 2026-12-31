@@ -14,6 +14,7 @@ const TAGS_PATH = '/api/agents/chats/tags';
 const WORKERS_PATH = '/api/agents/chats/workers';
 const WORKER_PATH = '/api/agents/chats/worker';
 const WORKER_BYTES_MAX = 300 * 1024;
+const FILE_PATH = '/api/agents/chats/file';
 const SESSIONS_PATH = '/api/agents/chats/sessions';
 const SESSIONS_ANSWER_MAX = 1024 * 1024;
 const TIMEOUT_MS = 30_000;
@@ -64,6 +65,11 @@ export async function postChatWorker(saved: WorkerSaved, api: MetroApi = METRO_A
 export function postChatSessions(act: 'list' | 'read' | 'send', body: Record<string, unknown>, api: MetroApi = METRO_API, key: AgentKey | null = readAgentKey()): Promise<Record<string, unknown>> {
   if (key === null) return Promise.reject(new ApiError('This server is not linked to metro.box yet, so this chat can reach no other chat.', 409));
   return agentCall(api, key, `${SESSIONS_PATH}/${act}`, body, { timeoutMs: TIMEOUT_MS, answerMax: SESSIONS_ANSWER_MAX });
+}
+
+export function askChatFile(chat: string, file: string, api: MetroApi = METRO_API, key: AgentKey | null = readAgentKey()): Promise<Record<string, unknown>> {
+  if (key === null) return Promise.reject(new ApiError('This server is not linked to metro.box yet, so it cannot ask for a file.', 409));
+  return agentCall(api, key, FILE_PATH, { chat, file }, { timeoutMs: TIMEOUT_MS });
 }
 
 export const enrolledServer = (key: AgentKey | null = readAgentKey()): string | null => key?.enrollment?.server ?? null;

@@ -1,4 +1,5 @@
-import type { ChatPart } from '@metro-labs/core/chat';
+import type { ChatFile, ChatPart } from '@metro-labs/core/chat';
+import { sharedFileText } from '@metro-labs/core/chat-sessions';
 import { parseId } from '@metro-labs/core/ids';
 import { agentNames } from '../db/chat-agents.js';
 import { peopleOf, type Person } from '../db/chat-people.js';
@@ -36,8 +37,12 @@ export const writersOf = (views: readonly MessageView[]): string[] => views.flat
 
 const clipped = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
 
-export const said = (parts: readonly ChatPart[]): string =>
-  parts.flatMap((part) => (part.type === 'text' && part.note !== true && part.text.trim() !== '' ? [part.text.trim()] : part.type === 'file' ? [`[file: "${part.file.name}"]`] : [])).join('\n\n');
+export type FileMark = (file: ChatFile) => string;
+
+const nameMark: FileMark = (file) => `[file: "${file.name}"]`;
+
+export const said = (parts: readonly ChatPart[], mark: FileMark = nameMark): string =>
+  parts.flatMap((part) => (part.type === 'text' && part.note !== true && part.text.trim() !== '' ? [part.text.trim()] : part.type === 'file' ? [mark(part.file)] : [])).join('\n\n');
 
 const callsOf = (parts: readonly ChatPart[]): ToolCall[] =>
   parts
@@ -47,7 +52,10 @@ const callsOf = (parts: readonly ChatPart[]): ToolCall[] =>
 export interface Reader {
   agent: string;
   names: ReadonlyMap<string, string>;
+  mark?: FileMark;
 }
+
+export const markIn = (chat: Pick<ChatRow, 'agents'>): { mark?: FileMark } => (chat.agents.length > 1 ? { mark: sharedFileText } : {});
 
 const otherAgent = ({ agent, names }: Reader, writer: string | undefined): string | null => (writer === undefined || writer === agent ? null : (names.get(writer) ?? NO_NAME));
 
@@ -58,14 +66,16 @@ const speakerOf = (view: MessageView, people: ReadonlyMap<string, Person>, reade
   return sender === null ? `You, from another chat of yours, for ${name}` : `${sender}, from another chat, for ${name}`;
 };
 
+function personEntry(view: MessageView, people: ReadonlyMap<string, Person>, reader: Reader): HistoryEntry | null {
+  const files = view.files.map(reader.mark ?? nameMark);
+  const text = [view.text ?? '', ...files].filter((line) => line.trim() !== '').join('\n');
+  return text === '' ? null : { role: 'person', name: speakerOf(view, people, reader), text: clipped(text, TEXT_MAX), tools: [], calls: [] };
+}
+
 export function entryOf(view: MessageView, people: ReadonlyMap<string, Person>, reader: Reader): HistoryEntry | null {
-  if (view.role === 'user' && view.aside !== true) {
-    const files = view.files.map((file) => `[file: "${file.name}"]`);
-    const text = [view.text ?? '', ...files].filter((line) => line.trim() !== '').join('\n');
-    return text === '' ? null : { role: 'person', name: speakerOf(view, people, reader), text: clipped(text, TEXT_MAX), tools: [], calls: [] };
-  }
+  if (view.role === 'user' && view.aside !== true) return personEntry(view, people, reader);
   if (view.role !== 'assistant' || view.reply === null) return null;
-  const text = said(view.reply.parts);
+  const text = said(view.reply.parts, reader.mark);
   const other = otherAgent(reader, view.agent);
   const calls = other === null ? callsOf(view.reply.parts) : [];
   return text === '' && calls.length === 0 ? null : { role: 'agent', name: other, text: clipped(text, TEXT_MAX), tools: calls.map((call) => call.name), calls };
@@ -103,7 +113,7 @@ export async function chatHistory(deps: ChatsDeps, chat: ChatRow, agent: string,
   const keys = keysOf(deps);
   const views = earlier.map((row) => messageView(keys, chat.owner, row));
   const people = new Map((await peopleOf(db, views.flatMap((view) => (view.author === null ? [] : [view.author])))).map((person) => [person.id, person]));
-  const reader = { agent, names: await agentNames(db, chat.owner, writersOf(views)) };
+  const reader = { agent, names: await agentNames(db, chat.owner, writersOf(views)), ...markIn(chat) };
   const entries = views.map((view) => entryOf(view, people, reader));
   const history = budgeted(entries.filter((entry): entry is HistoryEntry => entry !== null));
   const missed = from === null ? undefined : missedOf(earlier, entries, from, before);

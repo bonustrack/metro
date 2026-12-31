@@ -48,6 +48,7 @@ import { applyLocalOwner } from './local-owner.js';
 import { installBearerSessions } from '../routes/bearer.js';
 import { bearerSession, type KeySource } from '@metro-labs/http/user-token';
 import type { ChatApiDeps } from '../chat/api.js';
+import { FilePulls } from '../chat/file-pulls.js';
 import { ChatFiles, startChatFileReaper } from '../chat/files.js';
 import { ChatGate } from '../chat/tickets.js';
 import { ChatSessions } from '../chat/sessions.js';
@@ -56,7 +57,7 @@ import { setStreamEnded } from '../chat/stream-ended.js';
 import { ChatTurns } from '../chat/turns.js';
 import { WorkersReport } from '../chat/workers-report.js';
 import { signalChatTurn, spawnChatTurn } from '../claude/chat-process.js';
-import { chatGone, enrolledServer, postChatFollowUp, postChatReply, postChatRun, postChatTags, postChatTitle, postChatWorkers, postLimited, replyRefused } from '../connectors/chat-reply.js';
+import { askChatFile, chatGone, enrolledServer, postChatFollowUp, postChatReply, postChatRun, postChatTags, postChatTitle, postChatWorkers, postLimited, replyRefused } from '../connectors/chat-reply.js';
 import { ensureLocalAgent, localOwner } from '../agents/file-admin.js';
 import { ensureRunnerKey } from '../agents/runner-key.js';
 import { runnerSpawner, runtimeSetupFor } from '../chat/runner-setup.js';
@@ -108,6 +109,8 @@ const chatSessionCalls = chatSessionStore(METRO_API, () => readAgentKey());
 const chatSessions = new ChatSessions(chatSessionCalls);
 const chatFiles = new ChatFiles(() => (agentUserMissing() ? null : join(claudeHome() ?? homedir(), 'chat-files')));
 
+const filePulls = new FilePulls({ files: chatFiles, ask: (chat, file) => askChatFile(chat, file) });
+
 const chatWorkers = new WorkersReport((chat, running) => postChatWorkers(chat, running));
 let liveJobs: (stream: string) => number = () => 0;
 const runner = runnerSpawner(() => sessionPlaces.root());
@@ -127,7 +130,7 @@ setVideoHost({
   enqueue: (target, key, ticket) => videos.enqueue(target, key, ticket),
 });
 installWorkers(chatTurns, workerPool, runner);
-const browsers = installChatTools(chatTurns, chatFiles);
+const browsers = installChatTools(chatTurns, chatFiles, filePulls);
 
 function chatApi(keys: KeySource): ChatApiDeps {
   return {
@@ -135,6 +138,7 @@ function chatApi(keys: KeySource): ChatApiDeps {
     turns: chatTurns,
     browsers,
     files: chatFiles,
+    pulls: filePulls,
   };
 }
 

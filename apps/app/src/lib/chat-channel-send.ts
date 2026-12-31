@@ -1,8 +1,10 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { HttpError } from '@metro-labs/client/api/client';
-import { postChatMessage, stopChat, type ChatMessage } from '@metro-labs/client/api/chats';
-import { fileInputOf, type PickedFile } from './chat-files.js';
+import { postChatMessage, stopChat, type Chat, type ChatMessage } from '@metro-labs/client/api/chats';
+import { uploadChatFile } from '@metro-labs/client/api/chat-files';
+import { fileInputOf, pairFiles, type PickedFile } from './chat-files.js';
 import { handSent } from './chat-handover.js';
+import { holdFiles, uploadAll } from './chat-uploads.js';
 import { holdSent, refreshChat, refreshChats, showSent } from './chat-queries.js';
 import { releaseUnread } from './kept-unread.js';
 import { logError } from './log.js';
@@ -15,9 +17,15 @@ export interface ChannelText {
   repliesTo?: string | null;
 }
 
-export async function sendToChannel(client: QueryClient, id: string, { text, files = [], repliesTo = null }: ChannelText, hostOf: HostOf): Promise<ChatMessage> {
+function shareFiles(host: string | null, message: ChatMessage, picked: readonly PickedFile[], ticket: string): void {
+  if (host === null || message.files.length === 0) return;
+  holdFiles(message.id, pairFiles(message.files, picked));
+  uploadAll(message.id, message.files, (file, body) => uploadChatFile(host, message.id, file.id, ticket, body)).catch(logError('chat file upload'));
+}
+
+export async function sendToChannel(client: QueryClient, { id, agent: keeper }: Pick<Chat, 'id' | 'agent'>, { text, files = [], repliesTo = null }: ChannelText, hostOf: HostOf): Promise<ChatMessage> {
   releaseUnread(id);
-  const { message, sends } = await postChatMessage(id, text, files.map(fileInputOf), null, repliesTo).catch((err: unknown) => {
+  const { message, ticket: upload, sends } = await postChatMessage(id, text, files.map(fileInputOf), null, repliesTo).catch((err: unknown) => {
     if (err instanceof HttpError && err.status === 409) refreshChat(client, id).catch(logError('chat refresh'));
     throw err;
   });
@@ -27,6 +35,7 @@ export async function sendToChannel(client: QueryClient, id: string, { text, fil
     holdSent(message, ticket, text, files, context, agent);
     handSent(host, id, message.id, false, agent);
   }
+  if (sends.length === 0) shareFiles(hostOf(keeper), message, files, upload);
   await showSent(client, id, message);
   refreshChats(client).catch(logError('chat list'));
   return message;

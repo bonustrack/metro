@@ -67,7 +67,7 @@ export function useChannel(page: ChatPage, directory: Directory): Channel {
   const several = isChannel(chat);
   const reads = chat.access === 'read';
   const client = useQueryClient();
-  const sender = useChannelSender(chat.id, directory);
+  const sender = useChannelSender(chat, directory);
   const { say, send, reply } = sender;
   const seat = useMemo(() => (several ? { agent: chat.agent, say: (text: string) => say(chat.agent, text) } : NO_SEAT), [several, chat.agent, say]);
   const host = directory.hostOf(chat.agent);

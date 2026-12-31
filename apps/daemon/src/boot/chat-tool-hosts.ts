@@ -1,6 +1,7 @@
 import { ApiError } from '@metro-labs/http/api-error';
 import { deliverBetween } from '../chat/between.js';
-import type { ChatFiles } from '../chat/files.js';
+import type { FilePulls } from '../chat/file-pulls.js';
+import { CHAT_ID_RE, type ChatFiles } from '../chat/files.js';
 import type { ChatTurns } from '../chat/turns.js';
 import { Browsers } from '../browser/browsers.js';
 import { setBrowserHost } from '../mcp/browser-tool.js';
@@ -10,7 +11,7 @@ import { setSessionToolsHost } from '../mcp/session-tools.js';
 
 const kept = <T>(turns: ChatTurns, chat: string, refusal: string, step: () => Promise<T>): Promise<T> => (turns.isEphemeral(chat) ? Promise.reject(new ApiError(refusal, 403)) : step());
 
-export function installChatTools(turns: ChatTurns, files: ChatFiles): Browsers {
+export function installChatTools(turns: ChatTurns, files: ChatFiles, pulls: FilePulls): Browsers {
   const browsers = new Browsers({ show: turns.browser, allowed: browserAllowed });
   const chatOf = (stream: string): string | null => {
     const chat = turns.chatOfStream(stream);
@@ -34,6 +35,7 @@ export function installChatTools(turns: ChatTurns, files: ChatFiles): Browsers {
   setSessionToolsHost({
     chatOf,
     call: postChatSessions,
+    file: async (chat, id) => (CHAT_ID_RE.test(id) ? ((await pulls.get(chat, id))?.path ?? null) : null),
     deliver: (sent, by, text) => deliverBetween(turns, sent, by, text),
   });
   return browsers;
