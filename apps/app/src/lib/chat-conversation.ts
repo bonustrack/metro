@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { HttpError } from '@metro-labs/client/api/client';
 import { decideApproval } from '@metro-labs/client/api/approvals';
 import { answerLive, answerTurn, type LivePost } from '@metro-labs/client/api/chat-turns';
@@ -43,14 +43,30 @@ const decisionOf = (allow: boolean, answers: ChatAnswers | undefined): ChatDecis
 
 const pendingOf = (message: ChatMessage | null): Pending | null => (message === null ? null : { id: message.id, at: message.at });
 
+export interface Decision {
+  approval: string;
+  allow: boolean;
+  quote?: string;
+}
+
+export async function decideOn(client: QueryClient, host: string | null, { approval, allow, quote }: Decision, goOn: (text: string) => Promise<unknown>): Promise<string> {
+  if (host === null) throw new Error('This agent cannot chat yet.');
+  await decideApproval(approval, allow ? 'allow' : 'deny', baseFromSegment(host), quote);
+  refreshApprovals(client, host).catch(logError('chat approvals'));
+  if (!allow) return decidedWords(false, null);
+  return goOn(`I approved it (${approval}). Go on.`).then(
+    () => decidedWords(true, null),
+    (err: unknown) => decidedWords(true, queryError(err, 'metro.box did not answer')),
+  );
+}
+
 const readOnly = (): Promise<never> => Promise.reject(new Error(READ_ONLY));
 
 const READ_ONLY_ACTIONS: ChatActions = { send: readOnly, decide: readOnly, answer: readOnly, answerPost: readOnly, retry: readOnly };
 
-function useChatActions(page: ChatPage, host: string | null, waiting: Waiting, live: LiveTurn, again: () => void, reads: boolean, seat?: Seat): ChatActions {
+function useChatActions(page: ChatPage, host: string | null, waiting: Waiting, live: LiveTurn, again: () => void, reads: boolean, { agent, say }: Partial<Seat>): ChatActions {
   const client = useQueryClient();
   const { chat } = page;
-  const agent = seat?.agent;
   const renew = (): Promise<string> => viewTicket(chat.id, agent);
   const { target, run, queue } = waiting;
   const send = async (text: string, files: readonly PickedFile[] = [], model: SentModel | null = null): Promise<void> => {
@@ -58,21 +74,12 @@ function useChatActions(page: ChatPage, host: string | null, waiting: Waiting, l
     const shown = outgoingMessage(activeAccount()?.user.id ?? null, text, files, Date.now(), model);
     await sendOutgoing(chat.id, shown, files, () => sendChatMessage(client, host, chat.id, text, files, model));
   };
-  const decide = async (approval: string, allow: boolean, quote?: string): Promise<string> => {
-    if (host === null) throw new Error('This agent cannot chat yet.');
-    await decideApproval(approval, allow ? 'allow' : 'deny', baseFromSegment(host), quote);
-    refreshApprovals(client, host).catch(logError('chat approvals'));
-    if (!allow) return decidedWords(false, null);
-    const goOn = `I approved it (${approval}). Go on.`;
-    if (target !== null && replyHolds(live)) {
+  const decide = (approval: string, allow: boolean, quote?: string): Promise<string> =>
+    decideOn(client, host, { approval, allow, quote }, (goOn) => {
+      if (target === null || !replyHolds(live)) return (say ?? send)(goOn);
       holdGoOn(heldAs(target.id, agent), goOn);
-      return decidedWords(true, null);
-    }
-    return (seat?.say ?? send)(goOn).then(
-      () => decidedWords(true, null),
-      (err: unknown) => decidedWords(true, queryError(err, 'metro.box did not answer')),
-    );
-  };
+      return Promise.resolve();
+    });
   const answer = async (approval: string, allow: boolean, answers?: ChatAnswers): Promise<void> => {
     if (host === null || target === null) throw new Error('This reply is over.');
     await withFreshTicket(page.ticket, renew, (ticket) => answerTurn(host, target.id, ticket, approval, decisionOf(allow, answers)));
@@ -171,8 +178,8 @@ const workersOf = (page: ChatPage, watched: boolean, turn: LiveTurn, live: ChatL
 const nowAfterOf = (later: readonly string[], live: LiveTurn, writes: boolean, watched: boolean, status: ServerStatus | undefined, agent?: string): string | null =>
   nowTarget(later, live, writes && watched && nowAllowed(status), agent);
 
-export function useConversation(page: ChatPage, host: string | null, reads: boolean, seat?: Seat): Conversation {
-  const agent = seat?.agent;
+export function useConversation(page: ChatPage, host: string | null, reads: boolean, seat: Partial<Seat>): Conversation {
+  const { agent } = seat;
   const status = useBoxStatus(host);
   const queue = queueAllowed(status);
   const ticket = ticketOf(page, reads);

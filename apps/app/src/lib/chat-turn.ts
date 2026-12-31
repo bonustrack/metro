@@ -281,6 +281,10 @@ export interface LiveReply {
   stop: () => void;
 }
 
+export const NO_SEAT: Partial<Seat> = {};
+
+const NOTHING: { id: string | null; at: number } = { id: null, at: 0 };
+
 interface Shown {
   key: string;
   live: LiveTurn;
@@ -290,7 +294,7 @@ const turnKey = (host: string | null, message: string | null, at: number, attemp
 
 const watchingOf = (reads: boolean, host: string): Pick<WatchOptions, 'api' | 'onRefused'> => (reads ? { api: WATCH_API, onRefused: () => { refuseWatch(host); } } : { api: TURN_API });
 
-export function useLiveTurn(host: string | null, chat: string, pending: Pending | null, ticket: string, attempt: number, streams = false, reads = false, seat?: Seat): LiveReply {
+export function useLiveTurn(host: string | null, chat: string, pending: Pending | null, ticket: string, attempt: number, streams: boolean, reads: boolean, { agent, say: sayAs }: Partial<Seat>): LiveReply {
   const client = useQueryClient();
   const [shown, setShown] = useState<Shown | null>(null);
   const [stopping, setStopping] = useState(false);
@@ -300,11 +304,9 @@ export function useLiveTurn(host: string | null, chat: string, pending: Pending 
   current.current = ticket;
   const streaming = useRef(streams);
   streaming.current = streams;
-  const agent = seat?.agent;
-  const say = useRef(seat?.say);
-  say.current = seat?.say;
-  const message = pending?.id ?? null;
-  const at = pending?.at ?? 0;
+  const say = useRef(sayAs);
+  say.current = sayAs;
+  const { id: message, at } = pending ?? NOTHING;
   const key = turnKey(host, message, at, attempt, reads);
   useEffect(() => {
     setStopping(false);

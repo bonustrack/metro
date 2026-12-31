@@ -57,7 +57,7 @@ import { useLinkedMessage } from '../../lib/use-linked-message.js';
 import { useStable } from '../../lib/use-stable.js';
 import { chatTokens, latestWorkerParts, modelNames, modelProviders } from '../../lib/chat-workers.js';
 import { answeredReplies, type AnsweredBy } from '../../lib/chat-answered.js';
-import { dockState, type LiveTurn } from '../../lib/chat-turn.js';
+import { NO_SEAT, dockState, type LiveTurn } from '../../lib/chat-turn.js';
 import { mentionChoices, type MentionChoice } from '../../lib/mention-menu.js';
 import { useSiblingChats } from '../../lib/chat-link-choices.js';
 import { MentionPeopleContext } from '../../lib/mention-people.js';
@@ -283,7 +283,7 @@ function useTalk(page: Page, server: Server | undefined): { talk: Conversation; 
   const reads = page.chat.access === 'read';
   const box = boxOf(server);
   const watching = useWatching(reads ? box : null, page.watch);
-  return { talk: useConversation(page, reads ? watching.host : box, reads), waiting: watching.waiting };
+  return { talk: useConversation(page, reads ? watching.host : box, reads, NO_SEAT), waiting: watching.waiting };
 }
 
 const gateOf = (chat: Chat, server: Server | undefined, status: Conversation['status']): ChatGate => (chat.access === 'read' ? READ_ONLY : chatGate(server, status));
