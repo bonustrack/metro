@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["PhonePageModule"]
+  },
+  "android": {
+    "modules": ["box.metro.phonepage.PhonePageModule"]
+  }
+}

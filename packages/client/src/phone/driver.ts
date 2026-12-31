@@ -239,7 +239,7 @@ export class Driver {
       const after = await this.call('measure', { marks: false });
       if (after.doc !== before.doc || tab.host !== host) throw new Moved();
       if (!sameBoxes(after.secrets, before.secrets) || !sameBoxes([{ ...after.view, x: after.view.left, y: after.view.top }], [{ ...view, x: view.left, y: view.top }])) continue;
-      const { image, width, height } = checked(picture, before.content);
+      const { image, width, height } = checked(picture, region === WHOLE && before.content);
       const shot = this.phone.shots.add({ tab: tab.id, page: { doc: before.doc, time: before.time, view }, region, width, height });
       const covered = before.secrets.length > 0 ? '\nPassword, code, card and payment fields are covered in the picture.' : '';
       const list = before.marks.map(({ text }) => `\n${text}`).join('');

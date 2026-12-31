@@ -76,11 +76,11 @@ describe.skipIf(!hasChromium)('the phone browser on real pages', () => {
     expect(await ok({ action: 'click', shot: shotOf(shot.text), ...at(50, 50) })).toContain('Missed');
     const to = at(200, 60);
     expect(await ok({ action: 'drag', shot: shotOf(shot.text), ...at(50, 50), toX: to.x, toY: to.y })).toContain('+ Dragged');
+    rig.blank = true;
     const close = await run({ action: 'zoom', shot: shotOf(shot.text), ...at(200, 200), width: 120, height: 120 });
     expect(await ok({ action: 'click', shot: shotOf(close.text), x: 40, y: 40 })).toContain('Hit the square');
     await open('/form');
     expect(await no({ action: 'click', shot: shotOf(shot.text), x: 10, y: 10 })).toContain('Take a new one');
-    rig.blank = true;
     expect(await no({ action: 'screenshot' })).toContain('empty picture');
   });
 
@@ -165,6 +165,8 @@ describe.skipIf(!hasChromium)('the phone browser on real pages', () => {
     for (const url of ['http://127.0.0.1/', 'http://user:pw@shop.example.com/', 'http://10.0.0.1/', 'http://box.local/']) expect(await no({ action: 'open', url })).toContain('Only public http and https pages');
     expect(rig.phone.mayLoad('t1', 'intent://x#Intent;end', true)).toBe(false);
     expect(await ok({ action: 'snapshot' })).toContain('blocked a link to intent://x');
+    rig.phone.blocked('t1');
+    expect(await ok({ action: 'snapshot' })).toContain('blocked a download');
   });
 
   test('wait for text, long press, scroll and find answer in one call each', async () => {

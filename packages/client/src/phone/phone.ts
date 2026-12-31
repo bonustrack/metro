@@ -19,6 +19,7 @@ export interface TabView {
   url: string;
   host: string;
   loading: boolean;
+  error: string;
   asleep: boolean;
   visit: { url: string; count: number };
 }
@@ -74,7 +75,7 @@ export class Phone {
   };
 
   private show(change: Partial<PhoneView> = {}): void {
-    const tabs = this.tabs.map(({ id, title, url, host, loading, asleep, visit }) => ({ id, title, url, host, loading, asleep, visit }));
+    const tabs = this.tabs.map(({ id, title, url, host, loading, error, asleep, visit }) => ({ id, title, url, host, loading, error, asleep, visit }));
     this.view = { ...this.view, ...change, tabs, active: this.active?.id ?? '' };
     for (const listener of this.listeners) listener();
   }
@@ -162,6 +163,10 @@ export class Phone {
     return tab;
   }
 
+  reload(id: string): void {
+    this.on(id, (tab) => { tab.load(tab.url === '' ? tab.visit.url : tab.url).catch(() => undefined); });
+  }
+
   close(id: string): boolean {
     const tab = this.tabs.find((one) => one.id === id);
     if (tab === undefined) return false;
@@ -214,6 +219,10 @@ export class Phone {
 
   refused(id: string, status: number): void {
     this.on(id, (tab) => { tab.note(`The site answered with status ${String(status)}.`); });
+  }
+
+  blocked(id: string): void {
+    this.on(id, (tab) => { tab.note('The phone blocked a download: files cannot be saved from here.'); });
   }
 
   message(id: string, data: string, from: string): void {

@@ -54,6 +54,7 @@ import type { FeedPlace } from '../../lib/chat-place.js';
 import { useEarlierMessages } from '../../lib/use-earlier-messages.js';
 import { useFeedPlace } from '../../lib/use-feed-place.js';
 import { useLinkedMessage } from '../../lib/use-linked-message.js';
+import { phoneOpener } from '../../lib/phone-browser.js';
 import { useStable } from '../../lib/use-stable.js';
 import { chatTokens, latestWorkerParts, modelNames, modelProviders } from '../../lib/chat-workers.js';
 import { answeredReplies, type AnsweredBy } from '../../lib/chat-answered.js';
@@ -325,7 +326,7 @@ function Conversation({ page, server, worker: asked, message, fetching }: Conver
   const { state: linkState, lit } = useLinkedMessage({ message, worker: asked }, earlier, fetching, pick);
   const links = useMemo(() => ({ chat: chat.id, lit }), [chat.id, lit]);
   useStickToBottom(chatView(chat.id, worker), feedChange(talk), worker === undefined ? place : null);
-  const top = (inWorker: boolean, open: boolean, onSide: () => void): ReactNode => <TopBar chat={chat} worker={inWorker} sideOpen={open} onSide={onSide} onSearch={inWorker ? undefined : () => { setSearching(true); }} />;
+  const top = (inWorker: boolean, open: boolean, onSide: () => void): ReactNode => <TopBar chat={chat} worker={inWorker} sideOpen={open} onSide={onSide} onSearch={inWorker ? undefined : () => { setSearching(true); }} onPhoneBrowser={inWorker ? undefined : phoneOpener(chat, talk, agent.name)} />;
   const live = liveOf(talk);
   const stop = workerStop(talk);
   const main = worker === undefined ? null : <WorkerBody chat={chat.id} live={live} agent={agent} />;

@@ -20,6 +20,7 @@ import { OrganizationGate } from './gates.js';
 import { clearSignedIn, dropStaleQueries, useAppQueryClient } from '../lib/queries.js';
 import { BannerFrame } from './shell/OfflineBanner.js';
 import { closeAudio } from '../lib/audio-stage.js';
+import { closePhoneBrowser } from '../lib/phone-browser.js';
 import { followAppState } from '../lib/app-focus.js';
 import { followConnection } from '../lib/connection.js';
 import { noteTitle } from '../lib/title.js';
@@ -96,7 +97,9 @@ function MetroApp({ selection }: { selection: Selection }): ReactNode {
   useEffect(() => dropStaleQueries(client), [client]);
   useEffect(followAppState, []);
   useEffect(() => {
-    if (phase === 'login' || phase === 'loading') closeAudio();
+    if (phase !== 'login' && phase !== 'loading') return;
+    closeAudio();
+    closePhoneBrowser();
   }, [phase]);
   useEffect(() => {
     if (phase === 'login') {
