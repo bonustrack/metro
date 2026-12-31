@@ -1,4 +1,4 @@
-import { usersReachingAgent } from '@metro-labs/connectors/db/agent-access';
+import { usersReachingAgents } from '@metro-labs/connectors/db/agent-access';
 import { memberAccess } from '../chats/model.js';
 import { rolesHeld, roleSeatsOf, seatsOf } from '../db/chat-seats.js';
 import { chatOf } from '../db/chats.js';
@@ -19,8 +19,8 @@ export const chatReaders =
     const now = await reachOf(db(), owner, chat);
     const reaches = now === null ? before : [now, ...before];
     const roled = reaches.some((reach) => reach.roles.length > 0);
-    const agent = reaches[0]?.row.agent;
-    const allowed = agent === undefined ? new Set<string>() : await usersReachingAgent(db(), owner, agent, users);
+    const agents = reaches[0]?.row.agents;
+    const allowed = agents === undefined ? new Set<string>() : await usersReachingAgents(db(), owner, agents, users);
     const readers = new Set<string>();
     await Promise.all(
       [...allowed].map(async (user) => {

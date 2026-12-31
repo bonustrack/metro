@@ -9,7 +9,8 @@ import { RUN_TOKEN_USE, type KeySource } from '@metro-labs/http/user-token';
 import type { AccessClaims } from '../auth/signing-keys.js';
 import { bodyOf, keysOf, type ChatsDeps } from '../chats/read.js';
 import { sealBody, sealTitle, senderOf, sendTicket, type ChatKeys } from '../chats/model.js';
-import { appendMessage, chatAgentOf, peopleOf, type ChatRow, type MessageRow } from '../db/chats.js';
+import { peopleOf } from '../db/chat-people.js';
+import { appendMessage, chatAgentOf, type ChatRow, type MessageRow } from '../db/chats.js';
 import { claimDue, insertRun, pruneRuns, setRunState, updateRoutine, type RoutinePause, type RoutineRow, type RunRow } from '../db/routines.js';
 
 export interface RoutinesDeps extends ChatsDeps {
@@ -115,16 +116,16 @@ async function readyOf(deps: RoutinesDeps, keys: ChatKeys, routine: RoutineRow, 
 function runChat(keys: ChatKeys, routine: RoutineRow, ready: Ready, now: number): { chat: ChatRow; first: MessageRow } {
   const id = newId();
   const message = newId();
-  const chat: ChatRow = { id, owner: routine.owner, agent: routine.agent, createdBy: routine.createdBy, title: sealTitle(keys, routine.owner, id, ready.title), shared: 'organization', orgAccess: 'read', public: false, createdAt: now, updatedAt: now, workersUntil: null };
+  const chat: ChatRow = { id, owner: routine.owner, agent: routine.agent, agents: [routine.agent], createdBy: routine.createdBy, title: sealTitle(keys, routine.owner, id, ready.title), shared: 'organization', orgAccess: 'read', public: false, createdAt: now, updatedAt: now, workersUntil: null, budget: null, stoppedSeq: 0 };
   const body = sealBody(keys, routine.owner, id, message, bodyOf({ text: ready.prompt, files: [], model: null }));
-  return { chat, first: { id: message, chat: id, seq: 1, role: 'user', author: routine.createdBy, replyTo: null, answeredBy: null, body, at: now } };
+  return { chat, first: { id: message, chat: id, seq: 1, role: 'user', author: routine.createdBy, replyTo: null, answeredBy: null, body, at: now, asked: { [routine.agent]: null } } };
 }
 
 async function failed(deps: RoutinesDeps, keys: ChatKeys, chat: ChatRow, first: MessageRow, error: string, now: number): Promise<void> {
   const db = deps.db();
   const id = newId();
   await setRunState(db, chat.id, 'failed', error);
-  await appendMessage(db, { id, chat: chat.id, role: 'assistant', author: null, replyTo: first.id, answeredBy: null, body: sealBody(keys, chat.owner, chat.id, id, { parts: [], state: 'error', error }), at: now }, [first.id]);
+  await appendMessage(db, { id, chat: chat.id, role: 'assistant', author: null, replyTo: first.id, answeredBy: null, body: sealBody(keys, chat.owner, chat.id, id, { parts: [], state: 'error', error }), at: now, agent: chat.agent, forUser: first.author }, [first.id]);
 }
 
 async function send(deps: RoutinesDeps, keys: ChatKeys, routine: RoutineRow, ready: Ready, run: { chat: ChatRow; first: MessageRow }, now: number): Promise<string | null> {

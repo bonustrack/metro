@@ -19,7 +19,7 @@ export interface ReplyModels {
   held: ReplyHeld[];
 }
 
-type WindowRow = Pick<MessageRow, 'id' | 'role' | 'replyTo' | 'at'>;
+type WindowRow = Pick<MessageRow, 'id' | 'role' | 'replyTo' | 'at' | 'agent'>;
 
 export function replyWindows(rows: readonly WindowRow[], now: number): ReplyWindow[] {
   const asked = new Map(rows.flatMap((row) => (row.role === 'user' ? [[row.id, row.at] as const] : [])));
@@ -66,11 +66,18 @@ export function gathered(rows: readonly ReplyModelRow[], holds: readonly ReplyHe
   });
 }
 
+const writtenBy = (row: WindowRow, agent: string): boolean => (row.agent ?? agent) === agent;
+
+async function modelsOfAgent(db: Database, row: ChatRow, agent: string, rows: readonly MessageRow[], now: number): Promise<ReplyModels[]> {
+  const windows = replyWindows(rows.filter((one) => one.role !== 'assistant' || writtenBy(one, agent)), now);
+  const [models, holds] = await Promise.all([replyModels(db, row.owner, agent, row.id, windows), replyHolds(db, row.owner, agent, row.id, windows)]);
+  return gathered(models, holds, windows);
+}
+
 export async function replyModelsOf(db: Database, row: ChatRow, rows: readonly MessageRow[], now: number): Promise<ReplyModels[]> {
   try {
-    const windows = replyWindows(rows, now);
-    const [models, holds] = await Promise.all([replyModels(db, row.owner, row.agent, row.id, windows), replyHolds(db, row.owner, row.agent, row.id, windows)]);
-    return gathered(models, holds, windows);
+    const spoke = row.agents.filter((agent) => rows.some((one) => one.role === 'assistant' && writtenBy(one, agent)));
+    return (await Promise.all(spoke.map((agent) => modelsOfAgent(db, row, agent, rows, now)))).flat();
   } catch (err) {
     log.warn({ err: errMsg(err) }, 'chats: the models that answered each reply could not be read, so the chat shows without them');
     return [];

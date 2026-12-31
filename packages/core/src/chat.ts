@@ -2,6 +2,7 @@ import { isJoinedNotice, type TextPart } from './chat-text-part.js';
 import { isRecord } from './is-record.js';
 import { isBrowserTool } from './browser.js';
 import { askedFieldsOf, reasonOf, type AskReason, type ChatAnswers, type ChatQuestion } from './chat-question.js';
+import { chatAgentsEventOf, type ChatAgentsEvent } from './chat-agents.js';
 import { chatWroteOf, type ChatWroteEvent } from './chat-links.js';
 import { chatTagsEventOf, type ChatTagsEvent } from './chat-tags.js';
 
@@ -334,7 +335,7 @@ export type ChatEvent =
   | { kind: 'public'; on: boolean }
   | { kind: 'access'; readers: string[]; writers: string[] }
   | { kind: 'roles'; readers: string[]; writers: string[]; removed: string[] }
-  | ChatTagsEvent | ChatWroteEvent;
+  | ChatTagsEvent | ChatWroteEvent | ChatAgentsEvent;
 
 const EVENT_PEOPLE_MAX = 50;
 const USER_ID_MAX = 100;
@@ -383,7 +384,7 @@ function sharingOf(raw: Record<string, unknown>): ChatEvent | null {
   if (raw.kind === 'shared') return sharedOf(raw);
   if (raw.kind === 'public' && typeof raw.on === 'boolean') return { kind: 'public', on: raw.on };
   if (raw.kind === 'roles') return rolesOf(raw);
-  return raw.kind === 'access' ? accessOf(raw) : chatWroteOf(raw);
+  return raw.kind === 'access' ? accessOf(raw) : (chatWroteOf(raw) ?? chatAgentsEventOf(raw));
 }
 
 export function chatEventOf(raw: unknown): ChatEvent | null {

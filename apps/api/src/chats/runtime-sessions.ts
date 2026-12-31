@@ -30,19 +30,19 @@ export function leftOf(raw: unknown): SessionLeft | null {
 export const sessionsAfter = (stored: StoredChatSessions, session: string | null, left: SessionLeft | null): string | null =>
   session === null ? null : JSON.stringify(runtimeSessionsAfter(storedMap(stored.sessions), stored.session, session, left));
 
-async function claudeBefore(db: Database, chat: ChatRow): Promise<RuntimeSession | null> {
-  const last = await lastChatSession(db, chat.agent, chat.id);
+async function claudeBefore(db: Database, chat: ChatRow, agent: string): Promise<RuntimeSession | null> {
+  const last = await lastChatSession(db, agent, chat.id);
   const session = last === null ? null : chatSessionIdOf(last.session);
   if (last === null || session === null || sessionRuntimeOf(session) !== 'claude') return null;
   const from = await firstAskedAfter(db, chat.id, last.lastAt);
   return from === null ? null : { session, from };
 }
 
-export async function sessionsOfChat(db: Database, chat: ChatRow, stored: StoredChatSessions): Promise<RuntimeSessions> {
+export async function sessionsOfChat(db: Database, chat: ChatRow, agent: string, stored: StoredChatSessions): Promise<RuntimeSessions> {
   const current = chatSessionIdOf(stored.session);
   if (current === null) return {};
   const sessions = { ...storedMap(stored.sessions), [sessionRuntimeOf(current)]: { session: current, from: null } };
   if (sessions.claude !== undefined) return sessions;
-  const claude = await claudeBefore(db, chat);
+  const claude = await claudeBefore(db, chat, agent);
   return claude === null ? sessions : { ...sessions, claude };
 }

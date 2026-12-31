@@ -18,6 +18,7 @@ export interface ChatAside {
   email: string | null;
   text: string;
   kind?: HeardKind;
+  to?: string;
 }
 
 export const CHAT_MENTIONS_MAX = 20;
@@ -27,6 +28,7 @@ export const HEARD_MAX = 50;
 export const HEARD_TEXT_MAX = 20_000;
 const NAME_MAX = 120;
 const EMAIL_MAX = 254;
+const TO_MAX = 400;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const WORD = /[\p{L}\p{N}_]/u;
 const SPACE = /\s/;
@@ -85,13 +87,19 @@ export const chatMentionsOf = (raw: unknown): ChatMention[] =>
 const KINDS: readonly unknown[] = ['heard', 'agent', 'metro'] satisfies HeardKind[];
 const isKind = (value: unknown): value is HeardKind => KINDS.includes(value);
 
+function heardAs(raw: Record<string, unknown>): Pick<ChatAside, 'kind' | 'to'> {
+  if (!isKind(raw.kind)) return {};
+  const to = clip(oneLine(raw.to), TO_MAX);
+  return { kind: raw.kind, ...(to === '' ? {} : { to }) };
+}
+
 function asideOf(raw: unknown): ChatAside | null {
   if (!isRecord(raw) || typeof raw.text !== 'string' || raw.text.trim() === '') return null;
   const name = oneLine(raw.name);
   const email = oneLine(raw.email);
   if (name === '' || name.length > NAME_MAX || email.length > EMAIL_MAX) return null;
-  const kind = isKind(raw.kind) ? { kind: raw.kind } : {};
-  return { name, email: email === '' ? null : email, text: clip(raw.text, isKind(raw.kind) ? HEARD_TEXT_MAX : ASIDE_TEXT_MAX), ...kind };
+  const about = heardAs(raw);
+  return { name, email: email === '' ? null : email, text: clip(raw.text, about.kind === undefined ? ASIDE_TEXT_MAX : HEARD_TEXT_MAX), ...about };
 }
 
 export function chatAsidesOf(raw: unknown): ChatAside[] {

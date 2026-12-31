@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { fileColumns, sessionFileAt, type ChunkRow, type SessionFileRow } from '@metro-labs/connectors/db/session-reads';
 import type { Database } from './client.js';
-import { agentLedgers, agentSessions, agents, chatMessages, chats, sessionChunks, type SessionKind } from './schema.js';
+import { agentLedgers, agentSessions, agents, chatAgents, chatMessages, chats, sessionChunks, type SessionKind } from './schema.js';
 
 export interface ChunkHash {
   session: string;
@@ -131,9 +131,11 @@ export async function keepLedger(db: Database, row: { agent: string; owner: stri
   await db.insert(agentLedgers).values(row).onConflictDoUpdate({ target: agentLedgers.agent, set: { owner: row.owner, ledger: row.ledger, updatedAt: row.updatedAt } });
 }
 
-export async function chatSessionOf(db: Database, chat: string): Promise<string | null> {
-  const rows = await db.select({ session: chats.session }).from(chats).where(eq(chats.id, chat)).limit(1);
-  return rows[0]?.session ?? null;
+const sessionSeat = (chat: string, agent: string) => and(eq(chatAgents.chat, chat), eq(chatAgents.agent, agent));
+
+export async function chatSessionPaths(db: Database, chat: string): Promise<{ agent: string; session: string }[]> {
+  const rows = await db.select({ agent: chatAgents.agent, session: chatAgents.session }).from(chatAgents).where(and(eq(chatAgents.chat, chat), isNotNull(chatAgents.session)));
+  return rows.flatMap(({ agent, session }) => (session === null ? [] : [{ agent, session }]));
 }
 
 export interface StoredChatSessions {
@@ -141,16 +143,17 @@ export interface StoredChatSessions {
   sessions: string | null;
 }
 
-export async function chatSessionsOf(db: Database, chat: string): Promise<StoredChatSessions> {
-  const rows = await db.select({ session: chats.session, sessions: chats.sessions }).from(chats).where(eq(chats.id, chat)).limit(1);
+export async function chatSessionsOf(db: Database, chat: string, agent: string): Promise<StoredChatSessions> {
+  const rows = await db.select({ session: chatAgents.session, sessions: chatAgents.sessions }).from(chatAgents).where(sessionSeat(chat, agent)).limit(1);
   return rows[0] ?? { session: null, sessions: null };
 }
 
-export async function setChatSession(db: Database, chat: string, session: string | null, sessionsOf: (stored: StoredChatSessions) => string | null): Promise<void> {
+export async function setChatSession(db: Database, chat: string, agent: string, session: string | null, sessionsOf: (stored: StoredChatSessions) => string | null): Promise<void> {
   await db.transaction(async (tx) => {
-    const rows = await tx.select({ session: chats.session, sessions: chats.sessions }).from(chats).where(eq(chats.id, chat)).limit(1).for('update');
-    const stored = rows[0];
-    if (stored !== undefined) await tx.update(chats).set({ session, sessions: sessionsOf(stored) }).where(eq(chats.id, chat));
+    await tx.select({ id: chats.id }).from(chats).where(eq(chats.id, chat)).for('update');
+    const kept = { session, sessions: sessionsOf(await chatSessionsOf(tx, chat, agent)) };
+    await tx.update(chatAgents).set(kept).where(sessionSeat(chat, agent));
+    await tx.update(chats).set(kept).where(and(eq(chats.id, chat), eq(chats.agent, agent)));
   });
 }
 
@@ -175,8 +178,8 @@ export async function firstAskedAfter(db: Database, chat: string, at: number): P
   return rows[0]?.id ?? null;
 }
 
-export async function dropChatSessions(db: Database, chat: string, now: number): Promise<number> {
-  const rows = await db.select({ id: agentSessions.id }).from(agentSessions).where(and(eq(agentSessions.chat, chat), isNull(agentSessions.deletedAt)));
+export async function dropChatSessions(db: Database, chat: string, now: number, only: readonly string[] | null = null): Promise<number> {
+  const rows = await db.select({ id: agentSessions.id }).from(agentSessions).where(and(eq(agentSessions.chat, chat), isNull(agentSessions.deletedAt), only === null ? undefined : inArray(agentSessions.agent, [...only])));
   const ids = rows.map((row) => row.id);
   if (ids.length === 0) return 0;
   await db.delete(sessionChunks).where(inArray(sessionChunks.session, ids));

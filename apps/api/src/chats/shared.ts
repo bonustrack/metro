@@ -13,7 +13,7 @@ import { chatView, guestAccess, memberAccess, openTitle, type Viewer } from './m
 import { activityOf, ALL_SEEN, chatMessages, chatPeople, keysOf, lastOf, readChat, withoutEmails, type Caller, type ChatPage, type ChatsDeps } from './read.js';
 import { reportReply } from './report.js';
 import { knownRev, sinceKnown } from './since.js';
-import { postMessage, retryTicket, watchTicket } from './write.js';
+import { postMessage, retryTicket, watchTicket } from './send.js';
 
 const LIST = /^\/api\/shared\/chats\/?$/;
 const ONE = new RegExp(`^/api/shared/chats/${ID}$`);
@@ -96,11 +96,16 @@ async function guestPage(deps: ChatsDeps, session: Session, row: ChatRow): Promi
   return outside(page, await facts(deps, row, 'guest', page.ticket !== '' || page.watch !== undefined));
 }
 
+async function outsideChat(deps: ChatsDeps, id: string | null): Promise<ChatRow> {
+  const row = id === null ? null : await chatById(deps.db(), id);
+  if (row === null || row.agents.length > 1) throw NOT_FOUND();
+  return row;
+}
+
 async function guestWrite(deps: SharedChatsDeps, req: IncomingMessage, [rawId = '', messages, ticket, message = '', reported = '', report]: string[]): Promise<unknown> {
   const session = await needSession(req, deps.keys);
   const id = parseId(rawId);
-  const row = id === null ? null : await chatById(deps.db(), id);
-  if (row === null) throw NOT_FOUND();
+  const row = await outsideChat(deps, id);
   const caller = guestCaller(session, row.owner);
   if (messages !== undefined) return postMessage(deps, caller, row.id, await readJsonBody(req, BODY_MAX));
   if (report !== undefined) return reportReply(deps, caller, row.id, reported, await readJsonBody(req, BODY_MAX));
@@ -123,8 +128,7 @@ async function sharedChat(deps: SharedChatsDeps, req: IncomingMessage, rawId: st
   const id = parseId(rawId);
   const session = await signedIn(req, deps.keys);
   if (session === null) spendOpenRead(deps.now());
-  const row = id === null ? null : await chatById(deps.db(), id);
-  if (row === null) throw NOT_FOUND();
+  const row = await outsideChat(deps, id);
   if (session !== null) {
     const reach = await reachIn(deps.db(), row, session.userId);
     if (guestAccess(session.userId, reach.seats) !== null) return sinceKnown(await guestPage(deps, session, row), known);

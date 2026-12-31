@@ -1,34 +1,21 @@
 import { CHAT_TITLE_MAX, type ChatEvent } from '@metro-labs/core/chat';
-import { isAside, mentionsIn } from '@metro-labs/core/chat-mentions';
 import { newId, parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { setRoleSeats, setSeats, type ChatAccess, type ChatSeat, type NewSeat, type RoleSeat } from '../db/chat-seats.js';
-import {
-  adminsAmong,
-  appendMessage,
-  deleteChat,
-  lastMessagesOf,
-  messageOf,
-  peopleOf,
-  pinsOf,
-  replyOf,
-  orderPins,
-  setPinned,
-  touchChat,
-  updateChat,
-  WAITING_MAX,
-  type ChatRow,
-  type ChatShared,
-} from '../db/chats.js';
+import { lastMessagesOf } from '../db/chat-last.js';
+import { pinsOf, orderPins, setPinned } from '../db/chat-pins.js';
+import { keepInside, lockChat, OutsideReaders, setAgents, type AgentsChange } from '../db/chat-agents.js';
+import { wakeWaiting } from '../db/chat-runs.js';
+import { appendMessage, chatOf, deleteChat, messageOf, updateChat, type ChatRow, type ChatShared } from '../db/chats.js';
 import { markSeen, markUnread, setPlace, type ChatPlace } from '../db/chat-reads.js';
 import { dropChatSessions } from '../db/agent-sessions.js';
 import { tagsOfChat } from '../db/chat-tags.js';
 import type { Database } from '../db/client.js';
-import { canManage, canShareOutside, chatView, isGroup, messageView, openTitle, pageTickets, sealBody, sealTitle, senderOf, sendTicket, type ChatKeys, type ChatView, type MessageView, type PageTickets } from './model.js';
-import { contextBefore, mentionable, wordsOnly } from './mentions.js';
-import { activitiesOf, callerSender, guestEmails, isAdmin, openChat, bodyOf, messageInputOf, viewerOf, writable, type Caller, type ChatsDeps, type MessageInput, type OpenChat } from './read.js';
+import { agentsEvent, agentsWanted, budgetOf, ONE_AGENT_OUTSIDE } from './channel.js';
+import { canManage, canShareOutside, chatView, openTitle, sealBody, sealTitle, type ChatKeys, type ChatView } from './model.js';
+import { activitiesOf, guestEmails, openChat, viewerOf, type Caller, type ChatsDeps, type OpenChat } from './read.js';
 import { guestSeats, memberSeats, orgAccessOf, roleSeats } from './sharing.js';
 
 function managed(open: OpenChat, caller: Caller): void {
@@ -49,15 +36,15 @@ export function chatTitleOf(value: unknown): string {
 
 const titleOf = (value: unknown): string | undefined => (value === undefined ? undefined : chatTitleOf(value));
 
-export async function noteEvent(db: Database, keys: ChatKeys, chat: ChatRow, event: ChatEvent, author: string | null, at: number): Promise<void> {
+export async function noteEvent(db: Database, keys: ChatKeys, chat: ChatRow, event: ChatEvent, author: string | null, at: number, agent: string | null = null): Promise<void> {
   const id = newId();
   const body = sealBody(keys, chat.owner, chat.id, id, event);
-  await appendMessage(db, { id, chat: chat.id, role: 'event', author, replyTo: null, answeredBy: null, body, at }).catch((err: unknown) => {
+  await appendMessage(db, { id, chat: chat.id, role: 'event', author, replyTo: null, answeredBy: null, body, at, agent }).catch((err: unknown) => {
     log.warn({ chat: chat.id, kind: event.kind, err: errMsg(err) }, 'chats: the line saying what changed could not be kept');
   });
 }
 
-export const noteRename = (db: Database, keys: ChatKeys, chat: ChatRow, title: string, author: string | null, at: number): Promise<void> => noteEvent(db, keys, chat, { kind: 'renamed', title }, author, at);
+export const noteRename = (db: Database, keys: ChatKeys, chat: ChatRow, title: string, author: string | null, at: number, agent: string | null = null): Promise<void> => noteEvent(db, keys, chat, { kind: 'renamed', title }, author, at, agent);
 
 interface ChatChange {
   title: string | undefined;
@@ -66,6 +53,7 @@ interface ChatChange {
   open: boolean | undefined;
   seats: readonly ChatSeat[];
   roles: readonly RoleSeat[];
+  agents: ChatEvent[];
 }
 
 function seatEvents(before: readonly ChatSeat[], after: readonly ChatSeat[]): ChatEvent[] {
@@ -95,12 +83,12 @@ function sharedEvents(row: ChatRow, shared: ChatShared, access: ChatAccess): Cha
   return [{ kind: 'shared', shared, ...(open && access === 'read' ? { access: 'read' as const } : {}) }];
 }
 
-function changesOf(open: OpenChat, { title, shared, orgAccess, open: isPublic, seats, roles }: ChatChange): ChatEvent[] {
+function changesOf(open: OpenChat, { title, shared, orgAccess, open: isPublic, seats, roles, agents }: ChatChange): ChatEvent[] {
   const events: ChatEvent[] = [];
   if (title !== undefined && title !== openTitle(open.keys, open.row)) events.push({ kind: 'renamed', title });
   events.push(...seatEvents(open.seats, seats), ...roleEvents(open.roles, roles), ...sharedEvents(open.row, shared ?? open.row.shared, orgAccess ?? open.row.orgAccess));
   if (isPublic !== undefined && isPublic !== open.row.public) events.push({ kind: 'public', on: isPublic });
-  return events;
+  return [...events, ...agents];
 }
 
 async function noteChanges(db: Database, open: OpenChat, change: ChatChange, author: string, at: number): Promise<void> {
@@ -122,6 +110,11 @@ const seatsAfter = (seats: readonly ChatSeat[], guest: boolean, next: readonly N
   return next.map((seat) => ({ ...seat, guest, addedAt: held.get(seat.user)?.addedAt ?? now }));
 };
 
+function nextSeats(seats: readonly ChatSeat[], asked: Asked, now: number): ChatSeat[] {
+  const invited = seatsAfter(seats, true, asked.guests, now);
+  return [...seatsAfter(seats, false, asked.members, now).filter((seat) => !invited.some((guest) => guest.user === seat.user)), ...invited];
+}
+
 const given = <T extends Record<string, unknown>>(values: T): Partial<{ [K in keyof T]: Exclude<T[K], undefined> }> =>
   Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined)) as Partial<{ [K in keyof T]: Exclude<T[K], undefined> }>;
 
@@ -133,15 +126,21 @@ interface Asked {
   members: NewSeat[] | undefined;
   guests: NewSeat[] | undefined;
   roles: RoleSeat[] | undefined;
+  agents: string[] | undefined;
+  budget: number | null | undefined;
 }
 
 async function askedOf(deps: ChatsDeps, caller: Caller, open: OpenChat, input: Record<string, unknown>, now: number): Promise<Asked> {
+  const agents = await agentsWanted(deps, caller, open, input.agents);
+  const next = agents === undefined ? open : { ...open, row: { ...open.row, agents } };
   return {
+    agents,
+    budget: budgetOf(input.budget),
     title: titleOf(input.title),
     shared: sharedOf(input.shared),
     orgAccess: orgAccessOf(input.orgAccess),
     open: publicOf(input.public),
-    members: await memberSeats(deps, open, input),
+    members: await memberSeats(deps, next, input),
     guests: await guestSeats(deps, caller, open, input.guests, now),
     roles: await roleSeats(deps, caller, input.roles),
   };
@@ -153,6 +152,36 @@ async function keepSeats(db: Database, chat: string, asked: Asked, by: string, n
   if (asked.roles !== undefined) await setRoleSeats(db, chat, asked.roles, by, now);
 }
 
+type ChatSet = Parameters<typeof updateChat>[2];
+
+async function keepChange(db: Database, chat: string, asked: Asked, set: ChatSet, by: string, now: number): Promise<AgentsChange> {
+  try {
+    return await db.transaction(async (tx) => {
+      await lockChat(tx, chat);
+      await updateChat(tx, chat, set);
+      await keepSeats(tx, chat, asked, by, now);
+      const change = asked.agents === undefined ? { added: [], removed: [] } : await setAgents(tx, chat, asked.agents, by, now);
+      if (madeInside(asked)) await keepInside(tx, chat);
+      if (asked.budget !== undefined) await wakeWaiting(tx, chat, now);
+      return change;
+    });
+  } catch (err) {
+    if (err instanceof OutsideReaders) throw new ApiError(ONE_AGENT_OUTSIDE, 409);
+    throw err;
+  }
+}
+
+const madeInside = (asked: Asked): boolean => asked.agents !== undefined || asked.guests !== undefined || asked.open !== undefined;
+
+function noteChanged(chat: string, by: string, asked: Asked): void {
+  log.info({ chat, by, shared: asked.shared, orgAccess: asked.orgAccess, public: asked.open, members: asked.members?.length, guests: asked.guests?.length, roles: asked.roles?.length, agents: asked.agents?.length, budget: asked.budget, renamed: asked.title !== undefined }, 'chats: a chat changed');
+}
+
+function tellAgents(deps: ChatsDeps, chat: OpenChat['row'], removed: readonly string[], by: string): void {
+  if (removed.length > 0) deps.agents?.halt(chat, removed, by);
+  deps.agents?.wake();
+}
+
 export async function changeChat(deps: ChatsDeps, caller: Caller, rawId: string, body: unknown): Promise<{ chat: ChatView }> {
   const open = await openChat(deps, caller, rawId);
   managed(open, caller);
@@ -162,16 +191,15 @@ export async function changeChat(deps: ChatsDeps, caller: Caller, rawId: string,
   const by = caller.session.userId;
   const asked = await askedOf(deps, caller, open, input, now);
   const sealed = asked.title === undefined ? undefined : sealTitle(open.keys, caller.owner, open.row.id, asked.title);
-  const set = given({ title: sealed, shared: asked.shared, orgAccess: asked.orgAccess, public: asked.open });
-  await updateChat(deps.db(), open.row.id, set);
-  await keepSeats(deps.db(), open.row.id, asked, by, now);
-  const invited = seatsAfter(open.seats, true, asked.guests, now);
-  const seats = [...seatsAfter(open.seats, false, asked.members, now).filter((seat) => !invited.some((guest) => guest.user === seat.user)), ...invited];
+  const set = given({ title: sealed, shared: asked.shared, orgAccess: asked.orgAccess, public: asked.open, budget: asked.budget });
+  const agents = await keepChange(deps.db(), open.row.id, asked, set, by, now);
+  const seats = nextSeats(open.seats, asked, now);
   const roles = asked.roles ?? open.roles;
-  await noteChanges(deps.db(), open, { ...asked, seats, roles }, by, now);
+  await noteChanges(deps.db(), open, { ...asked, seats, roles, agents: await agentsEvent(deps.db(), caller.owner, agents) }, by, now);
+  tellAgents(deps, open.row, agents.removed, by);
   deps.live?.chat(caller.owner, open.row.id, open);
-  log.info({ chat: open.row.id, by, shared: asked.shared, orgAccess: asked.orgAccess, public: asked.open, members: asked.members?.length, guests: asked.guests?.length, roles: asked.roles?.length, renamed: asked.title !== undefined }, 'chats: a chat changed');
-  const row = { ...open.row, ...set };
+  noteChanged(open.row.id, by, asked);
+  const row = (asked.agents === undefined ? null : await chatOf(deps.db(), caller.owner, open.row.id)) ?? { ...open.row, ...set };
   const pinned = (await pinsOf(deps.db(), by, [row.id])).has(row.id);
   const activity = (await activitiesOf(deps, by, [row])).get(row.id) ?? null;
   return { chat: chatView(open.keys, row, viewerOf(caller, open.access), { seats, roles, emails: await guestEmails(deps, seats), pinned, activity, tags: await tagsOfChat(deps.db(), row.id) }) };
@@ -239,80 +267,4 @@ export async function orderPinnedChats(deps: ChatsDeps, caller: Caller, raw: unk
   await orderPins(deps.db(), caller.session.userId, order);
   deps.live?.person(caller.owner, caller.session.userId);
   return { chats: order };
-}
-
-const groupOf = (open: OpenChat): boolean => isGroup(open.row, open.seats.map((seat) => seat.user), open.roles);
-
-const isGuest = (open: OpenChat, user: string | null): boolean => open.seats.some((seat) => seat.guest && seat.user === user);
-
-const contextOf = async (deps: ChatsDeps, caller: Caller, open: OpenChat) => ({
-  chat: open.row,
-  session: caller.session,
-  ...(await callerSender(deps, caller)),
-  admin: isAdmin(caller),
-  group: groupOf(open),
-  guest: caller.guest === true,
-});
-
-interface Sent {
-  message: MessageView;
-  ticket: string;
-  context?: string;
-}
-
-const withContext = (context: string | null): { context?: string } => (context === null ? {} : { context });
-
-function guestInput(caller: Caller, input: MessageInput): MessageInput {
-  if (caller.guest !== true) return input;
-  if (input.files.length > 0) throw new ApiError('A guest sends text only, no files.', 400);
-  return { ...input, model: null };
-}
-
-export async function postMessage(deps: ChatsDeps, caller: Caller, rawId: string, body: unknown): Promise<Sent> {
-  const open = await openChat(deps, caller, rawId);
-  writable(open);
-  const input = guestInput(caller, messageInputOf(body));
-  const people = caller.guest === true ? [] : await mentionable(deps.db(), open.row, open.members, caller.session.userId, open.roles, open.seats.filter((seat) => seat.guest));
-  const words = wordsOnly(input.text);
-  const aside = isAside(words, people, open.row.agent);
-  const now = deps.now();
-  const id = newId();
-  const sealed = sealBody(open.keys, caller.owner, open.row.id, id, bodyOf(input, mentionsIn(words, people)));
-  const row = { id, chat: open.row.id, role: aside ? ('aside' as const) : ('user' as const), author: caller.session.userId, replyTo: null, answeredBy: null, body: sealed, at: now };
-  const seq = await appendMessage(deps.db(), row);
-  if (seq === null) throw new ApiError(`${String(WAITING_MAX)} messages already wait for the agent in this chat. Wait for its reply, or use Try again on one of them.`, 409);
-  deps.live?.chat(caller.owner, open.row.id);
-  const ctx = await contextOf(deps, caller, open);
-  const context = aside ? null : await contextBefore(deps.db(), open, seq);
-  const sent = aside ? { ...input, text: `\u0000aside:${id}` } : input;
-  return { message: messageView(open.keys, caller.owner, { ...row, seq }), ticket: sendTicket(open.keys, ctx, id, sent, now, context), ...withContext(context) };
-}
-
-async function retried(deps: ChatsDeps, caller: Caller, chat: string, rawMessage: string): Promise<NonNullable<Awaited<ReturnType<typeof messageOf>>>> {
-  const id = parseId(rawMessage);
-  const message = id === null ? null : await messageOf(deps.db(), chat, id);
-  if (message?.role !== 'user') throw new ApiError('no such message', 404);
-  if (caller.guest === true && message.author !== caller.session.userId) throw new ApiError('Only the person who wrote this message, or a member of the organization, can send it again.', 403);
-  if (message.answeredBy !== null || (await replyOf(deps.db(), chat, message.id)) !== null) throw new ApiError('This message already has a reply.', 409);
-  return message;
-}
-
-export async function retryTicket(deps: ChatsDeps, caller: Caller, rawId: string, rawMessage: string): Promise<{ ticket: string; text: string; context?: string }> {
-  const open = await openChat(deps, caller, rawId);
-  writable(open);
-  const message = await retried(deps, caller, open.row.id, rawMessage);
-  const { text, files, via } = messageView(open.keys, caller.owner, message);
-  if (via !== undefined) throw new ApiError('This message came from another chat of the agent. Write here to have the agent answer it.', 409);
-  if (text === null) throw new ApiError('This message could not be read, so it cannot be sent again.', 409);
-  const [author] = await peopleOf(deps.db(), [message.author ?? caller.session.userId]);
-  await touchChat(deps.db(), open.row.id, deps.now());
-  const admins = await adminsAmong(deps.db(), caller.owner, author === undefined ? [] : [author.id]);
-  const ctx = { chat: open.row, session: caller.session, author: message.author, ...senderOf(author), admin: author !== undefined && admins.has(author.id), group: groupOf(open), guest: caller.guest === true, authorGuest: isGuest(open, message.author) };
-  const context = await contextBefore(deps.db(), open, message.seq);
-  return { ticket: sendTicket(open.keys, ctx, message.id, { text, files }, deps.now(), context), text, ...withContext(context) };
-}
-
-export async function watchTicket(deps: ChatsDeps, caller: Caller, rawId: string): Promise<PageTickets> {
-  const open = await openChat(deps, caller, rawId);
-  return pageTickets(open.keys, await contextOf(deps, caller, open), open.access, deps.now());
 }

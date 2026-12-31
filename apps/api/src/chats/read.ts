@@ -4,7 +4,7 @@ import { CHAT_TAG_MAX, chatTagsChangeOf, NO_CHAT_TAGS, type ChatTags } from '@me
 import { newId, parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
-import { mayUseAgent, usersReachingAgent } from '@metro-labs/connectors/db/agent-access';
+import { mayUseAgent, usersReachingAgents } from '@metro-labs/connectors/db/agent-access';
 import { chatModels, chatSpend, type ChatModelRow } from '@metro-labs/connectors/db/model-calls';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { ChatSigner } from '@metro-labs/http/chat-ticket';
@@ -23,27 +23,14 @@ import {
   type ChatSeat,
   type RoleSeat,
 } from '../db/chat-seats.js';
-import {
-  CHAT_MEMBERS_MAX,
-  CHATS_PER_PERSON_MAX,
-  chatAgentOf,
-  chatsStartedBy,
-  chatOf,
-  insertChat,
-  lastMessagesOf,
-  membersAmong,
-  messagesOf,
-  peopleOf,
-  pinsOf,
-  visibleChats,
-  type ChatRow,
-  type LastMessage,
-  type MessageRow,
-  type Person,
-} from '../db/chats.js';
+import { lastMessagesOf, type LastMessage } from '../db/chat-last.js';
+import { membersAmong, peopleOf, type Person } from '../db/chat-people.js';
+import { pinsOf } from '../db/chat-pins.js';
+import { CHAT_MEMBERS_MAX, CHATS_PER_PERSON_MAX, chatAgentOf, chatsStartedBy, chatOf, insertChat, messagesOf, visibleChats, type ChatRow, type MessageRow } from '../db/chats.js';
 import { markSeen, placeOf, seenOf, type ChatPlace, type Seen } from '../db/chat-reads.js';
 import { messagesBetween } from '../db/chat-window.js';
 import type { LiveNotices } from '../live/notices.js';
+import { channelOf, type ChannelView } from './channel-view.js';
 import { withTitles } from './links.js';
 import { mentionable, wordsOnly } from './mentions.js';
 import { replyModelsOf, type ReplyModels } from './reply-models.js';
@@ -69,12 +56,18 @@ import {
   type Viewer,
 } from './model.js';
 
+export interface AgentsHook {
+  wake: () => void;
+  halt: (chat: ChatRow, agents: readonly string[], by: string) => void;
+}
+
 export interface ChatsDeps {
   db: () => Database;
   seal: () => Buffer | null;
   signer: () => ChatSigner | null;
   now: () => number;
   live?: LiveNotices;
+  agents?: AgentsHook;
 }
 
 export interface Caller {
@@ -149,20 +142,20 @@ export const bodyOf = (input: MessageInput, mentions: readonly ChatMention[] = [
   ...(mentions.length === 0 ? {} : { mentions }),
 });
 
-async function reachable(deps: ChatsDeps, owner: string, agent: string, added: readonly string[]): Promise<void> {
-  const allowed = await usersReachingAgent(deps.db(), owner, agent, added);
+export async function reachable(deps: ChatsDeps, owner: string, agents: readonly string[], added: readonly string[]): Promise<void> {
+  const allowed = await usersReachingAgents(deps.db(), owner, agents, added);
   const without = added.filter((user) => !allowed.has(user));
   if (without.length === 0) return;
   const names = (await peopleOf(deps.db(), without)).map((person) => senderOf(person).name).join(', ');
   throw new ApiError(`No access to this agent: ${names}. An admin gives it on the agent's Access tab.`, 403);
 }
 
-export async function validMembers(deps: ChatsDeps, { owner, agent, createdBy: creator }: Pick<ChatRow, 'owner' | 'agent' | 'createdBy'>, value: unknown, kept: readonly string[] = []): Promise<string[]> {
+export async function validMembers(deps: ChatsDeps, { owner, agents, createdBy: creator }: Pick<ChatRow, 'owner' | 'agents' | 'createdBy'>, value: unknown, kept: readonly string[] = []): Promise<string[]> {
   if (!Array.isArray(value) || value.length > CHAT_MEMBERS_MAX || !value.every((user): user is string => typeof user === 'string')) throw new ApiError(`members must be a list of at most ${String(CHAT_MEMBERS_MAX)} user ids`, 400);
   const wanted = [...new Set(value)].filter((user) => user !== creator);
   const known = await membersAmong(deps.db(), owner, wanted);
   if (wanted.some((user) => !known.has(user) && !kept.includes(user))) throw new ApiError('every member must belong to this organization', 400);
-  await reachable(deps, owner, agent, wanted.filter((user) => known.has(user) && !kept.includes(user)));
+  await reachable(deps, owner, agents, wanted.filter((user) => known.has(user) && !kept.includes(user)));
   return wanted.filter((user) => known.has(user));
 }
 
@@ -185,11 +178,17 @@ export function activityOf(last: LastMessage | undefined, seen: Seen, now: numbe
   return now - Math.max(last.waiting, row.updatedAt) < WORKING_MS ? 'working' : null;
 }
 
+function repliedTo(message: MessageRow, rows: readonly MessageRow[]): boolean {
+  const replies = Object.values(message.asked ?? {});
+  if (replies.length > 1) return !replies.includes(null);
+  return message.answeredBy !== null || rows.some((m) => m.replyTo === message.id);
+}
+
 export function lastOf(rows: readonly MessageRow[]): LastMessage | undefined {
   const last = rows.findLast((m) => m.role !== 'event');
   if (last === undefined) return undefined;
-  const asked = rows.findLast((m) => m.role === 'user');
-  const answered = asked === undefined || asked.answeredBy !== null || rows.some((m) => m.replyTo === asked.id);
+  const asked = rows.findLast((m) => m.role === 'user' && (m.asked === null || m.asked === undefined || Object.keys(m.asked).length > 0));
+  const answered = asked === undefined || repliedTo(asked, rows);
   return { seq: last.seq, replied: rows.findLast((m) => m.role === 'assistant')?.seq ?? 0, at: last.at, waiting: answered ? null : asked.at };
 }
 
@@ -237,6 +236,7 @@ export async function listChats(deps: ChatsDeps, caller: Caller, preview = false
 }
 
 export interface ChatTitleView extends Pick<ChatView, 'id' | 'agent' | 'title' | 'updatedAt'> {
+  agents?: string[];
   project: string | null;
 }
 
@@ -244,7 +244,7 @@ export async function listChatTitles(deps: ChatsDeps, caller: Caller): Promise<{
   const keys = keysOf(deps);
   const rows = await visibleChats(deps.db(), caller.owner, caller.session.userId, CHATS_PER_PERSON_MAX);
   const tags = await tagsOfChats(deps.db(), rows.map((row) => row.id));
-  return { chats: rows.map((row) => ({ id: row.id, agent: row.agent, title: openTitle(keys, row), project: tags.get(row.id)?.project ?? null, updatedAt: row.updatedAt })) };
+  return { chats: rows.map((row) => ({ id: row.id, agent: row.agent, ...(row.agents.length > 1 ? { agents: row.agents } : {}), title: openTitle(keys, row), project: tags.get(row.id)?.project ?? null, updatedAt: row.updatedAt })) };
 }
 
 export async function boxAgent(deps: ChatsDeps, caller: Caller, body: unknown): Promise<string> {
@@ -276,10 +276,10 @@ export async function createChat(deps: ChatsDeps, caller: Caller, body: unknown)
   const now = deps.now();
   const id = newId();
   const messageId = newId();
-  const row: ChatRow = { id, owner: caller.owner, agent, createdBy: caller.session.userId, title: sealTitle(keys, caller.owner, id, chatTitleOf(input.text === '' ? (input.files[0]?.name ?? '') : wordsOnly(input.text))), shared: 'private', orgAccess: 'write', public: false, createdAt: now, updatedAt: now, workersUntil: null };
+  const row: ChatRow = { id, owner: caller.owner, agent, agents: [agent], createdBy: caller.session.userId, title: sealTitle(keys, caller.owner, id, chatTitleOf(input.text === '' ? (input.files[0]?.name ?? '') : wordsOnly(input.text))), shared: 'private', orgAccess: 'write', public: false, createdAt: now, updatedAt: now, workersUntil: null, budget: null, stoppedSeq: 0 };
   const members = await validMembers(deps, row, isRecord(body) && body.members !== undefined ? body.members : []);
   const mentions = mentionsIn(wordsOnly(input.text), await mentionable(deps.db(), row, members, caller.session.userId));
-  const first = { id: messageId, chat: id, seq: 1, role: 'user' as const, author: caller.session.userId, replyTo: null, answeredBy: null, body: sealBody(keys, caller.owner, id, messageId, bodyOf(input, mentions)), at: now };
+  const first = { id: messageId, chat: id, seq: 1, role: 'user' as const, author: caller.session.userId, replyTo: null, answeredBy: null, body: sealBody(keys, caller.owner, id, messageId, bodyOf(input, mentions)), at: now, asked: { [agent]: null } };
   const sender = await callerSender(deps, caller);
   const project = await insertChat(deps.db(), row, first, members, (tx) => projectAtStart(tx, caller, body, now));
   deps.live?.chat(caller.owner, id);
@@ -302,11 +302,12 @@ export interface ChatPage extends PageTickets {
   models: ChatModelRow[];
   replyModels: ReplyModels[];
   place: ChatPlace | null;
+  channel?: ChannelView;
 }
 
 async function modelsOf(deps: ChatsDeps, row: ChatRow): Promise<ChatModelRow[]> {
   try {
-    return await chatModels(deps.db(), row.owner, row.agent, row.id);
+    return await chatModels(deps.db(), row.owner, row.agents, row.id);
   } catch (err) {
     log.warn({ err: errMsg(err) }, 'chats: the models a chat used could not be read, so the chat shows without them');
     return [];
@@ -315,7 +316,7 @@ async function modelsOf(deps: ChatsDeps, row: ChatRow): Promise<ChatModelRow[]> 
 
 async function spendOf(deps: ChatsDeps, row: ChatRow): Promise<ChatSpend | null> {
   try {
-    const rows = await chatSpend(deps.db(), row.owner, row.agent, row.id);
+    const rows = await chatSpend(deps.db(), row.owner, row.agents, row.id);
     if (rows.length === 0) return null;
     const workers = rows.flatMap((one) => (one.worker === null ? [] : [{ id: one.worker, parent: one.parent, micros: one.micros }]));
     return { micros: rows.reduce((sum, one) => sum + one.micros, 0), workers };
@@ -346,10 +347,10 @@ export function chatMessages(keys: ChatKeys, row: ChatRow, all: readonly Message
   return { rows, messages: withAnswers(rows).map((m) => messageView(keys, row.owner, m)) };
 }
 
-async function insideFacts(deps: ChatsDeps, row: ChatRow, guest: boolean): Promise<Pick<ChatPage, 'spend' | 'models'> & { tags: ChatTags }> {
+async function insideFacts(deps: ChatsDeps, row: ChatRow, guest: boolean): Promise<Pick<ChatPage, 'spend' | 'models' | 'channel'> & { tags: ChatTags }> {
   if (guest) return { spend: null, models: [], tags: NO_CHAT_TAGS };
-  const [spend, models, tags] = await Promise.all([spendOf(deps, row), modelsOf(deps, row), tagsOfChat(deps.db(), row.id)]);
-  return { spend, models, tags };
+  const [spend, models, tags, channel] = await Promise.all([spendOf(deps, row), modelsOf(deps, row), tagsOfChat(deps.db(), row.id), channelOf(deps.db(), row, deps.now())]);
+  return { spend, models, tags, ...channel };
 }
 
 export interface ChatWindow {
@@ -368,7 +369,7 @@ async function earlierViews(deps: ChatsDeps, keys: ChatKeys, row: ChatRow, user:
 export async function readChatWindow(deps: ChatsDeps, caller: Caller, rawId: string, seen = true, events = false): Promise<{ page: ChatPage; window: ChatWindow }> {
   const { row, seats, roles, access, keys } = await openChat(deps, caller, rawId);
   const guest = caller.guest === true;
-  const [all, pins, { spend, models, tags }, place, emails] = await Promise.all([
+  const [all, pins, { tags, ...facts }, place, emails] = await Promise.all([
     messagesOf(deps.db(), row.id),
     pinsOf(deps.db(), caller.session.userId, [row.id]),
     insideFacts(deps, row, guest),
@@ -386,8 +387,7 @@ export async function readChatWindow(deps: ChatsDeps, caller: Caller, rawId: str
     messages,
     people: guest ? withoutEmails(people) : people,
     ...pageTickets(keys, ctx, access, deps.now()),
-    spend,
-    models,
+    ...facts,
     replyModels,
     place,
   };

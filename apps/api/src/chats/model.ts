@@ -3,6 +3,7 @@ import { chatLinkLabel, chatLinkOf, SOME_CHAT, withChatLinks } from '@metro-labs
 import { chatMentionsOf, type ChatMention } from '@metro-labs/core/chat-mentions';
 import { previewTextOf, type ChatLastMessage } from '@metro-labs/core/chat-preview';
 import type { ChatTags } from '@metro-labs/core/chat-tags';
+import { parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
@@ -11,13 +12,16 @@ import type { Session } from '@metro-labs/http/user-token';
 import { openSecret, sealSecret } from '@metro-labs/connectors/secrets';
 import type { LastMessageBody } from '../db/chat-previews.js';
 import type { ChatAccess, ChatSeat, Reach, RoleSeat } from '../db/chat-seats.js';
-import type { ChatRow, ChatShared, MessageRow, Person } from '../db/chats.js';
+import type { Person } from '../db/chat-people.js';
+import type { ChatRow, ChatShared, MessageRow } from '../db/chats.js';
+import type { AskedAgents } from '../db/schema.js';
 
 export type ChatActivity = 'working' | 'unread' | null;
 
 export interface ChatView {
   id: string;
   agent: string;
+  agents: string[];
   title: string;
   createdBy: string;
   shared: ChatShared;
@@ -70,6 +74,9 @@ export interface MessageView {
   mentions?: ChatMention[];
   aside?: true;
   via?: string;
+  agent?: string;
+  asked?: AskedAgents;
+  repliesTo?: string;
   reply: ChatReply | null;
   event?: ChatEvent | null;
 }
@@ -138,18 +145,27 @@ const viaOf = (body: Record<string, unknown>): { via?: string } => {
   return via === null ? {} : { via };
 };
 
-function userBody(body: unknown): Pick<MessageView, 'text' | 'files' | 'model' | 'mentions' | 'via'> {
+const repliesTo = (body: Record<string, unknown>): { repliesTo?: string } => {
+  const id = parseId(body.repliesTo);
+  return id === null ? {} : { repliesTo: id };
+};
+
+function userBody(body: unknown): Pick<MessageView, 'text' | 'files' | 'model' | 'mentions' | 'via' | 'repliesTo'> {
   if (!isRecord(body)) return { text: null, files: [], model: null, mentions: [] };
-  return { text: typeof body.text === 'string' ? body.text : null, files: chatFilesOf(body.files) ?? [], model: chatSentModelOf(body.model), mentions: chatMentionsOf(body.mentions), ...viaOf(body) };
+  return { text: typeof body.text === 'string' ? body.text : null, files: chatFilesOf(body.files) ?? [], model: chatSentModelOf(body.model), mentions: chatMentionsOf(body.mentions), ...viaOf(body), ...repliesTo(body) };
 }
+
+const writerOf = ({ agent }: MessageRow): { agent?: string } => (typeof agent === 'string' ? { agent } : {});
+
+const askedIn = ({ asked }: MessageRow): { asked?: AskedAgents } => (asked === null || asked === undefined ? {} : { asked });
 
 export function messageView(keys: ChatKeys, owner: string, row: MessageRow): MessageView {
   const body = openBody(keys, owner, row);
   const base = { id: row.id, seq: row.seq, author: row.author, replyTo: row.replyTo, answeredBy: null, at: row.at };
   if (row.role === 'aside') return { ...base, role: 'user', answeredBy: row.id, ...userBody(body), aside: true, reply: null };
-  if (row.role === 'user') return { ...base, role: row.role, answeredBy: row.answeredBy, ...userBody(body), reply: null };
-  if (row.role === 'event') return { ...base, role: row.role, text: null, files: [], reply: null, event: chatEventOf(body) };
-  return { ...base, role: row.role, text: null, files: [], reply: chatReplyOf(body) ?? UNREADABLE };
+  if (row.role === 'user') return { ...base, role: row.role, answeredBy: row.answeredBy, ...userBody(body), ...askedIn(row), reply: null };
+  if (row.role === 'event') return { ...base, role: row.role, text: null, files: [], ...writerOf(row), reply: null, event: chatEventOf(body) };
+  return { ...base, role: row.role, text: null, files: [], ...writerOf(row), reply: chatReplyOf(body) ?? UNREADABLE };
 }
 
 const linkWords = (title: string | null): string => (title === null ? SOME_CHAT : `#${chatLinkLabel(title)}`);
@@ -182,6 +198,7 @@ export function chatView(keys: ChatKeys, row: ChatRow, viewer: Viewer, { seats, 
   return {
     id: row.id,
     agent: row.agent,
+    agents: row.agents,
     title: openTitle(keys, row),
     createdBy: row.createdBy,
     shared: member ? row.shared : 'private',
@@ -203,8 +220,9 @@ export function chatView(keys: ChatKeys, row: ChatRow, viewer: Viewer, { seats, 
   };
 }
 
-interface TicketContext {
+export interface TicketContext {
   chat: ChatRow;
+  agent?: string;
   session: Session;
   author?: string | null;
   name: string;
@@ -217,7 +235,7 @@ interface TicketContext {
 
 const claimsOf = (ctx: TicketContext) => ({
   organization: ctx.chat.owner,
-  agent: ctx.chat.agent,
+  agent: ctx.agent ?? ctx.chat.agent,
   chat: ctx.chat.id,
   user: ctx.session.userId,
   ...(ctx.author === undefined || ctx.author === null ? {} : { author: ctx.author }),
@@ -240,5 +258,5 @@ export interface PageTickets {
 export const pageTickets = (keys: ChatKeys, ctx: TicketContext, access: ChatAccess, now: number): PageTickets =>
   access === 'write' ? { ticket: viewTicket(keys, ctx, now) } : { ticket: '', watch: viewTicket(keys, ctx, now, 'watch') };
 
-export const sendTicket = (keys: ChatKeys, ctx: TicketContext, message: string, input: { text: string; files: ChatFile[] }, now: number, context: string | null = null): string =>
-  signChatTicket(keys.signer, { ...claimsOf(ctx), act: 'send', message, digest: textDigest(input.text), files: input.files, context: context === null ? null : textDigest(context) }, now);
+export const sendTicket = (keys: ChatKeys, ctx: TicketContext, message: string, input: { text: string; files: ChatFile[] }, now: number, context: string | null = null, act: 'send' | 'run' = 'send'): string =>
+  signChatTicket(keys.signer, { ...claimsOf(ctx), act, message, digest: textDigest(input.text), files: input.files, context: context === null ? null : textDigest(context) }, now);

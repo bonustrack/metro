@@ -10,7 +10,9 @@ import { reportReply } from './report.js';
 import { answerRead, readAskOf } from './since.js';
 import { addOrgTag, changeChatTags, listChatTags, listTagUsage, removeOrgTag, renameOrgTag } from './tags.js';
 import { readChatView, readFavoriteModels, saveChatView, saveFavoriteModel } from './view.js';
-import { changeChat, markChat, orderPinnedChats, pinChat, placeChat, postMessage, removeChat, retryTicket, watchTicket } from './write.js';
+import { postMessage, retryTicket, watchTicket } from './send.js';
+import { stopAll } from './stop.js';
+import { changeChat, markChat, orderPinnedChats, pinChat, placeChat, removeChat } from './write.js';
 
 const BODY_MAX = 128 * 1024;
 
@@ -120,7 +122,7 @@ const ROUTES: TableRoute<ChatsApiDeps>[] = [
   },
   {
     path: new RegExp(`^/api/chats/${ID}/messages/${ID}/ticket$`),
-    methods: { POST: (deps, caller, [id = '', message = '']) => retryTicket(deps, caller, id, message) },
+    methods: { POST: async (deps, caller, [id = '', message = ''], req) => retryTicket(deps, caller, id, message, await body(req)) },
   },
   {
     path: new RegExp(`^/api/chats/${ID}/messages/${ID}/report$`),
@@ -128,7 +130,11 @@ const ROUTES: TableRoute<ChatsApiDeps>[] = [
   },
   {
     path: new RegExp(`^/api/chats/${ID}/ticket$`),
-    methods: { POST: (deps, caller, [id = '']) => watchTicket(deps, caller, id) },
+    methods: { POST: async (deps, caller, [id = ''], req) => watchTicket(deps, caller, id, await body(req)) },
+  },
+  {
+    path: new RegExp(`^/api/chats/${ID}/stop$`),
+    methods: { POST: (deps, caller, [id = '']) => stopAll(deps, caller, id) },
   },
 ];
 

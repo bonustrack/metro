@@ -6,13 +6,15 @@ import { log } from '@metro-labs/core/log';
 import type { AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';
 import { membershipOf } from '@metro-labs/connectors/db/member-tokens';
 import { ApiError } from '@metro-labs/http/api-error';
+import { agentNames } from '../db/chat-agents.js';
 import { appendBetween, lastAskedIn, siblingChats, wroteIn } from '../db/chat-between.js';
 import { reachIn, roleSeatsOf, rolesHeld, seatsOf, type ChatAccess } from '../db/chat-seats.js';
 import { tagsOfChat, tagsOfChats } from '../db/chat-tags.js';
-import { messageOf, messagesOf, peopleOf, type ChatRow } from '../db/chats.js';
+import { peopleOf } from '../db/chat-people.js';
+import { chatsOpenTo, messageOf, messagesOf, type ChatRow } from '../db/chats.js';
 import type { Database } from '../db/client.js';
 import { agentChat, type AgentChatsDeps } from './agent-chat.js';
-import { entryOf } from './agent-history.js';
+import { entryOf, writersOf } from './agent-history.js';
 import { withTitles } from './links.js';
 import { memberAccess, messageView, openTitle, sealBody, senderOf, type ChatKeys } from './model.js';
 import { activitiesOf, bodyOf, keysOf } from './read.js';
@@ -32,6 +34,7 @@ interface Asking {
   db: Database;
   keys: ChatKeys;
   chat: ChatRow;
+  agent: string;
   by: string;
   admin: boolean;
   input: Record<string, unknown>;
@@ -39,27 +42,28 @@ interface Asking {
 
 const linkOf = (keys: ChatKeys, row: ChatRow): string => chatLink(`#/${row.owner}/chat/${row.id}`, openTitle(keys, row));
 
-async function askingOf(deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown): Promise<Asking> {
+async function askingOf(deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown, ownToo = false): Promise<Asking> {
   const db = deps.db();
   const { chat, input } = await agentChat(db, identity, body);
   const by = typeof input.by === 'string' ? input.by : '';
   const member = by !== '' && (await wroteIn(db, chat.id, by)) ? await membershipOf(db, chat.owner, by) : null;
   if (member === null) throw new ApiError(NOT_A_MEMBER, 403);
-  if ((await tagsOfChat(db, chat.id)).project === null) throw new ApiError(NO_PROJECT, 409);
-  return { db, keys: keysOf(deps), chat, by, admin: member.admin, input };
+  const own = ownToo && chat.agents.length > 1 && input.target === chat.id;
+  if (!own && (await tagsOfChat(db, chat.id)).project === null) throw new ApiError(NO_PROJECT, 409);
+  return { db, keys: keysOf(deps), chat, agent: identity.agent, by, admin: member.admin, input };
 }
 
-async function targetOf({ db, chat, by, input }: Asking): Promise<{ row: ChatRow; access: ChatAccess }> {
+async function targetOf({ db, chat, agent, by, input }: Asking): Promise<{ row: ChatRow; access: ChatAccess }> {
   const id = parseId(input.target);
-  const [row] = id === null ? [] : await siblingChats(db, chat, by, id);
+  const [row] = id === null ? [] : id === chat.id && chat.agents.length > 1 ? await chatsOpenTo(db, chat.owner, by, [id]) : await siblingChats(db, chat, agent, by, id);
   const access = row === undefined ? null : memberAccess(row, by, await reachIn(db, row, by));
   if (row === undefined || access === null) throw new ApiError(NOT_REACHED, 404);
   return { row, access };
 }
 
 async function list(deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown): Promise<Record<string, unknown>> {
-  const { db, keys, chat, by } = await askingOf(deps, identity, body);
-  const rows = await siblingChats(db, chat, by);
+  const { db, keys, chat, agent, by } = await askingOf(deps, identity, body);
+  const rows = await siblingChats(db, chat, agent, by);
   const ids = rows.map((row) => row.id);
   const [own, tags, seats, roles, held, activity] = await Promise.all([tagsOfChat(db, chat.id), tagsOfChats(db, ids), seatsOf(db, ids), roleSeatsOf(db, ids), rolesHeld(db, chat.owner, by), activitiesOf(deps, by, rows)]);
   const chats = rows.map((row) => ({
@@ -74,18 +78,22 @@ async function list(deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown):
   return { project: own.project, chats };
 }
 
+const skipOf = (raw: unknown): number => (typeof raw === 'number' && Number.isInteger(raw) && raw > 0 ? raw : 0);
+
 const countOf = (raw: unknown): number => (typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 ? Math.min(raw, SESSION_READ_MAX) : SESSION_READ_DEFAULT);
 
 async function read(deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown): Promise<Record<string, unknown>> {
-  const asking = await askingOf(deps, identity, body);
-  const { db, keys, by, input } = asking;
+  const asking = await askingOf(deps, identity, body, true);
+  const { db, keys, agent, by, input } = asking;
   const { row } = await targetOf(asking);
   const views = await withTitles(db, keys, { owner: row.owner, user: by }, (await messagesOf(db, row.id)).map((message) => messageView(keys, row.owner, message)));
   const people = new Map((await peopleOf(db, views.flatMap((view) => (view.author === null ? [] : [view.author])))).map((person) => [person.id, person]));
-  const said = views.flatMap((view) => {
-    const entry = entryOf(view, people);
-    return entry === null || entry.text === '' ? [] : [{ who: entry.role === 'agent' ? null : entry.name, text: entry.text, at: view.at }];
+  const names = await agentNames(db, row.owner, writersOf(views));
+  const all = views.flatMap((view) => {
+    const entry = entryOf(view, people, { agent, names });
+    return entry === null || entry.text === '' ? [] : [{ who: entry.name, text: entry.text, at: view.at }];
   });
+  const said = all.slice(0, Math.max(0, all.length - skipOf(input.skip)));
   const messages: typeof said = [];
   let used = 0;
   for (const one of said.slice(-countOf(input.count)).reverse()) {
@@ -141,11 +149,12 @@ async function send(deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown):
   const id = newId();
   const model = await modelIn(asking, row, (await lastAskedIn(db, row.id))?.id ?? null);
   const sealed = sealBody(keys, row.owner, row.id, id, { ...bodyOf({ text, files: [], model }), via: linkOf(keys, chat) });
-  const kept = await appendBetween(db, chat.id, { id, chat: row.id, role: 'user', author: by, replyTo: null, answeredBy: null, body: sealed, at: now, hops }, { since: now - HOUR_MS, max: SESSION_SENDS_PER_HOUR });
+  const kept = await appendBetween(db, chat.id, { id, chat: row.id, role: 'user', author: by, replyTo: null, answeredBy: null, body: sealed, at: now, hops, asked: { [asking.agent]: null } }, { since: now - HOUR_MS, max: SESSION_SENDS_PER_HOUR });
   if (kept !== 'sent') throw new ApiError(kept === 'limit' ? TOO_MANY : FULL, 409);
   await noteEvent(db, keys, chat, { kind: 'wrote', to: linkOf(keys, row) }, by, now);
   deps.live?.chat(chat.owner, chat.id);
   deps.live?.chat(row.owner, row.id);
+  deps.agents?.wake();
   const [person] = await peopleOf(db, [by]);
   log.info({ chat: chat.id, to: row.id, agent: identity.agent, hops }, 'chats: an agent wrote from one chat to another');
   return { message: id, target: row.id, title: openTitle(keys, row), link: linkOf(keys, row), from: { chat: chat.id, title: openTitle(keys, chat) }, sender: { ...senderOf(person), ...(admin ? { admin } : {}) }, model: pickOf(model) };
