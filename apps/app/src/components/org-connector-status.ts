@@ -11,10 +11,11 @@ export function toolsNeedSignIn(connector: Pick<OrgConnector, 'auth' | 'signIn'>
   return orgConnectorSignedOut(connector) || (error instanceof HttpError && error.status === 424);
 }
 
-export function connectorLine(connector: OrgConnector): string {
+export function connectorLine(connector: OrgConnector, admin: boolean): string {
   const status = orgConnectorStatus(connector);
   if (status.bad) return status.text;
   const count = connector.agents.length;
+  if (count === 0 && !admin) return status.text;
   const agents = count === 0 ? 'No agent yet' : `${String(count)} ${count === 1 ? 'agent' : 'agents'}`;
   return `${status.text} · ${agents}`;
 }

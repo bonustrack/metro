@@ -5,7 +5,7 @@ import { makeQueryClient } from '../src/lib/queries.ts';
 import { toolsKey } from '../src/lib/org-connector-queries.ts';
 import { HttpError } from '@metro-labs/client/api/client';
 import { orgConnectorSignedOut } from '@metro-labs/client/api/org-connectors';
-import { toolsNeedSignIn } from '../src/components/org-connector-status.ts';
+import { connectorLine, toolsNeedSignIn } from '../src/components/org-connector-status.ts';
 
 const cwd = fileURLToPath(new URL('..', import.meta.url));
 
@@ -608,4 +608,10 @@ test('a signed-out connector asks to connect instead of offering a retry that ca
   expect(toolsNeedSignIn({ auth: 'oauth', signIn: 'connected' }, down)).toBe(false);
   expect(toolsNeedSignIn({ auth: 'oauth', signIn: 'connected' }, null)).toBe(false);
   expect(toolsNeedSignIn({ auth: 'none', signIn: null }, refused)).toBe(false);
+});
+
+test('a member is never told that no agent uses a connector, since theirs is not the whole list', () => {
+  const connector = { auth: 'none', agents: [] } as unknown as Parameters<typeof connectorLine>[0];
+  expect(connectorLine(connector, true)).toBe('No sign-in needed · No agent yet');
+  expect(connectorLine(connector, false)).toBe('No sign-in needed');
 });
