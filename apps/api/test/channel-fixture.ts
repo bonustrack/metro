@@ -10,6 +10,7 @@ import { handleAgentChatsRequest, type AgentChatsDeps } from '../src/chats/agent
 import { handleChatsApiRequest, type ChatsApiDeps } from '../src/chats/api.ts';
 import { AgentDispatch } from '../src/chats/dispatch.ts';
 import { accountId } from '../src/db/account-ids.ts';
+import { handleAgentSessionsRequest } from '../src/sessions/agent-api.ts';
 import { openAgents } from './everyone-fixture.ts';
 import { bearer, request, serve, testKeys, TEST_OWNER } from './identity-helper.ts';
 import { agentCall, enrolled, type SignedAgent } from './org-models-fixture.ts';
@@ -72,6 +73,7 @@ export interface Channels {
   base: string;
   ticketKeys: KeySource;
   signing: (agent: string) => SignedAgent;
+  enroll: (agent: string, owner: string) => Promise<void>;
   boxes: FakeBoxes;
   dispatch: AgentDispatch;
   runs: (count: number) => Promise<BoxCall[]>;
@@ -133,7 +135,7 @@ export async function channels(world: World = { agents: AGENTS }): Promise<Chann
     await Bun.sleep(15);
   };
   const agentDeps: AgentChatsDeps = { ...chatsDeps, identities: agentKeyStore(() => held.db), nonces: agentNonceStore(() => held.db, now), auth: new AgentAuth('', now) };
-  const { server, host, base }: { server: Server; host: string; base: string } = await serve((req, res) => handleAgentChatsRequest(req, res, agentDeps) || handleChatsApiRequest(req, res, chatsDeps));
+  const { server, host, base }: { server: Server; host: string; base: string } = await serve((req, res) => handleAgentChatsRequest(req, res, agentDeps) || handleAgentSessionsRequest(req, res, agentDeps) || handleChatsApiRequest(req, res, chatsDeps));
   agentDeps.auth = new AgentAuth(host, now);
 
   const api: Channels['api'] = async (method, path, body, who = ALICE, role = 'member') => {
@@ -152,6 +154,9 @@ export async function channels(world: World = { agents: AGENTS }): Promise<Chann
     base,
     ticketKeys,
     signing,
+    enroll: async (agent, owner) => {
+      agents.set(agent, await enrolled(held.db, agent, owner, false));
+    },
     boxes,
     dispatch,
     quiet,

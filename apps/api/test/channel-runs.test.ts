@@ -34,7 +34,10 @@ const of = (agent: string): BoxCall[] => on.boxes.calls.filter((call) => call.ag
 
 async function crowdOf(size: number): Promise<string[]> {
   const crowd = Array.from({ length: size }, (_, at) => `crowd0000${String(at).padStart(2, '0')}`);
-  for (const agent of crowd) await addAgent(on.held.db, agent, TEST_OWNER, `${agent}.box.test`);
+  for (const agent of crowd) {
+    await addAgent(on.held.db, agent, TEST_OWNER, `${agent}.box.test`);
+    await on.enroll(agent, TEST_OWNER);
+  }
   await on.held.db.execute(sql`UPDATE agents SET name = id WHERE name IS NULL`);
   await openAgents(on.held.db);
   return crowd;
@@ -243,6 +246,29 @@ describe('Stop all, the budget and who may', () => {
     expect((await on.api('GET', `/api/chats/${chat}`)).body.channel).toMatchObject({ budget: { limit: 1, spent: 1.2, estimated: true, own: true } });
     await on.api('PATCH', `/api/chats/${chat}`, { budget: 2 });
     expect((await on.runs(1)).map((call) => call.agent)).toEqual([EMMA]);
+  });
+
+  test('when many agents wait just under the budget, ten start at most, the rest waits once it is spent, and a person is still answered', async () => {
+    const chat = await channel([EMMA, NOVA, ...(await crowdOf(25))]);
+    await on.api('PATCH', `/api/chats/${chat}`, { budget: 1 });
+    await spend(chat, 999_999);
+    await on.write(chat, 'Everyone?');
+    for (let again = 0; again < 5; again += 1) on.dispatch.wake();
+    const started = [...(await on.runs(10))];
+    expect(started).toHaveLength(10);
+    for (const _ of started) await spend(chat, 50_000);
+    await Promise.all(started.map((call) => end(call, chat, { pass: true })));
+    await on.quiet();
+    expect(on.boxes.calls).toHaveLength(10);
+    const { rows: waiting } = await on.held.db.execute(sql`SELECT agent FROM chat_agents WHERE chat = ${chat} AND run IS NULL AND wake_at > ${on.clock.now}`);
+    expect(waiting).toHaveLength(17);
+    const { message, sends } = (await on.write(chat, '@Nova and you?')).body as { message: { id: string }; sends: { agent: string }[] };
+    expect(sends.map((send) => send.agent)).toEqual([NOVA]);
+    expect((await on.signed(NOVA, '/api/agents/chats/reply', { chat, message: message.id, reply: words('Here I am') })).status).toBe(200);
+    await on.quiet();
+    expect(on.boxes.calls).toHaveLength(10);
+    await on.api('PATCH', `/api/chats/${chat}`, { budget: 5 });
+    expect(await on.runs(20)).toHaveLength(20);
   });
 
   test('an agent the writer may not use any more gets no run, and an agent taken out of the chat is stopped and refused', async () => {
