@@ -49,6 +49,13 @@ async function setUp(senders: string[], event = CHAT, readOnly = true): Promise<
 
 const read = async (owner = TEST_OWNER, role: 'admin' | 'member' = 'admin'): Promise<Response> => request(`${api.base}/api/connectors/${connector}/agents/${AGENT}/people`, 'GET', await auth(owner, role));
 
+const agentsShown = async (role: 'admin' | 'member'): Promise<unknown[]> => {
+  const headers = await auth(TEST_OWNER, role);
+  const one = (await (await request(`${api.base}/api/connectors/${connector}`, 'GET', headers)).json()) as { agents: { id: string; senders: string[] }[] };
+  const all = (await (await request(`${api.base}/api/connectors`, 'GET', headers)).json()) as { connectors: { agents: { id: string; senders: string[] }[] }[] };
+  return [one.agents, all.connectors[0]?.agents].map((rows) => rows?.map((row) => [row.id, row.senders]));
+};
+
 const people = async (): Promise<unknown> => {
   const response = await read();
   expect(response.status).toBe(200);
@@ -162,6 +169,9 @@ test('a member who may open the connector but not the agent does not learn who w
   await held.db.insert(itemGrants).values({ id: 'grant000001', owner: TEST_OWNER, connector, role: 'role_everyone', createdAt: now });
   expect((await read(TEST_OWNER, 'member')).status).toBe(404);
   expect(requests).toBe(0);
+  expect(await agentsShown('member')).toEqual([[], []]);
+  expect(await agentsShown('admin')).toEqual([[[AGENT, ['1']]], [[AGENT, ['1']]]]);
   await held.db.insert(itemGrants).values({ id: 'grant000002', owner: TEST_OWNER, agent: AGENT, role: 'role_everyone', createdAt: now });
   expect((await read(TEST_OWNER, 'member')).status).toBe(200);
+  expect(await agentsShown('member')).toEqual([[[AGENT, ['1']]], [[AGENT, ['1']]]]);
 });

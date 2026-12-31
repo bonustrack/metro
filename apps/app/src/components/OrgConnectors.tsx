@@ -36,11 +36,11 @@ const ROWS_PENDING = [
   { title: 104, subtitle: 150, detail: 210 },
 ] as const;
 
-function ConnectorRow({ connector, peers }: { connector: OrgConnector; peers: OrgConnector[] }): ReactNode {
+function ConnectorRow({ connector, peers, admin }: { connector: OrgConnector; peers: OrgConnector[]; admin: boolean }): ReactNode {
   const status = orgConnectorStatus(connector);
   const detail = technicalLine([connectorHost(connector.url), connector.id]);
   return (
-    <Item title={connectorLabel(connector, peers)} subtitle={connectorLine(connector)} subtitleTone={status.bad ? 'danger' : 'secondary'} detail={detail}
+    <Item title={connectorLabel(connector, peers)} subtitle={connectorLine(connector, admin)} subtitleTone={status.bad ? 'danger' : 'secondary'} detail={detail}
       leading={<ConnectorFavicon name={connector.name} url={connector.url} size={ICON} />} href={routeHash({ kind: 'org-connector', id: connector.id })} />
   );
 }
@@ -91,7 +91,7 @@ function Body(): ReactNode {
         {note === undefined ? null : <Text size="xs" color="secondary">{note}</Text>}
       </Column>
     );
-  const rows = data.connectors.map((c) => <ConnectorRow key={c.id} connector={c} peers={data.connectors} />);
+  const rows = data.connectors.map((c) => <ConnectorRow key={c.id} connector={c} peers={data.connectors} admin={data.admin} />);
   return <ListFrame narrow={narrow} list={<Group label={narrow ? undefined : LIST_LABEL} note={note}>{rows}</Group>} />;
 }
 

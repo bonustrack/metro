@@ -14,6 +14,7 @@ import { updateConnectorAgentEvents } from './agent-events.js';
 import { assignConnector, deleteConnector, listConnectors, signOutConnector, unassignConnector, updateConnector, updateConnectorAgentPolicy } from './manage.js';
 import { listConnectorTools } from '@metro-labs/connectors/catalogue';
 import type { CatalogueDeps } from '@metro-labs/connectors/catalogue-auth';
+import type { ConnectorView } from './model.js';
 import { callbackLocation } from './sign-in.js';
 import { copyConnector, type CopyDeps } from './copy.js';
 import { callerOf } from '../server-route.js';
@@ -114,14 +115,16 @@ function shown(c: Context): string {
   return c.id;
 }
 
+const forCaller = (c: Context, view: ConnectorView): ConnectorView => ({ ...view, agents: view.agents.filter((agent) => mayAgent(c.access, agent.id)) });
+
 const ROUTES: Record<string, (c: Context) => Promise<unknown>> = {
-  'GET collection': async (c) => ({ connectors: (await listConnectors(c.deps, c.caller.owner)).filter((row) => mayConnector(c.access, row.id)), admin: c.caller.session.role === 'admin' }),
+  'GET collection': async (c) => ({ connectors: (await listConnectors(c.deps, c.caller.owner)).filter((row) => mayConnector(c.access, row.id)).map((row) => forCaller(c, row)), admin: c.caller.session.role === 'admin' }),
   'POST collection': (c) => createConnector(c.deps, c.caller, c.body),
   'GET activity': (c) => connectorActivity(c.deps.calls, c.caller.owner, c.query, sightOf(c)),
   'GET activity-stats': (c) => connectorActivityStats(c.deps.calls, c.caller.owner, c.query, c.deps.now(), sightOf(c)),
   'GET tools': (c) => listConnectorTools(c.deps, c.caller.owner, shown(c)),
   'POST complete': (c) => completeSignIn(c.deps, c.caller, c.body),
-  'GET connector': (c) => viewOf(c.deps, c.caller.owner, shown(c)),
+  'GET connector': async (c) => forCaller(c, await viewOf(c.deps, c.caller.owner, shown(c))),
   'PUT connector': (c) => updateConnector(c.deps, c.caller, c.id, c.body),
   'DELETE connector': (c) => deleteConnector(c.deps, c.caller, c.id),
   'POST sign-in': (c) => startSignIn(c.deps, c.caller, c.id, c.body),
