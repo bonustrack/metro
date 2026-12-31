@@ -2389,6 +2389,39 @@ A local stack (own Postgres, api, daemon and app on this Mac) needs `METRO_API_H
 (the host it checks agent signatures against, like `METRO_MCP_HOST`) and `METRO_API_URL` on the
 daemon (where it sends its signed requests), plus `METRO_AUTH_BASE` for the sign-in keys.
 
+## Live browser (2026-12-30)
+
+- Claude, Codex and agy use `browser` on the daemon's chat MCP session. The session must name a
+  live turn stream for exactly one member who can write. The tool is not offered in temporary
+  private chats or outside a chat. The agent can open or navigate to a public page, take a text
+  snapshot for fresh refs or a screenshot, click, type, press a key, scroll, wait, go back and
+  close. Page content is untrusted. Never sign in or enter secrets: the screen is visible to the
+  chat, including invited guests. The agent is the only driver.
+- The browser belongs to that chat, stream and writer. Two chats on a box can have one each.
+  A close, stream exit, five minutes without a tool action, loss of write access, deletion of the
+  chat or daemon shutdown closes it and removes its temporary profile. The signed
+  `POST /api/agents/chats/browser` asks api.metro.box about the current writer or a signed reading
+  ticket. The daemon checks before actions and checks open browsers and viewers every 15 seconds.
+  A failed check closes access. A public link gives no ticket. A guest needs a guest ticket and a
+  current seat, even for a chat with a public link. Readers and guests watch, never drive.
+- The live reply carries just a browser id. Starting with box `0.1.0-beta.439`, the app exchanges
+  a matching `view` or `watch` ticket and bearer at `POST /api/chat/browser/tickets` for a one-use
+  path, good for 30 seconds. The box checks access again on `ws /api/chat/browser/<ticket>` before
+  sending anything. The app obtains a new ticket at expiry. Keep upgrade paths out of logs.
+  Text frames carry the title and URL without query or fragment. Binary frames are JPEGs. Only
+  a text `ok` is accepted from the viewer. One frame can be outstanding per viewer; after an
+  acknowledgement the newest replaces any skipped frames. The first viewer starts the screencast
+  and the last leaving stops it. No video, browser arguments or page results in chat messages.
+  Ordinary model session transcripts are separate: a requested snapshot or screenshot is tool
+  output for the model, not a private way to handle sensitive data.
+- Linux boxes need sandboxed Chromium and its system libraries. Use the image's Chromium or
+  install a compatible Playwright Chromium headless shell in the agent's own cache as `agent`
+  (`bunx playwright install chromium --only-shell`). No installation runs from the daemon.
+  Chromium runs as `agent` with a dedicated profile and debugging pipe, not a TCP debugging port.
+  HTTP and HTTPS use the usual ports only. The loopback SOCKS proxy checks every destination,
+  including redirected requests and subresources, and connects to the checked public IP. Downloads
+  and file pickers are disabled. Keep Chromium sandboxing and the box's network isolation enabled.
+
 ## Video jobs
 
 Claude, Codex and agy use `generate_video` through the same chat MCP session. Only the request fingerprint is shown as the tool input in the chat record. The asker's approval card shows the prompt, options, price and frame paths. With a `video` picker it matches `video.request` to the original fingerprint so the same card survives a change. A pick asks the box for a new price without answering. When the model does not support the requested duration, resolution or audio, the card shows the closest settings it supports with their price, and only those can run. The agent repeats its original call, and the box reports the model it actually queued, and says that the person chose it on the card when it is not the one the agent asked for, with any settings that changed. Once approved, the tool queues the job and returns without waiting for generation. The daemon reads frames as the agent, streams the MP4 to `~/videos/video-<id>.mp4` as the agent and sends a signed follow-up to the original chat. It uses `ChatFiles.share` up to 64 MB. Larger files stay on disk with a note in chat. Failures use the same follow-up, without provider text. A submit refused on its first attempt created no job, so the follow-up says that nothing was charged. After an earlier attempt without a receipt, or once the recovery window has closed, the outcome is unknown, so it warns of a possible charge and says to check the activity on OpenRouter first.

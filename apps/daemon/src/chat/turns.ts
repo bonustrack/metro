@@ -24,7 +24,6 @@ import { BUSY, ENDED_EARLY, GRACE_MS, KEEP_MS, LIVE_FULL, LIVE_MAX, LIVE_MAX_MS,
 export type { ChatPids, ChatSignal } from './process.js';
 export type { ChatRunnerDeps } from './runner-deps.js';
 export { LIVE_MAX, RUNNING_MAX } from './turn-limits.js';
-
 export type ChatTurnView = TurnView & { queued: string[] };
 
 export class ChatTurns {
@@ -141,6 +140,7 @@ export class ChatTurns {
 
   readonly now = (id: string): boolean => hurryIn(this.procs.get(this.chatOf(id) ?? ''), id, this.turns.get(id), this.queues);
   readonly stopWorkers = (chat: string, worker: string | null = null): boolean => [this.deps.pool?.().stop(chat, worker), stopWorkersIn(this.procs.get(chat), this.live, worker)].includes(true);
+  readonly browser = (chat: string, id: string | null): void => { this.live.browser(chat, id); };
   readonly pooled = (chat: string, workers: LiveWorker[]): void => { this.live.pooled(chat, workers); };
   readonly report = (input: TurnInput): Promise<void> => this.ready(input.chat).then(() => { this.route(input); });
 

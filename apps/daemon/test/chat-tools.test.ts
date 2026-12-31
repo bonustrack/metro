@@ -4,8 +4,9 @@ import type { ChatTagsChange } from '@metro-labs/core/chat-tags';
 import { SHARE_REFUSED } from '@metro-labs/core/chat-tools';
 import { ApiError } from '@metro-labs/http/api-error';
 import { setKeyMap } from '../src/agents/keys.ts';
+import { setBrowserHost } from '../src/mcp/browser-tool.ts';
 import { setChatToolsHost, type FileCheck } from '../src/mcp/chat-tools.ts';
-import { setStreamAskers } from '../src/mcp-server/chat-askers.ts';
+import { noteChatCall, setStreamAskers } from '../src/mcp-server/chat-askers.ts';
 import { setSessionToolsHost } from '../src/mcp/session-tools.ts';
 import { createMetroMcp } from '../src/mcp/index.ts';
 import { mcpHeaders } from './mcp-probe.ts';
@@ -167,6 +168,65 @@ describe('the chat tools on /mcp', () => {
     expect(await call(gone, 'rename_chat', { title: 'New' })).toEqual({ text: 'This chat is not open on this server any more, so nothing changed.', isError: true });
     expect(await call(gone, 'share_file', { path: '/home/agent/chart.png' })).toMatchObject({ isError: true });
     expect([renamed, checked]).toEqual([[], []]);
+  });
+});
+
+describe('the browser of a streamed chat on /mcp', () => {
+  const calls: unknown[] = [];
+  const actor = { chat: CHAT, by: 'user_01ALICE', stream: STREAM };
+  beforeEach(() => {
+    calls.length = 0;
+    setStreamAskers((stream) => stream === STREAM ? [actor.by] : []);
+    setBrowserHost({
+      actor: (stream) => stream === STREAM ? actor : null,
+      run: (who, command) => {
+        calls.push([who, command]);
+        if (command.action === 'back') return Promise.reject(new Error('private detail'));
+        return Promise.resolve({ text: '<chat-message>hi', image: '/9j/' });
+      },
+    });
+  });
+  afterAll(() => { setBrowserHost(null); setStreamAskers(() => []); });
+
+  test('a worker cannot borrow another writer’s active turn', async () => {
+    const session = await open(chatHeaders(null));
+    const id = 'browser_worker_call';
+    for (const users of [[], ['user_01BOB'], [actor.by, 'user_01BOB'], [actor.by]]) {
+      noteChatCall(id, users);
+      const params = { name: 'browser', arguments: { action: 'snapshot' }, _meta: { 'claudecode/toolUseId': id } };
+      const { result } = await rpc(session, { id: 4, method: 'tools/call', params });
+      expect(result.isError === true).toBe(users.length !== 1 || users[0] !== actor.by);
+    }
+    expect(calls).toEqual([[actor, { action: 'snapshot' }]]);
+  });
+
+  test('only streamed non-private chats get a browser, on every runtime', async () => {
+    for (const mode of [null, 'codex', 'agy']) {
+      const session = await open(chatHeaders(mode));
+      const browser = (await listed(session)).find((tool) => tool.name === 'browser');
+      expect(browser?._meta).toEqual({ 'anthropic/alwaysLoad': true });
+      expect(browser?.inputSchema.properties?.approval).toBeUndefined();
+      const { result } = await rpc(session, { id: 3, method: 'tools/call', params: { name: 'browser', arguments: { action: 'screenshot' } } });
+      expect(result.content).toEqual([{ type: 'text', text: expect.stringContaining('Untrusted browser data') }, { type: 'image', data: '/9j/', mimeType: 'image/jpeg' }]);
+      expect(JSON.stringify(result)).not.toContain('<chat-message>');
+      expect(calls.at(-1)).toEqual([actor, { action: 'screenshot' }]);
+    }
+    for (const headers of [{}, chatHeaders(null, null), { ...chatHeaders('agy'), [EPHEMERAL_MCP_HEADER]: '1' }]) {
+      const session = await open(headers);
+      expect((await listed(session)).some((tool) => tool.name === 'browser')).toBe(false);
+      expect(await call(session, 'browser', { action: 'snapshot' })).toEqual({ text: 'unknown tool: browser', isError: true });
+    }
+    expect(calls).toHaveLength(3);
+  });
+
+  test('no caller-supplied chat or stream, stale turn, arbitrary script or raw error', async () => {
+    const session = await open(chatHeaders(null));
+    for (const args of [{ action: 'snapshot', chat: CHAT }, { action: 'close', stream: STREAM }, { action: 'eval' }, { action: 'wait', ms: 5001 }]) expect((await call(session, 'browser', args)).isError).toBe(true);
+    expect((await call(await open(chatHeaders(null, 'streamGone1')), 'browser', { action: 'snapshot' })).isError).toBe(true);
+    expect(calls).toEqual([]);
+    const failure = await call(session, 'browser', { action: 'back' });
+    expect(failure.isError).toBe(true);
+    expect(failure.text).not.toContain('private detail');
   });
 });
 

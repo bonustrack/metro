@@ -15,6 +15,8 @@ import { isOwn, ownTexts } from '../../lib/chat-recall.js';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { ChatSidebar, SidebarBody, type SidebarProps } from './ChatSidebar.js';
 import { ApprovalAnswererContext, WorkerStatesContext, type Answer, type WorkerStates } from './ChatParts.js';
+import { browserAllowed } from '../../lib/chat-live.js';
+import { BrowserRow } from './LiveBrowser.js';
 import { LivePostRow, LiveReplyRow, SendNowRow } from './LiveRows.js';
 import { WorkerDock, type WorkerStop } from './WorkerView.js';
 import { WorkerBody, WorkerStack, WorkerSwipe, useWorkerStacked } from './WorkerLayers.js';
@@ -145,13 +147,22 @@ function nowRow(page: FeedPage, talk: Conversation, me: string | null): { after:
   return { after: message.id, row: <SendNowRow key="now" ask={ask} own={isOwn(message, me)} /> };
 }
 
+function browserRow(chat: string, { host, status, reads, live }: Conversation): ReactElement | null {
+  const id = live.view?.browser;
+  if (host === null || !browserAllowed(status) || (!id && !live.browserEnded)) return null;
+  return <BrowserRow key={`browser-${chat}`} host={host} reads={reads} chat={chat} id={id} />;
+}
+
 export function feedRows(page: FeedPage, talk: Conversation, agent: AgentFace, answers: Answers, outside = false, answeredBy?: ReadonlyMap<string, AnsweredBy>): ReactElement[] {
   const { shown, watched, post } = talk;
   const me = activeAccount()?.user.id ?? null;
   const guests = page.chat.guests.map((guest) => guest.id);
   const live = watched ? <LiveReplyRow key="live" agent={agent} talk={talk} people={page.people} guests={guests} outside={outside} onAnswer={answers.reply} /> : null;
   const rows = threadRows({ messages: shown.messages, keyOf: shown.keyOf, people: page.people, me, agent, live, liveAfter: talk.liveAfter, now: nowRow(page, talk, me), onAnswer: answers.reply, providers: modelProviders(page.models), answeredBy });
-  return post === null ? rows : [...rows, <LivePostRow key="post" agent={agent} post={post} onAnswer={answers.post} />];
+  if (post !== null) rows.push(<LivePostRow key="post" agent={agent} post={post} onAnswer={answers.post} />);
+  const browser = browserRow(page.chat.id, talk);
+  if (browser !== null) rows.push(browser);
+  return rows;
 }
 
 const NO_PARTS: ChatPart[] = [];
@@ -163,7 +174,7 @@ export function useWorkerStates(page: Pick<Page, 'messages'>, talk: Conversation
   return useMemo(() => ({ parts: latestWorkerParts(page.messages, parts), running: new Map(running.map((w) => [w.id, w])) }), [page.messages, parts, running]);
 }
 
-export const feedChange = ({ shown, watched, reply, post }: Conversation): string => `${String(shown.messages.length)}:${String(watched)}:${String(shownLength(reply.live.parts))}:${String(shownLength(post?.parts ?? []))}`;
+export const feedChange = ({ shown, watched, reply, post, live }: Conversation): string => `${live.view?.browser ?? ''}:${String(shown.messages.length)}:${String(watched)}:${String(shownLength(reply.live.parts))}:${String(shownLength(post?.parts ?? []))}`;
 
 export const liveOf = (talk: Conversation): LiveTurn | null => (talk.watched ? talk.reply.live : null);
 

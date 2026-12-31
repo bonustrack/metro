@@ -1,4 +1,5 @@
 import { isRecord } from './is-record.js';
+import { isBrowserTool } from './browser.js';
 import { askedFieldsOf, reasonOf, type AskReason, type ChatAnswers, type ChatQuestion } from './chat-question.js';
 import { chatWroteOf, type ChatWroteEvent } from './chat-links.js';
 import { chatTagsEventOf, type ChatTagsEvent } from './chat-tags.js';
@@ -175,7 +176,6 @@ export function chatTitleOf(text: string): string {
 }
 
 const str = (value: unknown, max: number): string | null => (typeof value === 'string' ? clip(value, max) : null);
-
 const matching = (value: unknown, re: RegExp): string | null => (typeof value === 'string' && re.test(value) ? value : null);
 
 function textPartOf(raw: Record<string, unknown>): TextPart | null {
@@ -202,16 +202,15 @@ function progressOf(raw: Record<string, unknown>): Pick<ToolPart, 'steps' | 'now
   const now = str(raw.now, STEP_TEXT_MAX) ?? undefined;
   return { ...(steps === undefined ? {} : { steps }), ...(now === undefined || now === '' ? {} : { now }), ...thoughtOf(raw.thought), ...tokensOf(raw.tokens), ...underOf(raw.under) };
 }
-
 const startOf = (raw: unknown): Pick<ToolPart, 'since'> => (typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0 ? { since: raw } : {});
-
 function toolPartOf(raw: Record<string, unknown>): ToolPart | null {
   const id = matching(raw.id, NAME_RE);
   const name = matching(raw.name, NAME_RE);
   if (id === null || name === null) return null;
+  const ok = typeof raw.ok === 'boolean' ? raw.ok : null;
+  if (isBrowserTool(name)) return { type: 'tool', id, name, input: '', result: null, ok };
   const result = str(raw.result, TOOL_TEXT_MAX);
   const input = name === 'mcp__metro__generate_video' ? JSON.stringify({ video_request: /Video request: ([a-zA-Z0-9_-]{43})/.exec(result ?? '')?.[1] }) : str(raw.input, TOOL_TEXT_MAX) ?? '';
-  const ok = typeof raw.ok === 'boolean' ? raw.ok : null;
   const worker = matching(raw.worker, WORKER_ID_RE);
   return { type: 'tool', id, name, input, result, ok, ...progressOf(raw), ...(worker === null ? {} : { worker }), ...startOf(raw.since) };
 }
@@ -221,6 +220,7 @@ function approvalPartOf(raw: Record<string, unknown>): ApprovalPart | null {
   const tool = matching(raw.tool, NAME_RE);
   const state = typeof raw.state === 'string' && APPROVAL_STATES.has(raw.state) ? (raw.state as ApprovalState) : null;
   if (id === null || tool === null || state === null) return null;
+  if (isBrowserTool(tool)) return { type: 'approval', id, tool, input: '', state };
   return { type: 'approval', id, tool, input: tool === 'mcp__metro__generate_video' ? '' : str(raw.input, TOOL_TEXT_MAX) ?? '', ...reasonOf(tool, raw.reason), state, ...askedFieldsOf(raw) };
 }
 

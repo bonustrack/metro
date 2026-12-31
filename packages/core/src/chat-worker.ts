@@ -1,5 +1,6 @@
 import { CHAT_PARTS_MAX, chatName, clip, PART_TEXT_MAX, TOOL_TEXT_MAX, WORKER_ID_RE, type ChatPart, type ToolPart } from './chat.js';
 import { isRecord } from './is-record.js';
+import { isBrowserTool } from './browser.js';
 
 export const HANDBACK = 'SubagentHandback';
 
@@ -36,7 +37,7 @@ function assistantParts(line: Record<string, unknown>, parts: ChatPart[], tools:
     if (text !== null) parts.push({ type: 'text', text });
     else if (isStep(block)) {
       tools.set(block.id, parts.length);
-      parts.push({ type: 'tool', id: chatName(block.id), name: chatName(block.name), input: inputText(block.input), result: null, ok: null, ...startedAt(line, block.name) });
+      parts.push({ type: 'tool', id: chatName(block.id), name: chatName(block.name), input: isBrowserTool(block.name) ? '' : inputText(block.input), result: null, ok: null, ...startedAt(line, block.name) });
     }
   }
 }
@@ -50,7 +51,7 @@ function toolResults(line: Record<string, unknown>, parts: ChatPart[], tools: Ma
   for (const block of blocksOf(line.message)) {
     const n = block.type === 'tool_result' && typeof block.tool_use_id === 'string' ? tools.get(block.tool_use_id) : undefined;
     const part: ChatPart | undefined = n === undefined ? undefined : parts[n];
-    if (n !== undefined && part?.type === 'tool') parts[n] = { ...part, result: resultText(block.content), ok: block.is_error !== true, ...startedWorker(line) } satisfies ToolPart;
+    if (n !== undefined && part?.type === 'tool') parts[n] = { ...part, result: isBrowserTool(part.name) ? null : resultText(block.content), ok: block.is_error !== true, ...startedWorker(line) } satisfies ToolPart;
   }
 }
 

@@ -52,6 +52,7 @@ import type { ComputerResult } from '../computer/media.js';
 import type { ComputerMode } from '../computer/session.js';
 import { generateVideo } from './video-tool.js';
 import { CHAT_TOOLS, PRIVATE_CHAT_TOOLS, runChatTool } from './chat-tools.js';
+import { BROWSER_DEF, runBrowserTool } from './browser-tool.js';
 import { runSessionTool, SESSION_TOOLS } from './session-tools.js';
 import { runWorkerTool, WORKER_TOOLS } from './worker-tools.js';
 
@@ -187,7 +188,7 @@ async function chatAskersOf(name: string, a: Record<string, unknown>, meta: unkn
   return channelDecision(name, a).access === 'ask' ? callAskers(meta, hooks.stream) : [];
 }
 
-const SESSION_ONLY = [COMPUTER_TOOLS, CHAT_TOOLS, SESSION_TOOLS, WORKER_TOOLS];
+const SESSION_ONLY = [new Set([BROWSER_DEF.name]), COMPUTER_TOOLS, CHAT_TOOLS, SESSION_TOOLS, WORKER_TOOLS];
 
 async function runTool(
   req: CallRequest,
@@ -315,11 +316,13 @@ const chatToolHandler = (req: CallRequest, hooks: ToolHooks): Promise<ToolResult
   return runChatTool(req.params.name, req.params.arguments ?? {}, hooks.stream);
 };
 
-async function sessionToolHandler(req: CallRequest, hooks: ToolHooks): Promise<ToolResult> {
+async function sessionToolHandler(req: CallRequest, hooks: ToolHooks): Promise<ComputerResult> {
   const { name, arguments: args = {} } = req.params;
   if (hooks.chat !== true || hooks.stream === undefined || hooks.ephemeral === true) return errResult(`unknown tool: ${name}`);
   settlePromptsFor(name, args);
-  return (WORKER_TOOLS.has(name) ? runWorkerTool : runSessionTool)(name, args, hooks.stream, await callAskers(req.params._meta, hooks.stream));
+  const users = await callAskers(req.params._meta, hooks.stream);
+  if (name === BROWSER_DEF.name) return runBrowserTool(args, hooks.stream, users);
+  return (WORKER_TOOLS.has(name) ? runWorkerTool : runSessionTool)(name, args, hooks.stream, users);
 }
 
 const TOOL_LIST_CHANGED = 'notifications/tools/list_changed';
@@ -356,7 +359,7 @@ export function registerToolHandlers(
       if (OLD_MEMORY_TOOLS.has(name)) return Promise.resolve(errorResult(OLD_MEMORY_TOOL));
       if (COMPUTER_TOOLS.has(name)) return computerToolHandler(req, hooks, extra.signal);
       if (CHAT_TOOLS.has(name)) return chatToolHandler(req, hooks);
-      if (SESSION_TOOLS.has(name) || WORKER_TOOLS.has(name)) return sessionToolHandler(req, hooks);
+      if (name === BROWSER_DEF.name || SESSION_TOOLS.has(name) || WORKER_TOOLS.has(name)) return sessionToolHandler(req, hooks);
       if (SERVER_TOOLS.has(name)) return connectorToolHandler(req, hooks);
       return forwardedTool(name) === undefined ? callToolHandler(req, hooks) : forwardedToolHandler(req, hooks);
     }) as Parameters<typeof server.setRequestHandler>[1],

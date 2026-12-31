@@ -104,13 +104,14 @@ function refuse(socket: Duplex, status: number, text: string): void {
   socket.destroy();
 }
 
-export function attachTerminalSockets(server: Server, deps: TerminalSocketDeps): void {
+export function attachTerminalSockets(server: Server, deps: TerminalSocketDeps | undefined, other?: (req: IncomingMessage, socket: Duplex, head: Buffer) => boolean): void {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE });
-  const take = deps.takeTicket ?? takeTerminalTicket;
+  const take = deps?.takeTicket ?? takeTerminalTicket;
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    if (other?.(req, socket, head)) return;
     const path = (req.url ?? '').split('?')[0] ?? '';
     const found = TICKET_PATH.exec(path);
-    if (!found) {
+    if (!found || !deps) {
       refuse(socket, 404, 'Not Found');
       return;
     }
