@@ -114,7 +114,7 @@ export function makeEmit(dedupSeq?: DedupSeq): Emit {
       display: entry.display ?? formatDisplay(entry),
       event: entry.event ?? classifyEvent(entry),
     });
-    process.stdout.write(JSON.stringify(enriched) + '\n');
+    log.info({ station: enriched.station, account: Line.parse(enriched.line)?.path[0], event: enriched.id, kind: enriched.event?.type }, 'event: received');
     publishEvent(enriched);
   };
 }
