@@ -1,8 +1,8 @@
 import { PHONE_TEXT_MAX, type PhoneCommand, type PhoneStep, type PhoneTarget } from '@metro-labs/core/phone-browser';
 import { webPage } from '@metro-labs/core/public-host';
-import type { DrivenPhone, Prompt } from './driven.js';
+import type { DrivenPhone, PhoneCursor, Prompt } from './driven.js';
 import { consequence } from './guard.js';
-import type { PageBox, PageCalls, PageSpot } from './page/calls.js';
+import type { PageBox, PageCalls, PagePlace, PageSpot } from './page/calls.js';
 import { shortUrl } from './rules.js';
 import { checked, EDGE_MAX, maskOf, pointIn, regionIn, sameBoxes, shareOf, WHOLE, type CaptureAsk } from './shots.js';
 import type { SiteChoice, SiteNeed } from './sites.js';
@@ -144,10 +144,14 @@ export class Driver {
     }
   }
 
+  private async point(kind: PhoneCursor['kind'], { atX, atY }: PagePlace): Promise<void> {
+    await this.turn.until(() => this.phone.point({ kind, x: atX, y: atY }));
+  }
+
   private async press(spot: PageSpot, path: { x: number; y: number }[], holdMs: number, scripted: () => Promise<unknown>): Promise<void> {
     const { tab } = this;
     if ([spot.atX, spot.atY].some((share) => share < 0 || share > 1)) throw new StepError(`${spot.name} is outside the visible page. Scroll to it first.`);
-    this.phone.point(spot.atX, spot.atY);
+    await this.point('click', spot);
     const touched = !spot.script && await this.turn.until(() => this.phone.io.touch(tab.id, path, holdMs));
     if (touched && (spot.frame || await this.leaving(this.call('landed', {})))) return;
     if (spot.frame) throw new StepError('That is in a frame from another page, and this phone cannot tap there. Ask the person to tap Take over and do it.');
@@ -179,8 +183,9 @@ export class Driver {
     return this.report(`Dragged from ${spot.name}.`);
   }
 
-  private async fill(work: () => Promise<string>): Promise<Said> {
+  private async fill(ref: string, work: () => Promise<string>): Promise<Said> {
     await this.site('act');
+    await this.point('move', await this.call('place', { ref }));
     this.phone.acts();
     const said = await work();
     await this.settle(FILL_IDLE);
@@ -280,12 +285,12 @@ export class Driver {
     click: (step) => this.tap(step, 0),
     press: (step) => this.tap(step, HOLD_MS),
     drag: (step) => this.drag(step),
-    type: ({ ref, text, clear }) => { this.phone.say('Typing'); return this.fill(() => this.call('type', { ref, text, clear: clear === true })); },
-    set: ({ ref, value }) => { this.phone.say('Filling in the form'); return this.fill(() => this.call('set', { ref, value })); },
+    type: ({ ref, text, clear }) => { this.phone.say('Typing'); return this.fill(ref, () => this.call('type', { ref, text, clear: clear === true })); },
+    set: ({ ref, value }) => { this.phone.say('Filling in the form'); return this.fill(ref, () => this.call('set', { ref, value })); },
     key: async ({ key }) => {
       this.phone.say(`Pressing ${key}`);
       await this.site('act');
-      if (key === 'Enter') { const { atX, atY } = await this.approved(() => this.call('enter', {})); this.phone.point(atX, atY); }
+      if (key === 'Enter') await this.approved(() => this.call('enter', {}));
       const said = `Pressed ${key}.`;
       await this.leaving(this.call('key', { key }));
       await this.settle(TAP_IDLE);

@@ -1,5 +1,5 @@
 import { isRecord } from '@metro-labs/core/is-record';
-import type { Prompt } from '../src/phone/driven.js';
+import type { PhoneCursor, Prompt } from '../src/phone/driven.js';
 import { Phone, type Nav } from '../src/phone/phone.js';
 import type { CaptureAsk } from '../src/phone/shots.js';
 import { Sites, type SiteChoice } from '../src/phone/sites.js';
@@ -12,6 +12,7 @@ export class PhoneRig {
   readonly phone: Phone;
   readonly asked: CaptureAsk[] = [];
   readonly prompts: Prompt[] = [];
+  readonly cursors: PhoneCursor[] = [];
   choose: (prompt: Prompt) => SiteChoice | null = () => 'once';
   touches = true;
   blank = false;
@@ -33,6 +34,7 @@ export class PhoneRig {
         const shot = await page?.send('Page.captureScreenshot', { format: 'jpeg', quality: 70, clip: { ...clip, scale } });
         return shot === undefined ? null : { image: String(shot.data), width: Math.round(clip.width * scale), height: Math.round(clip.height * scale), blank: this.blank };
       },
+      arrive: () => { this.cursors.push(this.phone.view.cursor); return Promise.resolve(); },
       touch: async (tab, path, holdMs) => {
         const page = await this.pages.get(tab);
         if (!this.touches || page === undefined) return false;

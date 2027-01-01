@@ -6,7 +6,7 @@ import { outlineOf, windowed } from './outline.js';
 import { acting, changed, page, pause, settle } from './settle.js';
 import { elementOf, named, newState, PageError, type PageState } from './state.js';
 import { click, drag, reveal, target, targetAt, type Spot } from './tap.js';
-import type { PageBox, PageCalls, PageMeasure, PageRequest, PageShot, PageSpot, PageView } from './calls.js';
+import type { PageBox, PageCalls, PageMeasure, PagePlace, PageRequest, PageShot, PageSpot, PageView } from './calls.js';
 
 const READ_MAX = 20_000;
 const MARKS_MAX = 60;
@@ -26,6 +26,11 @@ const spot = ({ x, y, ...rest }: Spot): PageSpot => {
 const boxIn = (el: Element): PageBox => {
   const [{ left, top, width, height }, seen] = [el.getBoundingClientRect(), view()];
   return { x: left - seen.left, y: top - seen.top, width, height };
+};
+
+const middle = (el: Element): PagePlace => {
+  const [{ x, y, width, height }, seen] = [boxIn(el), view()];
+  return { atX: (x + width / 2) / seen.width, atY: (y + height / 2) / seen.height };
 };
 
 const visible = (el: Element): boolean => {
@@ -76,6 +81,7 @@ const CALLS: Calls = {
   measure: (state, { marks }) => measure(state, marks),
   target: async (state, { ref }) => { const found = await target(state, ref); acting(state); return spot(found); },
   targetAt: (state, { x, y, shot }) => { still(state, shot); acting(state); return spot(targetAt(state, x, y, shot.time)); },
+  place: async (state, { ref }) => { const el = elementOf(state, ref); await reveal(el); return middle(el); },
   still: (state, { shot }) => { still(state, shot); return ''; },
   enter: (state) => spot(enterSpot(state)),
   click: async (state, { x, y, hold }) => { await click(state, x, y, hold); return ''; },

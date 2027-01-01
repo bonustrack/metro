@@ -5,11 +5,14 @@ export interface PageBox {
   height: number;
 }
 
-export interface PageSpot {
-  x: number;
-  y: number;
+export interface PagePlace {
   atX: number;
   atY: number;
+}
+
+export interface PageSpot extends PagePlace {
+  x: number;
+  y: number;
   name: string;
   label: string;
   final: boolean;
@@ -52,6 +55,7 @@ export interface PageCalls {
   measure: Call<{ marks: boolean }, PageMeasure>;
   target: Call<{ ref: string }, PageSpot>;
   targetAt: Call<{ x: number; y: number; shot: PageShot }, PageSpot>;
+  place: Call<{ ref: string }, PagePlace>;
   still: Call<{ shot: PageShot }, string>;
   enter: Call<None, PageSpot>;
   click: Call<{ x: number; y: number; hold: number }, string>;

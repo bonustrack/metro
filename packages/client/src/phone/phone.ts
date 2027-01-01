@@ -1,5 +1,5 @@
 import type { PhoneCommand } from '@metro-labs/core/phone-browser';
-import type { DrivenPhone, PhoneIo, Prompt } from './driven.js';
+import type { DrivenPhone, PhoneCursor, PhoneIo, Prompt } from './driven.js';
 import { Driver } from './driver.js';
 import { hostOf, mayLoad, shortUrl } from './rules.js';
 import { Shots } from './shots.js';
@@ -29,7 +29,7 @@ export interface PhoneView {
   control: 'agent' | 'person';
   step: string;
   prompt: Prompt | null;
-  tap: { x: number; y: number; count: number };
+  cursor: PhoneCursor;
 }
 
 export interface PhoneResult {
@@ -48,7 +48,7 @@ export interface Nav {
 }
 
 export class Phone implements DrivenPhone {
-  view: PhoneView = { tabs: [], active: '', control: 'agent', step: '', prompt: null, tap: { x: 0, y: 0, count: 0 } };
+  view: PhoneView = { tabs: [], active: '', control: 'agent', step: '', prompt: null, cursor: { kind: 'move', x: 0.5, y: 0.5 } };
   tabs: Tab[] = [];
   active: Tab | null = null;
   readonly shots = new Shots();
@@ -80,8 +80,9 @@ export class Phone implements DrivenPhone {
     this.actedAt = Date.now();
   }
 
-  point(x: number, y: number): void {
-    this.show({ tap: { x, y, count: this.view.tap.count + 1 } });
+  point(cursor: PhoneCursor): Promise<void> {
+    this.show({ cursor });
+    return this.io.arrive();
   }
 
   async run(command: PhoneCommand): Promise<PhoneResult> {

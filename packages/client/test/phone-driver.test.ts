@@ -50,6 +50,22 @@ describe.skipIf(!hasChromium)('the phone browser on real pages', () => {
     expect(rig.prompts).toEqual([{ kind: 'site', host: 'shop.example.com' }]);
   });
 
+  test('the cursor goes to each field and button, and Enter leaves it there', async () => {
+    const text = await open('/shop');
+    expect(rig.phone.view.cursor).toEqual({ kind: 'move', x: 0.5, y: 0.5 });
+    const middle = JSON.parse(String(await rig.see('(() => { const { left, top, width, height } = document.querySelector("input").getBoundingClientRect(); return JSON.stringify([(left + width / 2) / innerWidth, (top + height / 2) / innerHeight]); })()'))) as number[];
+    await ok({ action: 'type', ref: refOf(text, 'Search the shop'), text: 'lamp' });
+    const { kind, x, y } = rig.phone.view.cursor;
+    expect(kind).toBe('move');
+    expect(x).toBeCloseTo(middle[0] ?? 0, 2);
+    expect(y).toBeCloseTo(middle[1] ?? 0, 2);
+    await ok({ action: 'key', key: 'Enter' });
+    expect(rig.cursors).toHaveLength(1);
+    const form = await open('/login');
+    await ok({ action: 'click', ref: refOf(form, 'Next') });
+    expect(rig.cursors.at(-1)?.kind).toBe('click');
+  });
+
   test('a search moves to the results, and back returns', async () => {
     const text = await open('/shop');
     await ok({ action: 'type', ref: refOf(text, 'Search the shop'), text: 'lamp' });

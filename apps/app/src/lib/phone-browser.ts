@@ -7,6 +7,7 @@ import { PhoneLink, type LinkState } from '@metro-labs/client/phone/link';
 import { Phone, type PhoneView } from '@metro-labs/client/phone/phone';
 import { Sites } from '@metro-labs/client/phone/sites';
 import { readItem, writeItem } from '@metro-labs/client/platform';
+import { BROWSER_CURSOR_MS } from '@metro-labs/core/browser';
 import type { Conversation } from './chat-conversation.js';
 import { pause } from './chat-live.js';
 import { phonePage } from './phone-page.js';
@@ -14,6 +15,7 @@ import { mayDrivePhone, seenCapture } from './phone-state.js';
 import { createStore } from './store.js';
 
 const SHOW_MS = 400;
+const CLEAR_MS = 50;
 let serial = 0;
 
 interface PageHandle {
@@ -47,6 +49,10 @@ export interface PhoneStage {
 
 const stage = createStore<PhoneStage | null>(() => null);
 
+const filming = createStore(() => false);
+
+export const usePhoneFilming = filming.use;
+
 export const usePhoneStage = stage.use;
 
 export const usePhoneCollapsed = (): boolean => stage.use()?.full === false;
@@ -61,6 +67,18 @@ export function showPhoneBrowser(full: boolean): void {
   if (now !== null) stage.set({ ...now, full });
 }
 
+const isFull = (): boolean => stage.get()?.full !== false;
+
+async function withoutCursor<T>(full: boolean, take: () => Promise<T>): Promise<T> {
+  filming.set(true);
+  try {
+    if (full) await pause(CLEAR_MS);
+    return await take();
+  } finally {
+    filming.set(false);
+  }
+}
+
 function ioOf(pages: PhoneSession['pages']): PhoneIo {
   const show = (full: boolean): Promise<void> => {
     showPhoneBrowser(full);
@@ -70,10 +88,14 @@ function ioOf(pages: PhoneSession['pages']): PhoneIo {
   return {
     inject: (tab, code) => { pages.get(tab)?.inject(code); },
     go: (tab, how) => { pages.get(tab)?.go(how); },
-    capture: (tab, ask) => seenCapture(async () => {
-      const tag = tagOf(tab);
-      return tag === null || phonePage === null ? null : await phonePage.capture(tag, ask);
-    }, stage.get()?.full !== false, show),
+    capture: (tab, ask) => {
+      const full = isFull();
+      return withoutCursor(full, () => seenCapture(async () => {
+        const tag = tagOf(tab);
+        return tag === null || phonePage === null ? null : await phonePage.capture(tag, ask);
+      }, full, show));
+    },
+    arrive: () => (isFull() ? pause(BROWSER_CURSOR_MS) : Promise.resolve()),
     touch: async (tab, path, holdMs) => {
       const tag = tagOf(tab);
       return tag !== null && phonePage !== null && await phonePage.touch(tag, path, holdMs);

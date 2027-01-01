@@ -1,6 +1,6 @@
 import { PHONE_TEXT_MAX } from '@metro-labs/core/phone-browser';
 import { isRecord } from '@metro-labs/core/is-record';
-import type { PageBox, PageCalls, PageMeasure, PageSpot, PageView } from './page/calls.js';
+import type { PageBox, PageCalls, PageMeasure, PagePlace, PageSpot, PageView } from './page/calls.js';
 
 const LIST_MAX = 200;
 const num = (raw: unknown): number | null => (typeof raw === 'number' && Number.isFinite(raw) && Math.abs(raw) < 1e7 ? raw : null);
@@ -14,6 +14,7 @@ function numbers<K extends string>(raw: unknown, keys: readonly K[]): Record<K, 
 }
 
 const box = (raw: unknown): PageBox | null => numbers(raw, ['x', 'y', 'width', 'height']);
+const place = (raw: unknown): PagePlace | null => numbers(raw, ['atX', 'atY']);
 const view = (raw: unknown): PageView | null => {
   const found = numbers(raw, ['left', 'top', 'width', 'height']);
   return found !== null && found.width >= 1 && found.height >= 1 ? found : null;
@@ -45,5 +46,5 @@ function measure(raw: unknown): PageMeasure | null {
 
 export const ANSWERS: { [K in keyof PageCalls]: (raw: unknown) => PageCalls[K]['result'] | null } = {
   page: text, part: text, read: text, find: text, still: text, click: text, drag: text, type: text, set: text, key: text, scroll: text, reveal: text, mark: text, settle: text, changes: text,
-  wait: flag, landed: flag, target: spot, targetAt: spot, enter: spot, measure,
+  wait: flag, landed: flag, target: spot, targetAt: spot, enter: spot, place, measure,
 };

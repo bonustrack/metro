@@ -3,6 +3,7 @@ import { changes, highest, lowest, outlineOf, windowed, type Line } from './outl
 import type { PageState } from './state.js';
 
 const FULL_MAX = 10_000;
+const NEXT_MAX = 5_000;
 const DIFF_MAX = 4_000;
 const CLICK_MAX = 500;
 const LOADERS = '[aria-busy=true],[role=progressbar],[class*=spinner i],[class*=skeleton i],[class*=loader i],[class*=loading i]';
@@ -48,14 +49,14 @@ function modal(): Element | null {
   }) ?? null;
 }
 
-export function page(state: PageState): string {
+export function page(state: PageState, max = FULL_MAX): string {
   const root = modal();
   const outline = outlineOf(state, 'all', root ?? document.body);
   state.seen.set(root ?? document.body, outline.lines.map(({ text }) => text));
   state.root = root;
   state.path = location.pathname;
   state.lookedAt = performance.now();
-  state.shown = windowed(outline, FULL_MAX);
+  state.shown = windowed(outline, max);
   return `${root === null ? '' : 'A dialog is open. Only the dialog is shown here:\n'}${state.shown}`;
 }
 
@@ -71,11 +72,11 @@ export function changed(state: PageState): string {
   const [root, before] = [modal(), state.root];
   const part = root ?? document.body;
   const old = state.seen.get(part);
-  if (old === undefined || state.path !== location.pathname) return page(state);
+  if (old === undefined || state.path !== location.pathname) return page(state, NEXT_MAX);
   const { lines } = outlineOf(state, 'all', part);
   const now = lines.map(({ text }) => text);
   const [start, diff] = [moved(state, lines), changes(old, now, DIFF_MAX)];
-  if (start === null || diff === null) return page(state);
+  if (start === null || diff === null) return page(state, NEXT_MAX);
   state.seen.set(part, now);
   state.root = root;
   state.lookedAt = performance.now();
