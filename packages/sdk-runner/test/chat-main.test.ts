@@ -9,7 +9,7 @@ const MAIN = join(import.meta.dir, '..', 'src', 'chat-main.ts');
 
 test('the Claude chat process answers every request to take a message back, and a stop says nothing about the one that is gone', async () => {
   const home = mkdtempSync(join(tmpdir(), 'metro-chat-main-'));
-  const metro = Bun.serve({ port: 0, hostname: '127.0.0.1', idleTimeout: 60, fetch: () => new Promise<Response>(() => undefined) });
+  const metro = Bun.serve({ port: 0, hostname: '127.0.0.1', idleTimeout: 60, fetch: (req) => new Promise<Response>((resolve) => { req.signal.addEventListener('abort', () => { resolve(new Response()); }); }) });
   const env = { PATH: process.env.PATH ?? '', HOME: home, METRO_RUNNER_MCP_URL: `http://127.0.0.1:${String(metro.port)}/mcp`, METRO_AGENT_KEY: 'mrk_chat_main_test_key_0000000000000000000000' };
   const child = spawn(process.execPath, [MAIN], { env, stdio: ['pipe', 'pipe', 'ignore'] });
   const lines: Record<string, unknown>[] = [];
