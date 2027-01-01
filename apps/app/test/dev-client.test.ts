@@ -16,7 +16,8 @@ mock.module('react-native', () => ({
   AppState: { addEventListener: (_name, heard) => { listener = heard; return { remove: () => { listener = null; } }; } },
   Linking: { openURL: (url) => { opened.push(url); return Promise.resolve(); } },
 }));
-mock.module('expo-updates', () => ({ channel: scene.channel, runtimeVersion: scene.runtime, manifest: scene.manifest }));
+const unused = () => Promise.reject(new Error('not used here'));
+mock.module('expo-updates', () => ({ channel: scene.channel, runtimeVersion: scene.runtime, manifest: scene.manifest, isEnabled: true, checkForUpdateAsync: unused, fetchUpdateAsync: unused, reloadAsync: unused }));
 mock.module('expo-application', () => ({ applicationId: scene.app }));
 globalThis.fetch = (url) => {
   fetched.push(String(url));
