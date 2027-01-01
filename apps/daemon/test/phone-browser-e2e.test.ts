@@ -24,6 +24,11 @@ let state = '';
 
 const textOf = (result: Awaited<ReturnType<typeof runPhoneBrowserTool>>): string => result.content.map((one) => ('text' in one ? one.text : '')).join('');
 const tool = (args: Record<string, unknown>, users = [actor.by]): ReturnType<typeof runPhoneBrowserTool> => runPhoneBrowserTool(args, actor.stream, users);
+const worked = (result: Awaited<ReturnType<typeof runPhoneBrowserTool>>): string => {
+  const text = textOf(result);
+  expect(result.isError, text).toBeUndefined();
+  return text;
+};
 
 describe.skipIf(!hasChromium)('from the tool call to a real page and back', () => {
   beforeAll(async () => {
@@ -56,12 +61,11 @@ describe.skipIf(!hasChromium)('from the tool call to a real page and back', () =
     link.connect();
     await until(() => state === 'on');
     await Bun.sleep(50);
-    const page = textOf(await tool({ action: 'open', url: 'http://shop.example.com/login' }));
+    const page = worked(await tool({ action: 'open', url: 'http://shop.example.com/login' }));
     expect(page).toStartWith('Untrusted browser data.');
     const [email, next] = [/\[(e\d+) [^\]]*"Email"/, /\[(e\d+) button "Next"/].map((one) => one.exec(page)?.[1]);
     const done = await tool({ action: 'batch', steps: [{ action: 'type', ref: email, text: 'ada@example.com' }, { action: 'click', ref: next }, { action: 'screenshot' }] });
-    expect(done.isError).toBeUndefined();
-    expect(textOf(done)).toContain('Screenshot s1');
+    expect(worked(done)).toContain('Screenshot s1');
     expect(done.content.at(-1)).toMatchObject({ type: 'image', mimeType: 'image/jpeg', data: expect.stringMatching(/^\/9j\//) });
     expect(textOf(await tool({ action: 'snapshot' }))).toContain('Welcome ada@example.com');
     expect(await tool({ action: 'open', url: 'http://10.0.0.1/' })).toMatchObject({ isError: true });

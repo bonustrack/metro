@@ -30,7 +30,8 @@ async function call<K extends keyof PageCalls>(method: K, args: PageCalls[K]['ar
 }
 
 async function open(path: string): Promise<string> {
-  await page.send('Page.navigate', { url: `http://${HOST}${path}` });
+  const { errorText } = await page.send('Page.navigate', { url: `http://${HOST}${path}` });
+  if (errorText !== undefined) throw new Error(`${path} did not open: ${String(errorText)}`);
   while (await page.run(`location.pathname + document.readyState`) !== `${path}complete`) await Bun.sleep(20);
   return call('page', {});
 }

@@ -25,7 +25,7 @@ export class Chromium {
 
   constructor(port: number) {
     const flags = ['--headless', '--no-sandbox', '--remote-debugging-pipe', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage', '--renderer-process-limit=2',
-      '--disable-features=IsolateOrigins,site-per-process', `--host-resolver-rules=MAP * 127.0.0.1:${String(port)}`, 'about:blank'];
+      '--disable-features=IsolateOrigins,site-per-process,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable', `--host-resolver-rules=MAP * 127.0.0.1:${String(port)}`, 'about:blank'];
     this.child = spawn('bash', ['-c', `${FIND}\nexec "$bin" "$@" 3<&0 4>&1 </dev/null >/dev/null 2>&1`, 'metro', ...flags]);
     this.child.stdout.setEncoding('utf8').on('data', (data: string) => {
       const parts = (this.partial + data).split('\0');
