@@ -40,6 +40,15 @@ export class WorkLeft {
     this.deps.pool?.().follow(input);
   }
 
+  chatOf(id: string): string | null {
+    return this.left.chatOf(id);
+  }
+
+  withdrawn(chat: string, id: string): string | undefined {
+    this.left.withdrawn(chat, id);
+    return this.deps.pool?.().withdrawn(chat, id);
+  }
+
   heard(input: RunTurn): void {
     this.deps.pool?.().follow({ ...input, id: input.run.after });
   }

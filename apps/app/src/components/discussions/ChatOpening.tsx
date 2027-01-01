@@ -11,7 +11,7 @@ import { ChatSidebarSkeleton } from './ChatSidebar.js';
 import { BELOW_BAR, CenteredSpinner, ChatsBack, GUTTER, TopBar, useFill, useSideOpen } from './ChatTop.js';
 import { Composer } from './Composer.js';
 import { ChoicePlaceholder } from './ModelName.js';
-import { draftOf, keepDraft } from '../../lib/chat-drafts.js';
+import { draftIn } from '../../lib/chat-edit.js';
 import { fileMaxOf, filesAllowed } from '../../lib/chat-files.js';
 import { useBoxStatus, useChatsQuery } from '../../lib/chat-queries.js';
 import { faceOf } from '../../lib/chat-room.js';
@@ -55,7 +55,7 @@ function OpeningDock({ chat, listed }: { chat: string; listed: Listed | null }):
       attach={filesAllowed(status)}
       fileMax={fileMaxOf(status)}
       autoFocus={WEB}
-      draft={{ read: () => draftOf(me, chat), keep: (text) => { keepDraft(me, chat, text); } }}
+      draft={draftIn(me, chat)}
       onSend={notYet}
       footer={<ChoicePlaceholder />}
     />

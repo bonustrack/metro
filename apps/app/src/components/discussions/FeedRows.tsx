@@ -1,14 +1,14 @@
 import { type ReactElement, useMemo } from 'react';
 import type { ChatPart } from '@metro-labs/core/chat';
 import type { LiveWorker } from '@metro-labs/client/api/chat-turns';
-import type { Chat, ChatPage as Page } from '@metro-labs/client/api/chats';
+import type { Chat, ChatMessage, ChatPage as Page } from '@metro-labs/client/api/chats';
 import { threadRows, type AgentFace } from './ChatMessages.js';
-import { isOwn } from '../../lib/chat-recall.js';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import type { Answer, WorkerStates } from './ChatParts.js';
 import { browserAllowed } from '../../lib/chat-live.js';
 import { BrowserRow } from './LiveBrowser.js';
-import { LivePostRow, LiveReplyRow, SendNowRow } from './LiveRows.js';
+import { LivePostRow, LiveReplyRow } from './LiveRows.js';
+import { waitingRowOf } from './WaitingRow.js';
 import type { WorkerStop } from './WorkerView.js';
 import type { Conversation } from '../../lib/chat-conversation.js';
 import { latestWorkerParts, modelProviders } from '../../lib/chat-workers.js';
@@ -29,12 +29,12 @@ export interface FeedPage {
   models: Page['models'];
 }
 
-function nowRow(page: FeedPage, talk: Conversation, me: string | null): { after: string; row: ReactElement } | null {
-  const after = talk.nowAfter;
-  const message = after === null ? undefined : talk.shown.messages.find((one) => one.id === after);
-  if (talk.host === null || message === undefined) return null;
-  const ask = { chat: page.chat.id, host: talk.host, ticket: page.ticket, message: message.id };
-  return { after: message.id, row: <SendNowRow key="now" ask={ask} own={isOwn(message, me)} /> };
+function waitingRow(page: FeedPage, talk: Conversation, me: string | null, message: ChatMessage): ReactElement | null {
+  const { host, nowAfter, waiting } = talk;
+  if (host === null) return null;
+  const holder = { host, ticket: page.ticket };
+  const now = message.id === nowAfter ? { ...holder, chat: page.chat.id, message: message.id } : null;
+  return waitingRowOf({ chat: page.chat.id, message, me, now, holders: waiting.includes(message.id) ? [holder] : [] });
 }
 
 export function browserRow(chat: string, { host, status, reads, live }: Conversation): ReactElement | null {
@@ -48,7 +48,7 @@ export function feedRows(page: FeedPage, talk: Conversation, agent: AgentFace, a
   const me = activeAccount()?.user.id ?? null;
   const guests = page.chat.guests.map((guest) => guest.id);
   const live = watched ? <LiveReplyRow key="live" agent={agent} talk={talk} people={page.people} guests={guests} outside={outside} onAnswer={answers.reply} /> : null;
-  const rows = threadRows({ messages: shown.messages, keyOf: shown.keyOf, people: page.people, me, agent, live, liveAfter: talk.liveAfter, now: nowRow(page, talk, me), onAnswer: answers.reply, providers: modelProviders(page.models), answeredBy });
+  const rows = threadRows({ messages: shown.messages, keyOf: shown.keyOf, people: page.people, me, agent, live, liveAfter: talk.liveAfter, waiting: (message) => waitingRow(page, talk, me, message), onAnswer: answers.reply, providers: modelProviders(page.models), answeredBy });
   if (post !== null) rows.push(<LivePostRow key="post" agent={agent} post={post} onAnswer={answers.post} />);
   const browser = browserRow(page.chat.id, talk);
   if (browser !== null) rows.push(browser);

@@ -101,6 +101,7 @@ describe('the talks of a channel as one conversation', () => {
       watched,
       last: true,
       nowAfter: 'm',
+      waiting: ['m'],
       resends: 0,
       liveAfter: 'm',
       liveSince: null,
@@ -124,7 +125,7 @@ describe('the talks of a channel as one conversation', () => {
     expect(joined.reply.live.parts).toHaveLength(2);
     expect(joined.workers.map((one) => one.id)).toEqual(['w1']);
     expect(joined.shown).toBe(shown);
-    expect([joined.liveAfter, joined.nowAfter, joined.post]).toEqual([null, null, null]);
+    expect([joined.liveAfter, joined.nowAfter, joined.waiting, joined.post]).toEqual([null, null, [], null]);
     expect(joined.actions.send).toBe(send);
     joined.live.stopWorker('w1', false);
     joined.live.stopWorker('w9', false);

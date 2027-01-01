@@ -35,6 +35,12 @@ export function takeSend(message: string): Send | null {
   return send;
 }
 
+export function pullSend(message: string): () => void {
+  const leftIn = forWatch.get(message) ?? null;
+  const send = takeSend(message);
+  return () => { if (send !== null) keep(message, send, leftIn); };
+}
+
 export const hasSend = (message: string): boolean => waiting.has(message);
 
 export function leaveForWatch(chat: string, message: string, send: Send): void {

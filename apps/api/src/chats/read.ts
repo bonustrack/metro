@@ -59,6 +59,7 @@ import {
 export interface AgentsHook {
   wake: () => void;
   halt: (chat: ChatRow, agents: readonly string[], by: string) => void;
+  held: (chat: ChatRow, agents: readonly string[], message: string, by: Caller) => Promise<'yes' | 'no' | 'unsure'>;
 }
 
 export interface ChatsDeps {

@@ -21,6 +21,7 @@ export interface UnfinishedChat {
   tries: number[];
   why: Cut;
   working: boolean;
+  answered: TurnInput | null;
 }
 
 const TRIES_KEPT = 20;
@@ -65,7 +66,7 @@ function openOf(raw: unknown): OpenInput[] {
 function chatOf(raw: unknown): UnfinishedChat | null {
   const last = isRecord(raw) ? inputOf(raw.last) : null;
   if (!isRecord(raw) || last === null) return null;
-  return { last, open: Array.isArray(raw.open) ? raw.open.flatMap(openOf) : [], tries: listOf(raw.tries, (at) => typeof at === 'number'), why: raw.why === 'failed' ? 'failed' : 'cut', working: raw.working === true };
+  return { last, open: Array.isArray(raw.open) ? raw.open.flatMap(openOf) : [], tries: listOf(raw.tries, (at) => typeof at === 'number'), why: raw.why === 'failed' ? 'failed' : 'cut', working: raw.working === true, answered: isRecord(raw.answered) ? inputOf(raw.answered) : null };
 }
 
 export class Unfinished {
@@ -83,14 +84,29 @@ export class Unfinished {
     return this.chats.get(chat);
   }
 
+  chatOf(id: string): string | null {
+    for (const [chat, { open }] of this.chats) if (open.some((one) => one.input.id === id)) return chat;
+    return null;
+  }
+
   took(input: TurnInput): void {
     const known = this.chats.get(input.chat);
     const open = (known?.open ?? []).filter((one) => one.input.id !== input.id);
-    this.put(input.chat, { last: input, open: [...open, { input, told: false }], tries: known?.tries ?? [], why: known?.why ?? 'cut', working: known?.working ?? false });
+    this.put(input.chat, { tries: [], why: 'cut', working: false, answered: null, ...known, last: input, open: [...open, { input, told: false }] });
+  }
+
+  withdrawn(chat: string, id: string): void {
+    const known = this.chats.get(chat);
+    if (known === undefined) return;
+    const open = known.open.filter((one) => one.input.id !== id);
+    const last = known.last.id === id ? (open.at(-1)?.input ?? known.answered) : known.last;
+    if (last === null) this.drop(chat);
+    else this.put(chat, { ...known, last, open });
   }
 
   answered(chat: string, ids: readonly string[]): void {
-    this.change(chat, (known) => ({ ...known, open: known.open.filter((one) => !ids.includes(one.input.id)) }));
+    const isIn = ({ input }: OpenInput): boolean => ids.includes(input.id);
+    this.change(chat, (known) => ({ ...known, open: known.open.filter((one) => !isIn(one)), answered: known.open.findLast(isIn)?.input ?? known.answered }));
   }
 
   told(chat: string, ids: readonly string[], why: Cut): void {

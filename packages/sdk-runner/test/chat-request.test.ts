@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { requestContent, requestOf, settled, turnOf } from '../src/chat-request.ts';
+import { dropPending, requestContent, requestOf, settled, turnOf, type TurnRequest } from '../src/chat-request.ts';
 
 const ALICE = { name: 'Alice', email: 'alice@example.com' };
 
@@ -12,6 +12,15 @@ describe('the turn line metro chat reads', () => {
     expect(turnOf({ t: 'turn', prompt: 'Hello' })).toBeNull();
     expect(turnOf({ t: 'turn', id: 'msg00000002', prompt: 'Hi' })).toMatchObject({ id: 'msg00000002' });
     expect(request === null ? null : requestContent(request)).toBe('<chat-message from="Alice" email="alice@example.com" verified="true">\nHello\n</chat-message>');
+  });
+
+  test('taking back a waiting message removes only it and keeps the order of the others', () => {
+    const pending = ['msg00000001', 'msg00000002', 'msg00000003'].flatMap((id): TurnRequest[] => turnOf({ t: 'turn', id, prompt: 'Hello' }) ?? []);
+    const left = (): string[] => pending.map((request) => request.id);
+    expect([dropPending(pending, 'msg00000009'), left().length]).toEqual([false, 3]);
+    expect([dropPending(pending, 'msg00000002'), dropPending(pending, 'msg00000002')]).toEqual([true, false]);
+    expect(left()).toEqual(['msg00000001', 'msg00000003']);
+    expect(dropPending([], 'msg00000001')).toBe(false);
   });
 
   test('the chat the session answers is read only when it is a plain id', () => {

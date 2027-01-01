@@ -3,6 +3,7 @@ import { editedText, shownText } from './chat-link-text.js';
 
 export interface WireText {
   wire: string;
+  read: () => string;
   setWire: (wire: string) => void;
   text: string;
   setText: (text: string) => void;
@@ -18,5 +19,5 @@ export function useWireText(draft: { read: () => string; keep: (wire: string) =>
     draft?.keep(next);
   };
   const wireOf = (text: string): string => editedText(latest.current, text);
-  return { wire, setWire, text: shownText(wire), setText: (text) => { setWire(wireOf(text)); }, wireOf };
+  return { wire, read: () => latest.current, setWire, text: shownText(wire), setText: (text) => { setWire(wireOf(text)); }, wireOf };
 }

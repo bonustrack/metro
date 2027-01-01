@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { focusManager, notifyManager, queryOptions, useQuery, useQueryClient, type QueryClient, type QueryState, type UseQueryResult } from '@tanstack/react-query';
+import { focusManager, notifyManager, queryOptions, useQuery, useQueryClient, type QueryClient, type QueryKey, type QueryState, type UseQueryResult } from '@tanstack/react-query';
 import { forOrganization } from '@metro-labs/client/auth/org-route';
 import { HttpError } from '@metro-labs/client/api/client';
 import { fetchChatSkills, type SkillChoice, type SkillSource } from '@metro-labs/client/api/chat-skills';
@@ -98,7 +98,7 @@ export function useChatQuery(id: string): UseQueryResult<ChatPage> {
   return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), () => fetchChat(id, focusManager.isFocused() && !keptUnread(id), client.getQueryData<ChatPage>(key))).then((page) => noteActivity(client, page)), staleTime: 5_000, refetchInterval: (query) => (replySettling(query.state.data, Date.now()) ? Math.min(every, SETTLE_POLL_MS) : every), ...fromOffline<ChatPage>(key), refetchOnMount: true });
 }
 
-async function rewrite<T>(client: QueryClient, key: string[], change: (now: T) => T): Promise<void> {
+async function rewrite<T>(client: QueryClient, key: QueryKey, change: (now: T) => T): Promise<void> {
   if (client.getQueryData<T>(key) === undefined) return;
   await client.cancelQueries({ queryKey: key, exact: true });
   client.setQueryData<T>(key, (now) => (now === undefined ? now : change(now)));
@@ -151,6 +151,18 @@ export const putChatPlace = (client: QueryClient, id: string, place: ChatPlace |
 
 export const addMessage = (client: QueryClient, id: string, message: ChatMessage): Promise<void> =>
   rewrite<ChatPage>(client, chatKey(id), (page) => (page.messages.some((m) => m.id === message.id) ? page : { ...page, messages: [...page.messages, message], rev: null }));
+
+const pageKeys = (client: QueryClient, id: string): QueryKey[] => [chatKey(id), ...client.getQueriesData({ queryKey: sharedChatKeys(id) }).map(([key]) => key)];
+
+export async function dropMessage(client: QueryClient, id: string, message: string): Promise<void> {
+  const without = (page: ChatPage | 'member'): ChatPage | 'member' => (page === 'member' ? page : { ...page, messages: page.messages.filter((m) => m.id !== message), rev: null });
+  for (const key of pageKeys(client, id)) await rewrite(client, key, without);
+}
+
+export function lacksMessage(client: QueryClient, id: string, message: string): boolean {
+  const pages = pageKeys(client, id).flatMap((key) => client.getQueryData<ChatPage | 'member'>(key) ?? []).filter((page) => page !== 'member');
+  return pages.length > 0 && pages.every((page) => page.messages.every((m) => m.id !== message));
+}
 
 export async function dropChat(client: QueryClient, id: string): Promise<void> {
   await rewrite<Chat[]>(client, chatsKey(), (list) => list.filter((c) => c.id !== id));

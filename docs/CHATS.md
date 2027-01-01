@@ -994,6 +994,20 @@ networks.
   `lib/chat-workers.ts`); the button waits for the box's version and an older runner ignores the
   unknown line. A worker's approval that waits is denied, and the agent's turn about the stopped
   workers is posted like any other.
+- **Edit and Delete a waiting message** (Less, 2027-01-01, beta.450): `POST
+  /api/chat/turns/<message>/withdraw {ticket}` (a view or send ticket of its author; a watch ticket is
+  403) answers `{withdrawn}`. A message the box still holds leaves its queue. One the session holds is
+  asked back with `{t: 'drop', id}`, and the runner answers `{t: 'dropped', r, ok}`: `ok` only while the
+  message still waits, so a message the agent started on is never taken back. No answer in 10 seconds
+  counts as no. `withdrawn: false` means it stays; 404 means the box holds no such message. The box
+  forgets it everywhere (`chat/withdraw.ts`, the unfinished list, the workers' anchor), so nothing is
+  posted after a message that no longer exists. Then the page calls `DELETE
+  /api/chats/<id>/messages/<message>` (`/api/shared/chats/…` for a guest), which removes the row only
+  for its author and only while no agent answered it or reads it in a run (409 otherwise; never the
+  first message of a chat; `db/chat-withdraw.ts`). api.metro.box first asks the box of each asked agent
+  whether it still holds the message (`AgentDispatch.held`, a `watch` ticket, 5 seconds): 409 when it
+  does, 503 when the box gives no clear answer. The page does both in this order so a message is never gone from the
+  chat while the agent still answers it.
 - **Send now** (Less, 2026-12-25: "Exactly like on Claude.ai", beta.424) has the next message that
   waits answered at once instead of after the reply in progress: `POST /api/chat/turns/<message>/now
   {ticket}` (a view or send ticket of the chat; a watch ticket is 403) answers `{now}`. Only the first
@@ -1101,7 +1115,13 @@ networks.
     it is, since that only watches again.
   - **After Stop** the page reads the chat again as soon as the box took the stop, and again once the
     stopped reply is saved, so nothing looks busy.
-  - **Send now** (`lib/chat-now.ts`, `SendNowRow` in `discussions/LiveRows.tsx`) shows as a small
+  - **Edit and Delete** (`lib/chat-withdraw.ts`, `discussions/WaitingRow.tsx`) show under each of the
+    person's own messages that waits behind the live reply, on a live box on `0.1.0-beta.450` or later
+    (`CHAT_WITHDRAW_SINCE`; an unknown version counts as new), never in a private chat or under the
+    first message. Delete takes the message back; Edit does too, then puts its text in the message box,
+    before a draft already there (`lib/chat-edit.ts`). Edit shows only for a message without files. With
+    several agents they show only while every agent the message asks still has it waiting.
+  - **Send now** (`lib/chat-now.ts`, `discussions/WaitingRow.tsx`) shows as a small
     button under the first message that waits behind the live reply, for a person who may write in
     the chat and a live box on `0.1.0-beta.424` or later (`nowAllowed`, `CHAT_NOW_SINCE`; an unknown
     version counts as new), only while the reply runs and never under a message the reply already

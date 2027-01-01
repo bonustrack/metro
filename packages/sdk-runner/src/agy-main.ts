@@ -82,6 +82,9 @@ const CONTROLS: Record<string, (live: AgySession, input: Record<string, unknown>
   now: (live, input) => {
     if (typeof input.id === 'string') live.now(input.id);
   },
+  drop: (live, input) => {
+    if (typeof input.id === 'string') writeOut({ t: 'dropped', r: input.id, ok: live.drop(input.id) });
+  },
   end: (live) => { live.end(); },
 };
 

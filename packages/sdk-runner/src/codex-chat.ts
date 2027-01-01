@@ -19,7 +19,7 @@ import { codexInput, type CodexInput } from './codex-input.js';
 import { CodexItems } from './codex-items.js';
 import { metroOnce } from './codex-metro.js';
 import { CodexRpc, type CodexChild } from './codex-rpc.js';
-import { CodexTurn, DONE, errorText, hurried, idOf, lastUsage, NO_HOOKS, personEntry, readableError, sameChoice, STOPPED, stopQueued, turnOutcome, type Entry } from './codex-turn.js';
+import { CodexTurn, DONE, dropQueued, errorText, hurried, idOf, lastUsage, NO_HOOKS, personEntry, readableError, sameChoice, STOPPED, stopQueued, turnOutcome, type Entry } from './codex-turn.js';
 import { appended, sessionMemory } from './memory.js';
 import type { RunnerConfig } from './config.js';
 import { PrivateHome } from './private-home.js';
@@ -139,6 +139,7 @@ export class CodexChat {
     }
   }
 
+  readonly drop = (id: string): boolean => dropQueued(this.queue, id);
   private readonly why = (err: unknown): { err?: string } => (this.secret === null ? { err: errMsg(err) } : {});
   private turnReply({ id, quiet }: Pick<ChatRequest, 'id' | 'quiet'>): Reply {
     return new Reply(id ?? '', 'turn', this.out, NO_HOOKS, [], quiet);

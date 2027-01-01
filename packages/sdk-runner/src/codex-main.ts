@@ -53,6 +53,9 @@ const CONTROLS: Record<string, (live: CodexChat, input: Record<string, unknown>)
   now: (live, input) => {
     if (typeof input.id === 'string') live.now(input.id);
   },
+  drop: (live, input) => {
+    if (typeof input.id === 'string') writeOut({ t: 'dropped', r: input.id, ok: live.drop(input.id) });
+  },
   end: (live, input) => { live.end(noteOf(input.note)); },
   job: (live, input) => {
     const end = jobEndOf(input);

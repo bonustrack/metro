@@ -54,6 +54,8 @@ const messageOf = ({ files = [], missing = [], asides = [], ...input }: TurnInpu
   ...(asides.length === 0 ? {} : { asides }),
 });
 
+export const isOwnMessage = ({ author, via, goOn, run, ephemeral }: TurnInput, user: string): boolean => author === user && via === undefined && goOn === undefined && run === undefined && ephemeral !== true;
+
 const saidOf = (input: TurnInput): Record<string, unknown> => (input.goOn === undefined ? messageOf(input) : { messages: [{ prompt: input.goOn.note }, ...input.goOn.open.map(messageOf)] });
 
 const choiceOf = ({ effort, model }: TurnInput): Record<string, unknown> => ({
@@ -88,6 +90,21 @@ export class ChatQueues {
   chatOf(id: string): string | null {
     for (const [chat, inputs] of this.queues) if (inputs.some((input) => input.id === id)) return chat;
     return null;
+  }
+
+  find(id: string): TurnInput | undefined {
+    return [...this.queues.values()].flat().find((input) => input.id === id);
+  }
+
+  remove(chat: string, id: string): void {
+    const rest = (this.queues.get(chat) ?? []).filter((input) => input.id !== id);
+    if (rest.length === 0) this.queues.delete(chat);
+    else this.queues.set(chat, rest);
+    this.wake(chat);
+  }
+
+  reanchor(chat: string, from: string, to: string): void {
+    for (const { goOn } of this.queues.get(chat) ?? []) if (goOn?.after === from) goOn.after = to;
   }
 
   add(input: TurnInput): void {

@@ -328,6 +328,35 @@ describe('the agy chat process', () => {
     await run.exited;
   });
 
+  test('a waiting message that is taken back never reaches agy, and the reply in progress and the message behind it go on', async () => {
+    const run = start();
+    const dropped = (): Line[] => run.lines.filter((line) => line.t === 'dropped');
+    run.send(first('turn0000030', 'SLOW work'));
+    run.send(turn('turn0000031', 'Too early'));
+    run.send({ t: 'drop', id: 'turn0000031' });
+    await run.until((lines) => lines.some((line) => line.t === 'delta'));
+    run.send(turn('turn0000032', 'Second'));
+    run.send(turn('turn0000033', 'SLOW third'));
+    run.send({ t: 'drop' });
+    for (const id of ['turn0000030', 'nobody', 'turn0000032', 'turn0000032']) run.send({ t: 'drop', id });
+    await run.until(() => dropped().length === 5);
+    expect(dropped().map((line) => [line.r, line.ok])).toEqual([['turn0000031', true], ['turn0000030', false], ['nobody', false], ['turn0000032', true], ['turn0000032', false]]);
+    expect(run.log().some((m) => m.method === 'session/cancel')).toBe(false);
+    run.send({ t: 'now', id: 'turn0000033' });
+    await run.until((lines) => lines.some((line) => line.t === 'delta' && line.r === 'turn0000033'));
+    run.send({ t: 'drop', id: 'turn0000033' });
+    await run.until(() => dropped().length === 6);
+    expect(dropped().at(-1)).toEqual({ t: 'dropped', r: 'turn0000033', ok: false });
+    run.send({ t: 'stop' });
+    await run.until((lines) => doneOf(lines, 'turn0000033') !== undefined);
+    run.send(turn('turn0000032', 'Second again'));
+    await run.until((lines) => doneOf(lines, 'turn0000032') !== undefined);
+    expect(run.lines.filter((line) => line.t === 'done').map((line) => [line.r, line.state])).toEqual([['turn0000030', 'stopped'], ['turn0000033', 'stopped'], ['turn0000032', 'done']]);
+    expect(prompts(run.log()).map((said) => ['SLOW work', 'Too early', 'SLOW third', 'Second again', 'Second'].find((words) => said.includes(words)))).toEqual(['SLOW work', 'SLOW third', 'Second again']);
+    run.send({ t: 'end' });
+    await run.exited;
+  });
+
   test('agy dying mid reply ends it with what agy said, and a reply with no words is an error', async () => {
     const dying = start();
     dying.send(first('turn0000008', 'DIE now'));

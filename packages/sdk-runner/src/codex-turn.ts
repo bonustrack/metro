@@ -35,6 +35,11 @@ export function hurried(queue: Entry[], id: string): boolean {
   return true;
 }
 
+export function dropQueued(queue: Entry[], id: string): boolean {
+  const at = queue.findIndex((entry) => entry.request !== null && entry.reply?.id === id);
+  return at >= 0 && queue.splice(at, 1).length > 0;
+}
+
 export class CodexTurn {
   id: string | null = null;
 

@@ -13,13 +13,14 @@ import type { ChatAnswers, ChatDecision } from '@metro-labs/core/chat-question';
 import type { PickedFile } from './chat-files.js';
 import { beingHanded, handSent, useHandOver, withFreshTicket } from './chat-handover.js';
 import { answeredIds, firstAnchor, liveAnchor, pendingRun, queueAllowed, retryList, threadOrder } from './chat-order.js';
-import { outboxView, outgoingMessage, sendOutgoing, settleOutgoing, useOutgoing, type OutboxView } from './chat-outbox.js';
+import { outboxView, outgoingMessage, sendOutgoing, settleOutgoing, unsentIds, useOutgoing, type OutboxView } from './chat-outbox.js';
 import { refreshChat, sendChatMessage, useBoxStatus } from './chat-queries.js';
 import { heldAs, holdGoOn, rememberSend, takeSend } from './chat-sends.js';
 import { replyEnded, replyGoing, replyHolds, useLiveTurn, type LiveReply, type LiveTurn, type Pending, type Seat } from './chat-turn.js';
 import { decidedWords } from './chat-words.js';
 import { liveAllowed, pendingPost, streamAllowed, useChatLive, type ChatLive } from './chat-live.js';
 import { nowAllowed, nowTarget } from './chat-now.js';
+import { withdrawables } from './chat-withdraw.js';
 import { READ_ONLY } from './chat-watch.js';
 import { chatWorkers, type ChatWorker } from './chat-workers.js';
 import { logError } from './log.js';
@@ -133,6 +134,7 @@ export interface Conversation {
   watched: boolean;
   last: boolean;
   nowAfter: string | null;
+  waiting: string[];
   resends: number;
   liveAfter: string | null;
   liveSince: number | null;
@@ -200,6 +202,7 @@ export function useConversation(page: ChatPage, host: string | null, reads: bool
   const ordered = threadOrder(page.messages);
   const live = useChatLive(host, page.chat.id, ticket, liveAllowed(status), streams, reads, undefined, agent);
   const asked = target?.at ?? null;
+  const unsent = unsentIds(page.messages, outgoing);
   return {
     host,
     reads,
@@ -210,6 +213,7 @@ export function useConversation(page: ChatPage, host: string | null, reads: bool
     watched,
     last: later.length === 0,
     nowAfter: nowAfterOf(later, reply.live, writes, watched, status, agent),
+    waiting: withdrawables(later.filter((id) => !unsent.includes(id)), reply.live, writes, status),
     resends: target === null ? 0 : retryList(run, target, queue).length,
     liveAfter: liveAnchor(ordered, reply.live.answers, guess),
     liveSince: asked,

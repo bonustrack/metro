@@ -14,10 +14,12 @@ import { activityOf, ALL_SEEN, chatMessages, chatPeople, keysOf, lastOf, readCha
 import { reportReply } from './report.js';
 import { knownRev, sinceKnown } from './since.js';
 import { postMessage, retryTicket, watchTicket } from './send.js';
+import { removeMessage } from './withdraw.js';
 
 const LIST = /^\/api\/shared\/chats\/?$/;
 const ONE = new RegExp(`^/api/shared/chats/${ID}$`);
 const WRITE = new RegExp(`^/api/shared/chats/${ID}/(?:(messages)|(ticket)|messages/${ID}/ticket|messages/${ID}/(report))$`);
+const MESSAGE = new RegExp(`^/api/shared/chats/${ID}/messages/${ID}$`);
 const BODY_MAX = 128 * 1024;
 const PUBLIC_KEPT_MS = 3_000;
 const PUBLIC_KEPT_MAX = 500;
@@ -112,6 +114,12 @@ async function guestWrite(deps: SharedChatsDeps, req: IncomingMessage, [rawId = 
   return ticket === undefined ? retryTicket(deps, caller, row.id, message) : watchTicket(deps, caller, row.id);
 }
 
+async function guestRemove(deps: SharedChatsDeps, req: IncomingMessage, [rawId = '', message = '']: string[]): Promise<unknown> {
+  const session = await needSession(req, deps.keys);
+  const row = await outsideChat(deps, parseId(rawId));
+  return removeMessage(deps, guestCaller(session, row.owner), row.id, message);
+}
+
 let openReads = { second: 0, count: 0 };
 
 function spendOpenRead(now: number): void {
@@ -164,12 +172,18 @@ async function sharedChats(deps: SharedChatsDeps, req: IncomingMessage): Promise
 
 type Handler = (deps: SharedChatsDeps, req: IncomingMessage) => Promise<unknown>;
 
+const ONE_CHAT: readonly [RegExp, string, (deps: SharedChatsDeps, req: IncomingMessage, found: string[]) => Promise<unknown>][] = [
+  [ONE, 'GET', (deps, req, [id = '']) => sharedChat(deps, req, id)],
+  [WRITE, 'POST', guestWrite],
+  [MESSAGE, 'DELETE', guestRemove],
+];
+
 function handlerOf(path: string, method: string): Handler | null | undefined {
   if (LIST.test(path)) return method === 'GET' ? sharedChats : null;
-  const one = ONE.exec(path)?.[1];
-  if (one !== undefined) return method === 'GET' ? (deps, req) => sharedChat(deps, req, one) : null;
-  const write = WRITE.exec(path)?.slice(1);
-  if (write !== undefined) return method === 'POST' ? (deps, req) => guestWrite(deps, req, write) : null;
+  for (const [pattern, verb, run] of ONE_CHAT) {
+    const found = pattern.exec(path)?.slice(1);
+    if (found !== undefined) return method === verb ? (deps, req) => run(deps, req, found) : null;
+  }
   return undefined;
 }
 

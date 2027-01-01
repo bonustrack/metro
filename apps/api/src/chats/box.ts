@@ -21,7 +21,7 @@ function boxBase(host: string, local: boolean): string | null {
   return `https://${host}`;
 }
 
-export async function callBox(deps: BoxDeps, host: string, token: string, path: string, body: Record<string, unknown>): Promise<BoxAnswer> {
+export async function callBox(deps: BoxDeps, host: string, token: string, path: string, body: Record<string, unknown>, waitMs = START_MS): Promise<BoxAnswer> {
   const base = boxBase(host, deps.localFetch !== null);
   const send = base?.startsWith('http://') === true ? deps.localFetch : deps.fetch;
   if (base === null || send === null) return 'no_address';
@@ -30,7 +30,7 @@ export async function callBox(deps: BoxDeps, host: string, token: string, path: 
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(START_MS),
+      signal: AbortSignal.timeout(waitMs),
     });
     return res.status;
   } catch (err) {

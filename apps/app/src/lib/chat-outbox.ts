@@ -90,6 +90,14 @@ function confirmedOf(messages: readonly ChatMessage[], outgoing: readonly Outgoi
   return confirmed;
 }
 
+export function unsentIds(messages: readonly ChatMessage[], outgoing: readonly Outgoing[]): string[] {
+  const confirmed = confirmedOf(messages, outgoing);
+  return outgoing.flatMap((item) => {
+    const real = confirmed.get(item.message.id);
+    return item.sent === null && real !== undefined ? [real] : [];
+  });
+}
+
 export interface OutboxView {
   messages: ChatMessage[];
   keyOf: (id: string) => string;

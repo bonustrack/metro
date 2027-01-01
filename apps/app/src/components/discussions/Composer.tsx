@@ -27,6 +27,7 @@ import { composerAction } from '../../lib/chat-order.js';
 import { sendDraft, type Draft } from '../../lib/chat-outbox.js';
 import { NO_RECALL, recallStep, type Recall, type RecallKey } from '../../lib/chat-recall.js';
 import { pickChatFiles, releasePicked, usePastedFiles } from '../../lib/chat-pick.js';
+import { useEditedText, type ChatDraft } from '../../lib/chat-edit.js';
 import { useFocusHandover } from '../../lib/composer-focus.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { queryError } from '../../lib/queries.js';
@@ -71,7 +72,7 @@ interface ComposerProps {
   stopping?: boolean;
   sendWhileAnswering?: boolean;
   history?: readonly string[];
-  draft?: { read: () => string; keep: (text: string) => void };
+  draft?: ChatDraft;
   skillsOf?: SkillSource | null;
   mentionsOf?: readonly MentionChoice[] | null;
   chatsOf?: readonly ChatLinkChoice[];
@@ -354,6 +355,10 @@ export function Composer(props: ComposerProps): ReactNode {
     dictation.onUserEdit();
     setText(next);
   };
+  useEditedText(props.draft, value.read, (next) => {
+    dictation.onUserEdit();
+    setWire(next);
+  }, input);
   return (
     <Frame docked={docked} flush={narrow} above={props.above}>
       <SkillMenuAnchor menu={skills}>

@@ -17,6 +17,7 @@ import { WorkerStore, type PoolWorker } from './worker-store.js';
 type Choice = Pick<PoolWorker, 'effort' | 'model'>;
 
 const CHATS_KEPT = 2_000;
+const TRAIL_MAX = 60;
 const CUTS_MAX = 3;
 const TOLD_MAX = 10;
 const TELL_AGAIN_MS = 30_000;
@@ -73,6 +74,7 @@ export class WorkerPool {
   private readonly telling = new Map<string, string>();
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly choices = new Map<string, Choice>();
+  private readonly trails = new Map<string, string[]>();
   private closed = false;
 
   constructor(private readonly deps: WorkerPoolDeps) {
@@ -97,7 +99,18 @@ export class WorkerPool {
 
   readonly follow = ({ chat, id, effort = null, model = null }: TurnInput): void => {
     putNewest(this.choices, chat, { effort, model }, CHATS_KEPT);
-    for (const worker of this.store.all()) if (worker.chat === chat) this.store.put({ ...worker, after: id, effort, model });
+    const workers = this.store.all().filter((worker) => worker.chat === chat);
+    const trail = [...(this.trails.get(chat) ?? []), ...workers.map((worker) => worker.after)].filter((one) => one !== id);
+    putNewest(this.trails, chat, [...new Set([...trail, id])].slice(-TRAIL_MAX), CHATS_KEPT);
+    for (const worker of workers) this.store.put({ ...worker, after: id, effort, model });
+  };
+
+  readonly withdrawn = (chat: string, id: string): string | undefined => {
+    const trail = (this.trails.get(chat) ?? []).filter((one) => one !== id);
+    putNewest(this.trails, chat, trail, CHATS_KEPT);
+    const after = trail.at(-1);
+    if (after !== undefined) for (const worker of this.store.all()) if (worker.chat === chat && worker.after === id) this.store.put({ ...worker, after });
+    return after;
   };
 
   readonly stop = (chat: string, worker: string | null): boolean => {
@@ -229,7 +242,7 @@ export class WorkerPool {
   }
 
   private resume(worker: PoolWorker): void {
-    const next = { ...worker, cuts: worker.cuts + 1 };
+    const next = { ...worker, after: this.store.get(worker.id)?.after ?? worker.after, cuts: worker.cuts + 1 };
     if (next.cuts > CUTS_MAX) {
       this.store.put({ ...next, end: 'failed', report: CUT_TOO_OFTEN });
       this.tell(worker.id);

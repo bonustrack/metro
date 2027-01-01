@@ -80,6 +80,8 @@ const doneOf = (run: Run, id: string): Line | undefined => run.lines.find((line)
 
 const textOf = (run: Run, id: string): string => run.lines.filter((line) => line.t === 'delta' && line.r === id).map((line) => String(line.d)).join('');
 
+const dropped = (run: Run): unknown[][] => run.lines.filter((line) => line.t === 'dropped').map((line) => [line.r, line.ok]);
+
 const toolsOf = (run: Run, id: string): Line[] =>
   run.lines.filter((line) => line.t === 'part' && line.r === id && (line.part as Line).type === 'tool').map((line) => line.part as Line);
 
@@ -282,6 +284,53 @@ describe('a Codex chat process', () => {
     expect(requests(run, 'turn/interrupt')).toEqual([{ threadId: 'thread-new-0001', turnId: 'turn-1' }]);
     expect(requests(run, 'turn/start').map(inputText)).toEqual([expect.stringContaining('SLOW'), expect.stringContaining('Next'), expect.stringContaining('Last')]);
     expect(run.lines.filter((line) => line.t === 'done').map((line) => [line.r, line.state])).toEqual([['msg00000016', 'stopped'], ['msg00000017', 'done'], ['msg00000018', 'done']]);
+    await ended(run);
+  });
+
+  test('a waiting message that is taken back never reaches Codex, and the reply in progress and the message behind it go on', async () => {
+    const run = startChat(turn('msg00000020', 'SLOW'));
+    const other = { model: { connection: 'connCodex02', model: 'gpt-y' }, resume: undefined };
+    run.send(turn('msg00000021', 'Too early'));
+    run.send({ t: 'drop', id: 'msg00000021' });
+    await until(() => textOf(run, 'msg00000020') === 'Working', 'the first words');
+    run.send(turn('msg00000022', 'Second', other));
+    run.send(turn('msg00000023', 'SLOW third', other));
+    run.send({ t: 'drop' });
+    for (const id of ['msg00000020', 'nobody', 'msg00000022', 'msg00000022']) run.send({ t: 'drop', id });
+    await until(() => dropped(run).length === 5, 'the answers');
+    expect(dropped(run)).toEqual([['msg00000021', true], ['msg00000020', false], ['nobody', false], ['msg00000022', true], ['msg00000022', false]]);
+    expect(requests(run, 'turn/interrupt')).toHaveLength(0);
+    run.send({ t: 'now', id: 'msg00000023' });
+    await until(() => textOf(run, 'msg00000023') === 'Working', 'the third message');
+    run.send({ t: 'drop', id: 'msg00000023' });
+    await until(() => dropped(run).length === 6, 'the last answer');
+    expect(dropped(run).at(-1)).toEqual(['msg00000023', false]);
+    run.send({ t: 'stop' });
+    await until(() => doneOf(run, 'msg00000023') !== undefined, 'the third reply');
+    run.send(turn('msg00000022', 'Second again', other));
+    await until(() => doneOf(run, 'msg00000022') !== undefined, 'the message sent again');
+    expect(run.lines.filter((line) => line.t === 'done').map((line) => [line.r, line.state])).toEqual([['msg00000020', 'stopped'], ['msg00000023', 'stopped'], ['msg00000022', 'done']]);
+    expect(requests(run, 'turn/start').map(inputText)).toEqual([expect.stringContaining('SLOW'), expect.stringContaining('SLOW third'), expect.stringContaining('Second again')]);
+    expect(requests(run, 'turn/steer')).toHaveLength(0);
+    await ended(run);
+  });
+
+  test('a message on its way into the running turn stays, and can be taken back once Codex refused it there', async () => {
+    const run = startChat(turn('msg00000024', 'SLOW'));
+    await until(() => textOf(run, 'msg00000024') === 'Working', 'the first words');
+    run.send(turn('msg00000025', 'HELD'));
+    await until(() => requests(run, 'turn/steer').length === 1, 'the message on its way');
+    run.send({ t: 'drop', id: 'msg00000025' });
+    await until(() => dropped(run).length === 1, 'the first answer');
+    writeFileSync(join(run.home, 'refuse'), '');
+    await until(() => run.logged().includes('a message could not join the running turn'), 'the refusal');
+    run.send({ t: 'drop', id: 'msg00000025' });
+    await until(() => dropped(run).length === 2, 'the second answer');
+    expect(dropped(run)).toEqual([['msg00000025', false], ['msg00000025', true]]);
+    run.send(turn('msg00000026', 'Next'));
+    await until(() => doneOf(run, 'msg00000026') !== undefined, 'the next reply');
+    expect(run.lines.filter((line) => line.t === 'done').map((line) => [line.r, line.state])).toEqual([['msg00000024', 'done'], ['msg00000026', 'done']]);
+    expect([textOf(run, 'msg00000025'), textOf(run, 'msg00000026'), requests(run, 'turn/start').length]).toEqual(['', 'Steered answer', 1]);
     await ended(run);
   });
 

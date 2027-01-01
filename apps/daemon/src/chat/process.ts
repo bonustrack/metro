@@ -4,7 +4,7 @@ import { newId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
 import type { RunnerRuntime } from '@metro-labs/core/runner-link';
 import { CappedLines } from './lines.js';
-import type { ChatQueues, TurnInput } from './queue.js';
+import { isOwnMessage, turnLine, type ChatQueues, type TurnInput } from './queue.js';
 import { SentFiles } from './sent-files.js';
 import { streamEnded } from './stream-ended.js';
 import type { Turn } from './turn.js';
@@ -59,7 +59,6 @@ export class ChatProcess {
   readonly files = new SentFiles();
   pids: ChatPids | null = null;
   retiring = false;
-  lastAsked = '';
   stopping: string | null = null;
   ending = false;
   exited = false;
@@ -71,6 +70,8 @@ export class ChatProcess {
   private readonly timers: ReturnType<typeof setTimeout>[] = [];
   private queue: Promise<void> = Promise.resolve();
   private held: Record<string, unknown>[] | null = null;
+  private readonly inputs = new Map<string, TurnInput>();
+  private readonly anchors = new Set<string>();
 
   readonly tag: string;
 
@@ -79,11 +80,41 @@ export class ChatProcess {
     this.wire();
   }
 
-  wrote({ id, author, from, goOn, run }: TurnInput): void {
+  get lastAsked(): string {
+    return [...this.anchors].at(-1) ?? '';
+  }
+
+  wrote(input: TurnInput): void {
+    const { id, author, from, goOn, run } = input;
     const after = goOn?.after ?? run?.after ?? id;
     for (const message of [id, after, ...(goOn?.answers ?? [])]) this.authors.set(message, author);
     if (from.guest === true) this.outsiders.add(author);
-    this.lastAsked = after;
+    this.anchors.delete(after);
+    this.anchors.add(after);
+    this.keepInput(input);
+  }
+
+  private keepInput(input: TurnInput): void {
+    for (const known of [...this.inputs.keys()]) if (!this.turns.has(known)) this.inputs.delete(known);
+    this.inputs.set(input.id, input);
+  }
+
+  withdrawable(id: string, user: string): boolean {
+    const turn = this.turns.get(id);
+    const input = this.inputs.get(id);
+    return turn !== undefined && input !== undefined && isOwnMessage(input, user) && !turn.done && turn !== this.current && !this.ending && !this.exited;
+  }
+
+  forget(id: string): void {
+    for (const known of [this.turns, this.authors, this.inputs, this.anchors]) known.delete(id);
+  }
+
+  handBack(turn: Turn): void {
+    const input = this.inputs.get(turn.id);
+    if (input === undefined) return;
+    this.turns.delete(turn.id);
+    this.turns.set(turn.id, turn);
+    this.send(turnLine(input));
   }
 
   get open(): boolean {

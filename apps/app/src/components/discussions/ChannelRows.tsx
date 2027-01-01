@@ -1,28 +1,33 @@
 import type { ReactElement } from 'react';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
-import type { ChatPage } from '@metro-labs/client/api/chats';
+import type { ChatMessage, ChatPage } from '@metro-labs/client/api/chats';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { answeredReplies } from '../../lib/chat-answered.js';
-import { quietCount, quietWords, showsPost, threadOf, type StoredTalk } from '../../lib/chat-channel-view.js';
+import { holdersOf, quietCount, quietWords, showsPost, threadOf, writerOf, type StoredTalk } from '../../lib/chat-channel-view.js';
 import type { Conversation } from '../../lib/chat-conversation.js';
-import { isOwn } from '../../lib/chat-recall.js';
-import type { Directory } from '../../lib/chat-room.js';
+import type { Directory, Replying } from '../../lib/chat-room.js';
 import { modelProviders } from '../../lib/chat-workers.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
 import { TalkBox } from './AgentBox.js';
 import { threadRows } from './ChatMessages.js';
 import { browserRow, type Answers } from './FeedRows.js';
-import { LivePostRow, LiveReplyRow, SendNowRow } from './LiveRows.js';
+import { LivePostRow, LiveReplyRow } from './LiveRows.js';
+import { waitingRowOf } from './WaitingRow.js';
 
 const UNDER_TEXT = { left: AVATAR_SIZE.row + 10 };
 
-function nowRow(page: ChatPage, shown: Conversation['shown'], talks: readonly StoredTalk[]): { after: string; row: ReactElement } | null {
-  const waiting = talks.find(({ talk }) => talk.nowAfter !== null);
-  const message = waiting === undefined ? undefined : shown.messages.find((one) => one.id === waiting.talk.nowAfter);
-  if (waiting === undefined || message === undefined || waiting.talk.host === null) return null;
-  const ask = { chat: page.chat.id, host: waiting.talk.host, ticket: waiting.ticket, message: message.id, agent: waiting.agent };
-  return { after: message.id, row: <SendNowRow key="now" ask={ask} own={isOwn(message, activeAccount()?.user.id ?? null)} /> };
+function repliedIn({ messages, chat }: ChatPage, { repliesTo }: ChatMessage): Replying | null {
+  const answered = messages.find((one) => one.id === repliesTo);
+  return answered === undefined ? null : { message: answered.id, agent: writerOf(answered, chat.agent) };
+}
+
+function waitingRow(page: ChatPage, talks: readonly StoredTalk[], message: ChatMessage): ReactElement | null {
+  const chat = page.chat.id;
+  const next = talks.find(({ talk }) => talk.nowAfter !== null);
+  const host = next?.talk.nowAfter === message.id ? next.talk.host : null;
+  const now = next === undefined || host === null ? null : { chat, host, ticket: next.ticket, message: message.id, agent: next.agent };
+  return waitingRowOf({ chat, message, me: activeAccount()?.user.id ?? null, now, holders: holdersOf(message, page.chat.agent, talks), replying: repliedIn(page, message) });
 }
 
 function liveRows(page: ChatPage, one: StoredTalk, face: Directory['face']): ReactElement[] {
@@ -60,7 +65,7 @@ export function channelRows({ page, people, talk, talks, answers, directory: { f
     room: threadOf(shown.messages, agent, face),
     live: null,
     liveAfter: null,
-    now: nowRow(page, shown, talks),
+    waiting: (message) => waitingRow(page, talks, message),
     onAnswer: answers.reply,
     providers: modelProviders(page.models),
     answeredBy: answeredReplies(page.messages, page.replyModels),

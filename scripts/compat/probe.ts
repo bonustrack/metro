@@ -13,7 +13,7 @@ import * as model from '../../packages/client/src/api/model.ts';
 import { olderThan } from '../../packages/client/src/api/version.ts';
 import * as term from '../../packages/client/src/api/terminal.ts';
 import * as schedules from '../../packages/client/src/api/schedules.ts';
-import { browserSocketUrl, CHAT_BROWSER_SINCE, CHAT_NOW_SINCE, CHAT_STREAM_SINCE, nowTurn, streamLive, streamTurn } from '../../packages/client/src/api/chat-turns.ts';
+import { browserSocketUrl, CHAT_BROWSER_SINCE, CHAT_NOW_SINCE, CHAT_STREAM_SINCE, CHAT_WITHDRAW_SINCE, nowTurn, streamLive, streamTurn, withdrawTurn } from '../../packages/client/src/api/chat-turns.ts';
 
 const need = (name: string): string => {
   const v = process.env[name];
@@ -132,6 +132,7 @@ if (!olderThan(daemonMode?.version ?? null, CHAT_STREAM_SINCE)) {
 }
 if (!olderThan(daemonMode?.version ?? null, CHAT_BROWSER_SINCE)) await refused('browserSocketUrl refuses a stale chat ticket', /fresh ticket/, () => browserSocketUrl(host, 'stale', 'session0001'));
 if (!olderThan(daemonMode?.version ?? null, CHAT_NOW_SINCE)) await refused('nowTurn refuses a stale chat ticket', /fresh ticket/, () => nowTurn(host, 'msg00000001', 'stale'));
+if (!olderThan(daemonMode?.version ?? null, CHAT_WITHDRAW_SINCE)) await refused('withdrawTurn refuses a stale chat ticket', /fresh ticket/, () => withdrawTurn(host, 'msg00000001', 'stale'));
 
 await ok('fetchModel', () => model.fetchModel());
 await ok('syncModel', () => model.syncModel());

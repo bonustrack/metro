@@ -9,11 +9,12 @@ import { chatAgentOf, chatById, type ChatRow, type MessageRow } from '../db/chat
 import { callBox, type BoxAnswer, type BoxDeps } from './box.js';
 import { batchOf, runWords, type Open } from './heard.js';
 import { isGroup, memberAccess, pageTickets, senderOf, sendTicket, type TicketContext } from './model.js';
-import { keysOf, type AgentsHook } from './read.js';
+import { keysOf, type AgentsHook, type Caller } from './read.js';
 
 const TICK_MS = 5_000;
 const STARTS_MAX = 24;
-const STOPS_AT_ONCE = 10;
+const CALLS_AT_ONCE = 10;
+const HELD_MS = 5_000;
 const BUSY_MS = 15_000;
 const AWAY_MS = 2 * 60_000;
 const BUDGET_MS = 10 * 60_000;
@@ -106,6 +107,16 @@ async function tellStop(deps: BoxDeps, chat: ChatRow, agent: string, by: string)
   log.info({ chat: chat.id, agent, answer }, 'chats: an agent was told to stop in a chat');
 }
 
+async function heldAt(deps: BoxDeps, chat: ChatRow, agent: string, message: string, { session, guest }: Caller): Promise<BoxAnswer> {
+  const host = await hostOf(deps, chat, agent);
+  if (host === null) return 404;
+  const now = deps.now();
+  const { watch } = pageTickets(keysOf(deps), { chat, agent, session, name: '', email: null, admin: false, group: true, guest: guest === true }, 'read', now);
+  const claims = { sub: session.userId, sid: `held_${message}` };
+  const token = deps.mint(guest === true ? claims : { ...claims, org_id: chat.owner, role: 'member', agents: [agent] }, now);
+  return callBox(deps, host, token, `/api/chat/turns/${message}/events`, { ticket: watch, after: 0 }, HELD_MS);
+}
+
 export class AgentDispatch implements AgentsHook {
   private starting = 0;
   private claiming = false;
@@ -140,6 +151,14 @@ export class AgentDispatch implements AgentsHook {
     });
   };
 
+  readonly held: AgentsHook['held'] = async (chat, agents, message, by) => {
+    for (let at = 0; at < agents.length; at += CALLS_AT_ONCE) {
+      const answers = (await Promise.all(agents.slice(at, at + CALLS_AT_ONCE).map((agent) => heldAt(this.deps, chat, agent, message, by)))).filter((answer) => answer !== 404);
+      if (answers.length > 0) return answers.includes(200) ? 'yes' : 'unsure';
+    }
+    return 'no';
+  };
+
   private async claim(): Promise<void> {
     while (this.more) {
       this.more = false;
@@ -164,6 +183,6 @@ export class AgentDispatch implements AgentsHook {
   }
 
   private async stopEach(chat: ChatRow, agents: readonly string[], by: string): Promise<void> {
-    for (let at = 0; at < agents.length; at += STOPS_AT_ONCE) await Promise.all(agents.slice(at, at + STOPS_AT_ONCE).map((agent) => tellStop(this.deps, chat, agent, by)));
+    for (let at = 0; at < agents.length; at += CALLS_AT_ONCE) await Promise.all(agents.slice(at, at + CALLS_AT_ONCE).map((agent) => tellStop(this.deps, chat, agent, by)));
   }
 }

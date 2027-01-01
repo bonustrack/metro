@@ -395,6 +395,68 @@ describe('a chat session replies at once and posts what its workers bring later'
     await h.running;
   });
 
+  test('a waiting message that is taken back never reaches Claude, and the reply in progress and the message behind it go on', async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.send(state('running'), lifecycle(s.uuid(0)), text('Half way.'));
+    await until(() => h.said('m1') === 'Half way.', 'the first words');
+    for (const [id, prompt] of [['m2', 'Second.'], ['m3', 'Third.']] as const) h.session.turn(ask(id, prompt));
+    expect(['m1', 'nobody', 'm2', 'm2'].map(h.session.drop)).toEqual([false, false, true, false]);
+    expect(s.interrupts).toBe(0);
+    s.send(result([s.uuid(0)]), state('idle'));
+    await until(() => s.inputs.length === 2, 'the third message');
+    expect(JSON.stringify(s.inputs[1]?.message.content)).toContain('Third.');
+    expect(h.session.drop('m3')).toBe(false);
+    s.turn(1, text('Third answered.'));
+    await until(() => h.done('m3') !== undefined, 'the third reply');
+    expect([h.done('m1')?.state, h.said('m1'), h.done('m2'), h.said('m3')]).toEqual(['done', 'Half way.', undefined, 'Third answered.']);
+    h.session.turn(ask('m2', 'Second again.'));
+    await until(() => s.inputs.length === 3, 'the message sent again');
+    s.turn(2, text('Second answered.'));
+    await until(() => h.done('m2') !== undefined, 'the second reply');
+    expect([h.said('m2'), h.session.drop('m2')]).toEqual(['Second answered.', false]);
+    h.session.end();
+    await h.running;
+  });
+
+  test('a message taken back as the turn before it ends is either gone or answered, never both', async () => {
+    for (const late of [false, true]) {
+      const h = harness();
+      const s = await h.ready();
+      s.send(state('running'), lifecycle(s.uuid(0)), text('Hello.'));
+      await until(() => h.said('m1') === 'Hello.', 'the first words');
+      h.session.turn(ask('m2', 'Second.'));
+      s.send(result([s.uuid(0)]), state('idle'));
+      if (late) await until(() => h.done('m1') !== undefined && s.inputs.length === 2, 'the second message');
+      expect(h.session.drop('m2')).toBe(!late);
+      await until(() => h.done('m1') !== undefined, 'the first reply');
+      if (late) s.turn(1, text('Second answered.'));
+      await until(h.idle, 'the quiet session');
+      expect([s.inputs.length, h.said('m2'), h.done('m2')?.state]).toEqual(late ? [2, 'Second answered.', 'done'] : [1, '', undefined]);
+      h.session.end();
+      await h.running;
+    }
+  });
+
+  test('a message can be taken back before the session opens, and after Send now was asked for it', async () => {
+    const h = harness();
+    h.session.turn(ask('m2', 'Second.'));
+    expect(['m1', 'm2'].map(h.session.drop)).toEqual([false, true]);
+    const s = await h.ready();
+    s.send(state('running'), lifecycle(s.uuid(0)), text('Half way.'));
+    await until(() => h.said('m1') === 'Half way.', 'the first words');
+    for (const [id, prompt] of [['m3', 'Third.'], ['m4', 'Fourth.']] as const) h.session.turn(ask(id, prompt));
+    h.session.now('m3');
+    expect([s.interrupts, h.session.drop('m3')]).toEqual([1, true]);
+    s.send(result([s.uuid(0)], { subtype: 'error_during_execution', is_error: true, errors: [] }), state('idle'));
+    await until(() => s.inputs.length === 2, 'the fourth message');
+    s.turn(1, text('Fourth answered.'));
+    await until(() => h.done('m4') !== undefined, 'the fourth reply');
+    expect(h.out.flatMap((line) => (line.t === 'done' && 'r' in line ? [[line.r, line.state]] : []))).toEqual([['m1', 'stopped'], ['m4', 'done']]);
+    h.session.end();
+    await h.running;
+  });
+
   test("a worker's approval never holds the person's next message: Claude Code says running, not idle, until the worker ends", async () => {
     const h = harness();
     const s = await h.ready();

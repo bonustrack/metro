@@ -378,6 +378,10 @@ export async function retrySend(id: string, message: string, agent?: string): Pr
   return { ticket: ticketOf(body), text: isRecord(body) && typeof body.text === 'string' ? body.text : null, context: contextOf(body) };
 }
 
+export async function removeMessage(id: string, message: string): Promise<void> {
+  await call({ method: 'DELETE', base: `${chatUrl(id)}/messages/${message}` });
+}
+
 export const retryTicket = async (id: string, message: string, agent?: string): Promise<string> => (await retrySend(id, message, agent)).ticket;
 export const agentTickets = async (id: string, agent?: string): Promise<Pick<ChatPage, 'ticket' | 'watch'>> => tickets(await call({ method: 'POST', base: `${chatUrl(id)}/ticket`, ...forAgent(agent) }));
 export const viewTicket = async (id: string, agent?: string): Promise<string> => (await agentTickets(id, agent)).ticket;

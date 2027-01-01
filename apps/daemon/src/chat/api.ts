@@ -20,7 +20,7 @@ import { ChatStreams, type Feed } from './stream.js';
 import type { ChatTurns, ChatTurnView } from './turns.js';
 
 const START = '/api/chat/turns';
-const TURN = /^\/api\/chat\/turns\/([^/]+)\/(events|stop|now|answer)$/;
+const TURN = /^\/api\/chat\/turns\/([^/]+)\/(events|stop|now|withdraw|answer)$/;
 const LIVE = /^\/api\/chat\/live(?:\/(stop|answer))?$/;
 const EPHEMERAL_CLOSE = /^\/api\/chat\/ephemeral\/([A-Za-z0-9_-]{11})\/close$/;
 const STREAM = /^\/api\/chat\/(?:turns\/([^/]+)|live)\/stream$/;
@@ -144,6 +144,11 @@ async function now(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise
   return { now: deps.turns.now(id) };
 }
 
+async function withdraw(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise<{ withdrawn: boolean }> {
+  const { ticket } = await ticketFor(req, deps, 'write');
+  return { withdrawn: await deps.turns.withdraw(id, ticket.chat, ticket.user) };
+}
+
 async function answer(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise<{ answered: boolean }> {
   const { body, ticket } = await bodyOf(req, deps, id);
   const { approval, decision } = decisionOf(body, ticket);
@@ -218,7 +223,7 @@ const LIVE_HANDLERS: Record<string, Handler> = { '': liveView, stop: liveStop, a
 
 type Handler = (req: IncomingMessage, deps: ChatApiDeps) => Promise<unknown>;
 
-const TURN_ACTIONS: Record<string, (req: IncomingMessage, deps: ChatApiDeps, id: string) => Promise<unknown>> = { events, stop, now, answer };
+const TURN_ACTIONS: Record<string, (req: IncomingMessage, deps: ChatApiDeps, id: string) => Promise<unknown>> = { events, stop, now, withdraw, answer };
 
 function liveHandler(path: string): Handler | null | undefined {
   const live = LIVE.exec(path);

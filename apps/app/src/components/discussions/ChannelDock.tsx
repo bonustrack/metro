@@ -10,7 +10,7 @@ import { activeAccount } from '@metro-labs/client/auth/account';
 import { budgetHold } from '../../lib/chat-budget.js';
 import { stopChannel } from '../../lib/chat-channel-send.js';
 import { asksIn, namesWords, workingAgents, workingWords } from '../../lib/chat-channel-view.js';
-import { draftOf, keepDraft } from '../../lib/chat-drafts.js';
+import { draftIn } from '../../lib/chat-edit.js';
 import { fileMaxOf, filesAllowed } from '../../lib/chat-files.js';
 import { READ_ONLY } from '../../lib/chat-gate.js';
 import { useSiblingChats } from '../../lib/chat-link-choices.js';
@@ -129,7 +129,7 @@ export function ChannelDock({ page, channel, directory: { face }, people, notice
       attach={!reads && filesAllowed(status)}
       fileMax={fileMaxOf(status)}
       history={ownTexts(talk.shown.messages, me)}
-      draft={{ read: () => draftOf(me, chat.id), keep: (text) => { keepDraft(me, chat.id, text); } }}
+      draft={draftIn(me, chat.id)}
       skillsOf={reads ? null : skillsSourceOf(chat.agent, gate)}
       mentionsOf={people}
       chatsOf={reads ? undefined : chats}

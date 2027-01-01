@@ -74,7 +74,7 @@ export class Turn {
     readonly startedAt: number,
     answers: readonly string[] = [id],
     readonly kind: TurnKind = 'reply',
-    readonly after = '',
+    public after = '',
     readonly asked = kind !== 'post',
     readonly covers: readonly string[] = answers,
   ) {

@@ -34,6 +34,11 @@ export class ChatPosts {
     held.timer ??= setTimeout(() => { this.release(saved.chat); }, this.retryMs);
   }
 
+  reanchor(chat: string, from: string, to: string): void {
+    const held = this.held.get(chat);
+    if (held?.after === from) held.after = to;
+  }
+
   private release(chat: string): void {
     const held = this.held.get(chat);
     const post = this.deps.followUp;

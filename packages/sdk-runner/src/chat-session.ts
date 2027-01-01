@@ -14,7 +14,7 @@ import { TurnInput } from './chat-input.js';
 import { ChatHeaders, type ChatChoice } from './chat-headers.js';
 import type { SessionLine } from './chat-lines.js';
 import { CallMeter, covers, DONE, NO_ANSWER, NUDGE, outcomeOf, ownOutput, Reply, STOPPED, writtenIn, type Outcome } from './chat-reply.js';
-import { settled, turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
+import { dropPending, settled, turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
 import { personLoader, skillLoader, type SkillLoader } from './chat-skill-load.js';
 import { chatMetro, type ChatMetro, type OpenMetro } from './chat-metro.js';
 import { chatOptions, resolvedResume } from './chat-turn.js';
@@ -131,6 +131,8 @@ export class ChatSession {
     for (const request of this.pending.splice(0)) this.turnReply(request).finish(STOPPED);
     this.halt();
   }
+
+  readonly drop = (id: string): boolean => dropPending(this.pending, id);
 
   now(id: string): void {
     if (this.session !== null && this.pending[0]?.id === id) this.halt();

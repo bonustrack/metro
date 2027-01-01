@@ -111,6 +111,13 @@ export async function nowTurn(host: string, turn: string, ticket: string): Promi
   return isRecord(body) && body.now === true;
 }
 
+export const CHAT_WITHDRAW_SINCE = '0.1.0-beta.450';
+
+export async function withdrawTurn(host: string, turn: string, ticket: string): Promise<boolean> {
+  const body = await post(host, `/${turn}/withdraw`, { ticket });
+  return isRecord(body) && body.withdrawn === true;
+}
+
 export async function answerTurn(host: string, turn: string, ticket: string, approval: string, decision: ChatDecision): Promise<void> {
   await post(host, `/${turn}/answer`, { ticket, approval, ...decision });
 }

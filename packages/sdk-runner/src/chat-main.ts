@@ -54,6 +54,9 @@ const CONTROLS: Record<string, (live: ChatSession, input: Record<string, unknown
   now: (live, input) => {
     if (typeof input.id === 'string') live.now(input.id);
   },
+  drop: (live, input) => {
+    if (typeof input.id === 'string') writeOut({ t: 'dropped', r: input.id, ok: live.drop(input.id) });
+  },
   'stop-workers': (live) => { live.stopWorkers(); },
   'stop-worker': (live, input) => {
     if (typeof input.id === 'string') live.stopWorker(input.id);

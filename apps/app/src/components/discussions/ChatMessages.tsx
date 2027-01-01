@@ -266,7 +266,7 @@ interface ThreadProps {
   room?: ThreadRoom;
   live: ReactElement | null;
   liveAfter: string | null;
-  now?: { after: string; row: ReactElement } | null;
+  waiting?: (message: ChatMessage) => ReactElement | null;
   onAnswer: Answer;
   providers: ModelProviders;
   answeredBy?: ReadonlyMap<string, AnsweredBy>;
@@ -285,9 +285,12 @@ function DayLine({ at }: { at: number }): ReactNode {
 
 const placedAfter = (messages: readonly ChatMessage[], liveAfter: string | null): string | null => (liveAfter !== null && messages.some((m) => m.id === liveAfter) ? liveAfter : null);
 
-const NOW_GAP = 8;
+const WAITING_GAP = 8;
 
-const withNow = (row: ReactElement, now: ThreadProps['now'], id: string, key: string): ReactElement => (now?.after === id ? <Column key={key} gap={NOW_GAP}>{row}{now.row}</Column> : row);
+function withWaiting(row: ReactElement, waiting: ThreadProps['waiting'], message: ChatMessage, key: string): ReactElement {
+  const under = waiting?.(message) ?? null;
+  return under === null ? row : <Column key={key} gap={WAITING_GAP}>{row}{under}</Column>;
+}
 
 type RoomRow = Pick<RowProps, 'agent' | 'answered' | 'box' | 'to'>;
 
@@ -296,7 +299,7 @@ function roomRow(message: ChatMessage, room: ThreadRoom): RoomRow {
   return { agent: room.face(box), answered: room.settled(message), box, to: room.to(message) };
 }
 
-export function threadRows({ messages, keyOf, people, me, agent, room, live, liveAfter, now, onAnswer, providers, answeredBy }: ThreadProps): ReactElement[] {
+export function threadRows({ messages, keyOf, people, me, agent, room, live, liveAfter, waiting, onAnswer, providers, answeredBy }: ThreadProps): ReactElement[] {
   const answered = answeredIds(messages);
   const shown = messages.filter((message) => !joinedNext(message));
   const breaks = dayBreaks(shown);
@@ -310,7 +313,7 @@ export function threadRows({ messages, keyOf, people, me, agent, room, live, liv
     const model = switches.get(message.id);
     if (model !== undefined) rows.push(<ModelSwitchLine key={`model:${key}`} from={model.from} to={model.to} providers={providers} author={faceOf(message, people, agent)} time={timeOf(message.at)} />);
     const own: RoomRow = room === undefined ? { agent, answered: answered.has(message.id) } : roomRow(message, room);
-    rows.push(withNow(<MessageRow key={key} message={message} people={people} me={me} {...own} answeredBy={answeredBy?.get(message.id)} waited={waits.get(message.id)} onAnswer={onAnswer} />, now, message.id, key));
+    rows.push(withWaiting(<MessageRow key={key} message={message} people={people} me={me} {...own} answeredBy={answeredBy?.get(message.id)} waited={waits.get(message.id)} onAnswer={onAnswer} />, waiting, message, key));
     if (live !== null && message.id === after) rows.push(live);
   }
   if (live !== null && after === null) rows.push(live);

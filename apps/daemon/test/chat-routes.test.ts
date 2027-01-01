@@ -8,7 +8,7 @@ import { signChatTicket, textDigest, type ChatTicketClaims } from '@metro-labs/h
 import { handleChatRequest } from '../src/chat/api.ts';
 import { ChatFiles } from '../src/chat/files.ts';
 import { ChatGate } from '../src/chat/tickets.ts';
-import { only, rig, tick } from './chat-rig.ts';
+import { only, rig, tick, until } from './chat-rig.ts';
 import { serveApi, type Served } from './serve.ts';
 
 const OWNER = 'org_01TESTOWNER000000';
@@ -326,5 +326,30 @@ describe('the chat routes', () => {
     mine?.exit(0);
     await tick(40);
     expect(await (await post('/api/chat/live/stop', { ticket: view, all: true })).json()).toEqual({ stopping: false });
+  });
+
+  test('a waiting message is taken back by its author only, with a ticket that lets a person write in its chat', async () => {
+    const chat = 'chat0000050';
+    const view = (over: Partial<ChatTicketClaims> = {}): string => ticketOf({ act: 'view', message: null, digest: null, chat, ...over });
+    const path = '/api/chat/turns/msg00000052/withdraw';
+    for (const message of ['msg00000051', 'msg00000052']) expect((await post('/api/chat/turns', { ticket: ticketOf({ chat, message }), text: 'Hello' })).status).toBe(200);
+    await tick();
+    const mine = made.children.find((child) => child.sent.some((line) => line.id === 'msg00000051'));
+    const asked = (): number => mine?.sent.filter((line) => line.t === 'drop').length ?? 0;
+    expect((await post(path, { ticket: view() }, null)).status).toBe(401);
+    expect((await post(path, { ticket: view() }, 'bob')).status).toBe(403);
+    expect((await post(path, { ticket: view({ act: 'watch' }) })).status).toBe(403);
+    expect((await post(path, { ticket: view({ chat: 'chat0000051' }) })).status).toBe(404);
+    expect((await post('/api/chat/turns/msg00000059/withdraw', { ticket: view() })).status).toBe(404);
+    expect(await (await post(path, { ticket: view({ user: 'user_01BOB', admin: true }) }, 'bob')).json()).toEqual({ withdrawn: false });
+    expect(await (await post('/api/chat/turns/msg00000051/withdraw', { ticket: view() })).json()).toEqual({ withdrawn: false });
+    expect(asked()).toBe(0);
+    const taken = post(path, { ticket: view() });
+    await until(() => asked() === 1);
+    mine?.say({ t: 'dropped', r: 'msg00000052', ok: true });
+    expect(await (await taken).json()).toEqual({ withdrawn: true });
+    expect((await post(path, { ticket: view() })).status).toBe(404);
+    mine?.exit(0);
+    await tick(40);
   });
 });

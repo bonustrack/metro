@@ -98,3 +98,8 @@ export function turnOf(line: Record<string, unknown> | null): TurnRequest | null
   const request = requestOf(line);
   return request === null || request.id === null ? null : { ...request, id: request.id };
 }
+
+export function dropPending(pending: TurnRequest[], id: string): boolean {
+  const at = pending.findIndex((request) => request.id === id);
+  return at >= 0 && pending.splice(at, 1).length > 0;
+}

@@ -26,6 +26,7 @@ export interface ChatRunnerSide {
 
 export interface ChatPool {
   follow: (input: TurnInput) => void;
+  withdrawn: (chat: string, id: string) => string | undefined;
   reported: (turn: string, cut: boolean) => void;
   stop: (chat: string, worker: string | null) => boolean;
   forget: (chat: string) => void;
@@ -48,6 +49,7 @@ export interface ChatRunnerDeps extends DeliveryDeps, KeptDeps, ShareDeps {
   removeEphemeral?: (chat: string) => void;
   privateAwayMs?: number;
   graceMs?: number;
+  dropMs?: number;
   turnMaxMs?: number;
   liveMaxMs?: number;
   holdRetryMs?: number;

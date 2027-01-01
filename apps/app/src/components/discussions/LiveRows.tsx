@@ -1,7 +1,6 @@
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
-import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import type { LivePost } from '@metro-labs/client/api/chat-turns';
 import type { ChatPerson } from '@metro-labs/client/api/chats';
@@ -11,10 +10,8 @@ import { AgentReply, type AgentFace } from './ChatMessages.js';
 import { ApprovalAnswererContext, type Answer } from './ChatParts.js';
 import { GUEST_ANSWERS, replyAnswerer } from '../../lib/chat-askers.js';
 import type { Conversation } from '../../lib/chat-conversation.js';
-import { sendNow, type NowAsk } from '../../lib/chat-now.js';
 import { noteKind, replyGoing, type LiveTurn } from '../../lib/chat-turn.js';
 import { useAction } from '../../lib/use-action.js';
-import { AVATAR_SIZE } from '../ui/sizes.js';
 
 const unanswered = (count: number): string => (count > 1 ? 'The agent has not answered these messages.' : 'The agent has not answered this message.');
 
@@ -82,31 +79,4 @@ export function LiveReplyRow({ agent, talk, people, guests, outside, onAnswer }:
 
 export function LivePostRow({ agent, post, onAnswer }: { agent: AgentFace; post: LivePost; onAnswer: Answer }): ReactNode {
   return <AgentReply agent={agent} since={post.since} parts={post.parts} live={!post.done} settled={post.done} state={post.state} error={null} onAnswer={onAnswer} />;
-}
-
-const NOT_SENT = 'The message could not be sent now.';
-const UNDER_TEXT = { left: AVATAR_SIZE.row + 10 };
-
-export function SendNowRow({ ask, own }: { ask: NowAsk; own: boolean }): ReactNode {
-  const { busy, error, run } = useAction();
-  const [tried, setTried] = useState<string | null>(null);
-  const [sent, setSent] = useState<string | null>(null);
-  const { message } = ask;
-  if (sent === message) return null;
-  const press = (): void => {
-    if (busy) return;
-    setTried(message);
-    run(async () => {
-      await sendNow(ask);
-      setSent(message);
-    }, NOT_SENT);
-  };
-  return (
-    <Column gap={6} align={own ? 'end' : 'start'} padding={own ? 0 : UNDER_TEXT}>
-      <Row>
-        <Button color="secondary" size="sm" label="Send now" loading={busy} disabled={busy} onPress={press} />
-      </Row>
-      {error === null || tried !== message ? null : <Text size="sm" color="danger">{error}</Text>}
-    </Column>
-  );
 }

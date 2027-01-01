@@ -9,6 +9,7 @@ import type { KeySource } from '@metro-labs/http/user-token';
 import { handleAgentChatsRequest, type AgentChatsDeps } from '../src/chats/agent-api.ts';
 import { handleChatsApiRequest, type ChatsApiDeps } from '../src/chats/api.ts';
 import { AgentDispatch } from '../src/chats/dispatch.ts';
+import { handleSharedChatsRequest } from '../src/chats/shared.ts';
 import { accountId } from '../src/db/account-ids.ts';
 import { handleAgentSessionsRequest } from '../src/sessions/agent-api.ts';
 import { openAgents } from './everyone-fixture.ts';
@@ -135,7 +136,7 @@ export async function channels(world: World = { agents: AGENTS }): Promise<Chann
     await Bun.sleep(15);
   };
   const agentDeps: AgentChatsDeps = { ...chatsDeps, identities: agentKeyStore(() => held.db), nonces: agentNonceStore(() => held.db, now), auth: new AgentAuth('', now) };
-  const { server, host, base }: { server: Server; host: string; base: string } = await serve((req, res) => handleAgentChatsRequest(req, res, agentDeps) || handleAgentSessionsRequest(req, res, agentDeps) || handleChatsApiRequest(req, res, chatsDeps));
+  const { server, host, base }: { server: Server; host: string; base: string } = await serve((req, res) => handleAgentChatsRequest(req, res, agentDeps) || handleAgentSessionsRequest(req, res, agentDeps) || handleSharedChatsRequest(req, res, chatsDeps) || handleChatsApiRequest(req, res, chatsDeps));
   agentDeps.auth = new AgentAuth(host, now);
 
   const api: Channels['api'] = async (method, path, body, who = ALICE, role = 'member') => {

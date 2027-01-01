@@ -5,6 +5,7 @@ import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { closed, ReplySaves } from './saves.js';
+import { Withdrawals } from './withdraw.js';
 import { WorkLeft } from './work-left.js';
 import { applyShare, shareCopyOf } from './share-line.js';
 import { ChatLive, showsLive, stopWorkersIn, workersOf, type LiveModelUse, type LiveView, type LiveWorker } from './live.js';
@@ -39,9 +40,11 @@ export class ChatTurns {
   private readonly saves: ReplySaves;
   private readonly runs: ChannelRuns;
   private readonly left: WorkLeft;
+  private readonly withdrawals: Withdrawals;
 
   constructor(private readonly deps: ChatRunnerDeps) {
     this.posts = new ChatPosts(deps);
+    this.withdrawals = new Withdrawals({ turns: this.turns, queues: this.queues, posts: this.posts, left: () => this.left, procOf: (chat) => this.procs.get(chat), settled: (proc, id) => { this.clearCap(id); this.endRetired(proc); this.pump(); }, waitMs: deps.dropMs });
     this.secret = new PrivateChats((chat) => { this.closeEphemeral(chat, true); }, deps.privateAwayMs);
     this.live = new ChatLive((chat, running) => { if (!this.isEphemeral(chat)) deps.workers?.(chat, running); }, deps.now);
     this.runs = new ChannelRuns(deps, { over: (input) => { haltIn(this.procs.get(input.chat), input.id); }, again: (input) => { this.kept.endIfUnfit(this.procs.get(input.chat), input); this.enqueue(input); this.pump(); } });
@@ -164,11 +167,8 @@ export class ChatTurns {
   readonly browser = (chat: string, id: string | null): void => { this.live.browser(chat, id); };
   readonly pooled = (chat: string, workers: LiveWorker[]): void => { this.live.pooled(chat, workers); };
   readonly report = (input: TurnInput): Promise<void> => this.ready(input.chat).then(() => { this.route(input); });
-
-  answer(id: string, approval: string, decision: ChatDecision, user: string): boolean {
-    const turn = this.find(id);
-    return turn !== undefined && this.answerLive(turn.chat, approval, decision, user);
-  }
+  readonly withdraw = (id: string, chat: string, user: string): Promise<boolean> => this.withdrawals.withdraw(id, chat, user);
+  readonly answer = (id: string, approval: string, decision: ChatDecision, user: string): boolean => this.answerLive(this.find(id)?.chat ?? '', approval, decision, user);
 
   readonly answerLive = (chat: string, approval: string, decision: ChatDecision, user: string): boolean => answerIn(this.procs.get(chat), approval, decision, user);
   readonly askersOf = (chat: string): string[] => workingFor(this.procs.get(chat));
@@ -284,6 +284,7 @@ export class ChatTurns {
     if (!isRecord(value)) return;
     if (value.t === 'pid') proc.pids = pidsOf(value) ?? proc.pids;
     else if (value.t === 'took') this.kept.took(proc, value.r);
+    else if (value.t === 'dropped') this.withdrawals.dropped(proc, value);
     else if (value.t === 'call' || value.t === 'ask') noteAsked(proc, value, this.deps.asked);
     else if (isMetaLine(value)) metaLine(proc, value, this.deps);
     else proc.queued(() => this.apply(proc, value));
@@ -358,8 +359,7 @@ export class ChatTurns {
   }
 
   private unstarted(proc: ChatProcess, err: unknown): void {
-    const failure = err instanceof ApiError ? err.message : START_FAILED;
-    for (const turn of [...proc.turns.values()]) this.cutOff(proc, turn, failure);
+    for (const turn of [...proc.turns.values()]) this.cutOff(proc, turn, err instanceof ApiError ? err.message : START_FAILED);
   }
 
   private gone(proc: ChatProcess, failure = ENDED_EARLY): void {

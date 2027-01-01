@@ -15,7 +15,7 @@ import { historyText, missedText, type Earlier } from './chat-history.js';
 import { shareIn, type SessionLine } from './chat-lines.js';
 import { chatMetro, type ChatMetro, type OpenMetro } from './chat-metro.js';
 import { NO_ANSWER, NUDGE, type Outcome } from './chat-reply.js';
-import { turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
+import { dropPending, turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
 import { personLoader, skillLoader, type SkillLoader } from './chat-skill-load.js';
 import type { RunnerConfig } from './config.js';
 import { sessionMemory } from './memory.js';
@@ -108,6 +108,8 @@ export class AgySession {
     for (const request of this.pending.splice(0)) new AgyReply(request.id, this.out).finish(STOPPED);
     this.halt();
   }
+
+  readonly drop = (id: string): boolean => dropPending(this.pending, id);
 
   now(id: string): void {
     if (this.pending[0]?.id === id) this.halt();

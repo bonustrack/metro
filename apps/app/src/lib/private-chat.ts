@@ -322,7 +322,7 @@ export function usePrivateChat(session: PrivateChatSession): PrivateChatState {
   const workers = useMemo(() => chatWorkers(messages, watched ? liveTurn.parts : [], watched && replyGoing(liveTurn), live.view?.workers ?? [], Date.now(), active?.at ?? null), [messages, watched, liveTurn, live.view, active]);
   const talk: Conversation = {
     host, reads: false, asker: activeAccount()?.user.id ?? null, status, queue: false,
-    reply: { live: liveTurn, stopping, stopError, stop }, watched, last: true, nowAfter: null, resends: 0,
+    reply: { live: liveTurn, stopping, stopError, stop }, watched, last: true, nowAfter: null, waiting: [], resends: 0,
     liveAfter: active?.id ?? null, liveSince: active?.at ?? null, actions, workers,
     shown: { messages, keyOf: rowKeyOf }, live, post: pendingPost(messages, live.post),
   };

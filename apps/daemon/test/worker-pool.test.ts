@@ -5,8 +5,9 @@ import { dirname, join } from 'node:path';
 import type { RuntimeSetup } from '@metro-labs/core/runner-link';
 import { WORKERS_PER_CHAT } from '@metro-labs/core/chat-workers';
 import { WorkerPool, type WorkerAsk, type WorkerSaved } from '../src/chat/worker-pool.ts';
+import { RUNNING_MAX } from '../src/chat/turn-limits.ts';
 import { workerHeaders } from '../src/gateway/worker-side.ts';
-import { ALICE_ID, FakeChild, only, rig as makeRig, startTurn, tick, until, type Rig } from './chat-rig.ts';
+import { ALICE, ALICE_ID, FakeChild, only, rig as makeRig, startTurn, tick, until, type Rig } from './chat-rig.ts';
 
 const CHAT = 'chat0000001';
 const START = { choice: 'gemini:gemini-4-neon', connection: 'connGemini1', model: 'gemini-4-neon', runtime: 'agy' } as const;
@@ -25,7 +26,7 @@ interface Made extends Rig {
   file: string;
 }
 
-function fresh(file = join(mkdtempSync(join(tmpdir(), 'metro-pool-')), 'chat-workers.json')): Made {
+function fresh(file = join(mkdtempSync(join(tmpdir(), 'metro-pool-')), 'chat-workers.json'), againMs = 10): Made {
   const workers: FakeChild[] = [];
   const setups: RuntimeSetup[] = [];
   const saved: WorkerSaved[] = [];
@@ -36,7 +37,7 @@ function fresh(file = join(mkdtempSync(join(tmpdir(), 'metro-pool-')), 'chat-wor
   };
   const made = makeRig({ pool: kept });
   pool = new WorkerPool({
-    file, effort: () => 'high', now: () => Date.now(), signal: () => undefined, againMs: 10, graceMs: 30,
+    file, effort: () => 'high', now: () => Date.now(), signal: () => undefined, againMs, graceMs: 30,
     spawn: (runtime) => {
       setups.push(runtime);
       const child = new FakeChild();
@@ -61,6 +62,16 @@ function finish(child: FakeChild, text: string, state = 'done'): void {
 }
 
 const heard = (child: FakeChild): string => JSON.stringify(child.sent);
+
+async function takeBack(made: Made, id: string): Promise<void> {
+  const child = only(made.children);
+  const asked = made.turns.withdraw(id, CHAT, ALICE_ID);
+  await until(() => child.sent.some((line) => line.t === 'drop' && line.id === id));
+  child.say({ t: 'dropped', r: id, ok: true });
+  expect(await asked).toBe(true);
+}
+
+const afters = (made: Made): string[] => (JSON.parse(readFileSync(made.file, 'utf8')) as { workers: { after: string }[] }).workers.map((worker) => worker.after);
 
 describe('a worker of a chat on another model', () => {
   test('runs in the program of its model, with its own id, and never as a person', async () => {
@@ -162,6 +173,69 @@ describe('a worker of a chat on another model', () => {
     finish(only(made.workers, 1), 'half', 'stopped');
     await until(() => hasTurn(made.children));
     expect(heard(only(made.children))).toContain('stopped by a person');
+  });
+
+  test('reports after the message before when the one it followed was taken back, and a worker of another chat is left alone', async () => {
+    const made = fresh();
+    startTurn(made, 1);
+    made.pool.start(ASK);
+    made.pool.start({ ...ASK, chat: 'chat0000002', after: 'msg00000003' });
+    for (const n of [2, 3]) startTurn(made, n);
+    await until(() => hasTurn(made.workers));
+    expect(afters(made)).toEqual(['msg00000003', 'msg00000003']);
+    await takeBack(made, 'msg00000003');
+    expect(afters(made)).toEqual(['msg00000002', 'msg00000003']);
+    await takeBack(made, 'msg00000002');
+    expect(afters(made)).toEqual(['msg00000001', 'msg00000003']);
+    const child = only(made.children);
+    finish(only(made.workers), 'Done here.');
+    await until(() => heard(child).includes('Done here.'));
+    for (const r of ['msg00000001', child.sent.at(-1)?.id]) {
+      child.say({ t: 'part', r, n: 0, part: { type: 'text', text: 'Answer.' } });
+      child.say({ t: 'done', r, state: 'done', error: null });
+    }
+    await until(() => made.followed.length === 1);
+    expect(made.followed[0]).toMatchObject({ chat: CHAT, after: 'msg00000001' });
+  });
+
+  test('that was cut goes on after the message before when its own was taken back meanwhile', async () => {
+    const made = fresh(undefined, 250);
+    startTurn(made, 1);
+    made.pool.start(ASK);
+    startTurn(made, 2);
+    await until(() => hasTurn(made.workers) && hasTurn(made.children));
+    const child = only(made.children);
+    const asked = made.turns.withdraw('msg00000002', CHAT, ALICE_ID);
+    await until(() => child.sent.some((line) => line.t === 'drop'));
+    only(made.workers).exit(1);
+    await until(() => made.pool.count() === 0);
+    child.say({ t: 'dropped', r: 'msg00000002', ok: true });
+    expect(await asked).toBe(true);
+    await until(() => hasTurn(made.workers, 1));
+    expect(afters(made)).toEqual(['msg00000001']);
+  });
+
+  test('a report that waits in the queue moves to the message before when no session of the chat runs', async () => {
+    const made = fresh();
+    const sent = { author: ALICE_ID, prompt: 'Hello', from: ALICE };
+    for (let at = 10; at < RUNNING_MAX + 10; at += 1) made.turns.start({ ...sent, id: `msgBusy00${String(at)}`, chat: `chatBusy0${String(at)}` });
+    for (const id of ['msg00000001', 'msg00000002']) made.turns.hold({ ...sent, id, chat: CHAT });
+    made.pool.start({ ...ASK, after: 'msg00000002' });
+    await until(() => hasTurn(made.workers));
+    finish(only(made.workers), 'Done here.');
+    await until(() => made.saved.at(-1)?.running === false);
+    await tick();
+    expect(await made.turns.withdraw('msg00000002', CHAT, ALICE_ID)).toBe(true);
+    only(made.children).exit(0);
+    await until(() => hasTurn(made.children, RUNNING_MAX));
+    const child = only(made.children, RUNNING_MAX);
+    await until(() => heard(child).includes('Done here.'));
+    for (const r of ['msg00000001', child.sent.at(-1)?.id]) {
+      child.say({ t: 'part', r, n: 0, part: { type: 'text', text: 'Answer.' } });
+      child.say({ t: 'done', r, state: 'done', error: null });
+    }
+    await until(() => made.followed.length === 1);
+    expect(made.followed[0]).toMatchObject({ chat: CHAT, after: 'msg00000001' });
   });
 
   test('a chat has a limit, and a deleted chat stops its workers', async () => {

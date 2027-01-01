@@ -18,7 +18,7 @@ import { ChatBoxContext } from './ServerApproval.js';
 import { side } from '../ui/edges.js';
 import { GUEST_ANSWERS } from '../../lib/chat-askers.js';
 import { useConversation, type Conversation } from '../../lib/chat-conversation.js';
-import { draftOf, keepDraft } from '../../lib/chat-drafts.js';
+import { draftIn } from '../../lib/chat-edit.js';
 import type { FeedPlace } from '../../lib/chat-place.js';
 import { ownTexts } from '../../lib/chat-recall.js';
 import { useStickToBottom } from '../../lib/chat-scroll.js';
@@ -74,7 +74,7 @@ function GuestComposer({ talk, page, agent }: DockProps): ReactNode {
       autoFocus={WEB}
       attach={false}
       history={ownTexts(shown.messages, me)}
-      draft={{ read: () => draftOf(me, page.chat.id), keep: (text) => { keepDraft(me, page.chat.id, text); } }}
+      draft={draftIn(me, page.chat.id)}
       skillsOf={null}
       mentionsOf={null}
       onSend={(text) => actions.send(text)}

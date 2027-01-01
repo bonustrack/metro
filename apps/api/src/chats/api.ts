@@ -13,6 +13,7 @@ import { addOrgTag, changeChatTags, listChatTags, listTagUsage, removeOrgTag, re
 import { readChatView, readFavoriteModels, saveChatView, saveFavoriteModel } from './view.js';
 import { postMessage, retryTicket, watchTicket } from './send.js';
 import { stopAll } from './stop.js';
+import { removeMessage } from './withdraw.js';
 import { changeChat, markChat, orderPinnedChats, pinChat, placeChat, removeChat } from './write.js';
 
 const BODY_MAX = 128 * 1024;
@@ -120,6 +121,10 @@ const ROUTES: TableRoute<ChatsApiDeps>[] = [
       GET: (deps, caller, [id = ''], req) => readEarlier(deps, caller, id, req.url ?? ''),
       POST: async (deps, caller, [id = ''], req) => postMessage(deps, caller, id, await body(req)),
     },
+  },
+  {
+    path: new RegExp(`^/api/chats/${ID}/messages/${ID}$`),
+    methods: { DELETE: (deps, caller, [id = '', message = '']) => removeMessage(deps, caller, id, message) },
   },
   {
     path: new RegExp(`^/api/chats/${ID}/messages/${ID}/ticket$`),

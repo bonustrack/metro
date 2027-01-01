@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { SentModel } from '@metro-labs/core/chat';
 import type { AgentFace } from './ChatMessages.js';
-import { draftOf, keepDraft } from '../../lib/chat-drafts.js';
+import { draftIn } from '../../lib/chat-edit.js';
 import { ownTexts } from '../../lib/chat-recall.js';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { Composer } from './Composer.js';
@@ -56,7 +56,7 @@ export function ChatDock({ chat, project, agentId, agent, talk, gate, people, ab
       attach={gate !== READ_ONLY && filesAllowed(status)}
       fileMax={fileMaxOf(status)}
       history={ownTexts(talk.shown.messages, me)}
-      draft={{ read: () => draftOf(me, chat), keep: (text) => { keepDraft(me, chat, text); } }}
+      draft={draftIn(me, chat)}
       skillsOf={gate === READ_ONLY ? null : skillsSourceOf(agentId, gate)}
       mentionsOf={people}
       chatsOf={gate === READ_ONLY ? undefined : chats}

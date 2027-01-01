@@ -1,4 +1,4 @@
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -134,6 +134,14 @@ const HANDLERS: Record<string, (params: Json, id: unknown) => void> = {
   'turn/steer': (params, id) => {
     if (waiting === null || params.expectedTurnId !== waiting.turn) {
       out({ id, error: { code: -32600, message: 'no active turn' } });
+      return;
+    }
+    if (textOf(params).includes('HELD')) {
+      const refusal = setInterval(() => {
+        if (!existsSync(join(home, 'refuse'))) return;
+        clearInterval(refusal);
+        out({ id, error: { code: -32600, message: 'no active turn' } });
+      }, 10);
       return;
     }
     const { thread, turn } = waiting;

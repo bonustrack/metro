@@ -8,6 +8,7 @@ import { pendingRun } from './chat-order.js';
 import type { OutboxView } from './chat-outbox.js';
 import { replyGoing, replyHolds } from './chat-turn.js';
 import { chatWorkers, type ChatWorker } from './chat-workers.js';
+import type { Holder } from './chat-withdraw.js';
 
 const NAMES_SHOWN = 3;
 
@@ -80,6 +81,15 @@ export interface StoredTalk extends AgentTalk {
   ticket: string;
 }
 
+export function holdersOf(message: ChatMessage, own: string, talks: readonly StoredTalk[]): Holder[] {
+  const asked = Object.keys(askedOf(message, own));
+  const holders = asked.flatMap((agent) => {
+    const one = talks.find((talk) => talk.agent === agent);
+    return one === undefined || one.talk.host === null || !one.talk.waiting.includes(message.id) ? [] : [{ agent, host: one.talk.host, ticket: one.ticket }];
+  });
+  return holders.length === asked.length ? holders : [];
+}
+
 export const showsPost = (post: LivePost | null): boolean => (post?.parts.length ?? 0) > 0;
 
 export const speaks = ({ watched, post }: Pick<Conversation, 'watched' | 'post'>): boolean => watched || showsPost(post);
@@ -123,6 +133,7 @@ export function joinTalks(base: Conversation, talks: readonly AgentTalk[], shown
     watched,
     last: true,
     nowAfter: null,
+    waiting: [],
     liveAfter: null,
     post: null,
     shown,
