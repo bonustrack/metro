@@ -112,6 +112,16 @@ describe.skipIf(!hasChromium)('the page script in Chromium', () => {
     expect(await raw('page', {}, 'other.example.com')).toMatchObject({ ok: false, moved: true });
   });
 
+  test('a page that comes back from the browser cache settles at once and is shown in full', async () => {
+    const text = await open('/login');
+    await act(call('key', { key: 'Escape' }));
+    await page.run('dispatchEvent(new Event("beforeunload")); dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))');
+    const from = performance.now();
+    await call('settle', { idle: 100 });
+    expect(performance.now() - from).toBeLessThan(4000);
+    expect(await call('changes', {})).toBe(text);
+  });
+
   test('a long page is cut with a note, keeps its fixed header and follows the scroll position', async () => {
     const text = await open('/long');
     expect(text.length).toBeLessThan(10_500);

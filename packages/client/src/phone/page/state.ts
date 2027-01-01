@@ -39,6 +39,7 @@ export function newState(note: (kind: string, text: string) => void): PageState 
   state.watch(document);
   for (const type of ['pointerdown', 'click']) window.addEventListener(type, (event) => { if (event.isTrusted) state.trusted = performance.now(); }, true);
   window.addEventListener('beforeunload', () => { state.leaving = performance.now(); });
+  window.addEventListener('pageshow', ({ persisted }) => { if (persisted) Object.assign(state, { leaving: 0, path: '' }); });
   for (const kind of ['alert', 'confirm', 'prompt'] as const) {
     const native: unknown = Reflect.get(window, kind);
     if (typeof native !== 'function') continue;

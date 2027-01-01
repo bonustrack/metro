@@ -90,6 +90,7 @@ export class PhoneRig {
       else if (method === 'Page.frameNavigated' && isRecord(params.frame) && params.frame.parentId === undefined) {
         main = String(params.frame.url);
         nav(main, true, (now) => { this.phone.started(id, now); });
+        if (params.type === 'BackForwardCacheRestore') nav(main, false, (now) => { this.phone.ended(id, now); });
       } else if (method === 'Page.navigatedWithinDocument') {
         main = String(params.url);
         nav(main, false, (now) => { this.phone.started(id, now); });
