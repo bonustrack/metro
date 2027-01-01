@@ -5,6 +5,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { PointMenu, type MenuItem } from '../Dropdown.js';
 import { isOutgoing } from '../../lib/chat-outbox.js';
 import { copyText } from '../../lib/clipboard.js';
+import { heldSteps } from '../../lib/held-steps.js';
 import { lightHaptic } from '../../lib/haptic.js';
 import { logError } from '../../lib/log.js';
 import { messageLink } from '../../lib/message-link.js';
@@ -68,6 +69,14 @@ function useReplyTo(message: string, reply: boolean): MenuItem[] {
   return to === null || !reply ? [] : [{ label: 'Reply', icon: 'chat', onSelect: () => { to(message); } }];
 }
 
+function heldItems(message: string): { edit: MenuItem[]; remove: MenuItem[] } {
+  const held = heldSteps(message);
+  return {
+    edit: held?.steps.includes('edit') === true ? [{ label: 'Edit', icon: 'pencil', onSelect: () => { held.run('edit'); } }] : [],
+    remove: held?.steps.includes('delete') === true ? [{ label: 'Delete', icon: 'trash', danger: true, separated: true, onSelect: () => { held.run('delete'); } }] : [],
+  };
+}
+
 interface MessageMenuProps {
   message: string;
   text: string | null;
@@ -86,7 +95,8 @@ export function MessageMenu({ message, text, reply, style, children }: MessageMe
   const copy: MenuItem[] = words === '' ? [] : [{ label: 'Copy', icon: 'copy', onSelect: () => { copyText(words).catch(logError('copy')); } }];
   const mark: MenuItem[] = unread === null ? [] : [{ label: 'Mark as unread', icon: 'mail', onSelect: unread }];
   const flag: MenuItem[] = report === null || reply !== true || words === '' ? [] : [{ label: 'Report', icon: 'flag', onSelect: () => { report(message); } }];
-  const items = [...answer, ...copy, ...link, ...mark, ...flag];
+  const { edit, remove } = heldItems(message);
+  const items = [...answer, ...edit, ...copy, ...link, ...mark, ...flag, ...remove];
   return (
     <>
       <Frame open={items.length === 0 ? undefined : setAt} style={[style, lit]}>{children}</Frame>

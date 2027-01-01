@@ -1120,7 +1120,9 @@ networks.
     (`CHAT_WITHDRAW_SINCE`; an unknown version counts as new), never in a private chat or under the
     first message. Delete takes the message back; Edit does too, then puts its text in the message box,
     before a draft already there (`lib/chat-edit.ts`). Edit shows only for a message without files. With
-    several agents they show only while every agent the message asks still has it waiting.
+    several agents they show only while every agent the message asks still has it waiting. The message's
+    own menu (right click, or a long press on a phone) has the same two (`lib/held-steps.ts`), and a
+    failure shows under the message.
   - **Send now** (`lib/chat-now.ts`, `discussions/WaitingRow.tsx`) shows as a small
     button under the first message that waits behind the live reply, for a person who may write in
     the chat and a live box on `0.1.0-beta.424` or later (`nowAllowed`, `CHAT_NOW_SINCE`; an unknown

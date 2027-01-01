@@ -11,6 +11,7 @@ import { sendNow, type NowAsk } from '../../lib/chat-now.js';
 import { isOwn } from '../../lib/chat-recall.js';
 import { AgentRoomContext, type AgentRoom, type Replying } from '../../lib/chat-room.js';
 import { canWithdraw, withdrawMessage, type Holder } from '../../lib/chat-withdraw.js';
+import { useHeldSteps } from '../../lib/held-steps.js';
 import { useAction } from '../../lib/use-action.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
 
@@ -33,7 +34,7 @@ const FAILED: Record<Step, string> = {
   delete: 'The message could not be deleted.',
 };
 
-function heldSteps({ files, text }: ChatMessage, holders: readonly Holder[]): { edit: boolean; remove: boolean } {
+function stepsOf({ files, text }: ChatMessage, holders: readonly Holder[]): { edit: boolean; remove: boolean } {
   const remove = holders.length > 0;
   return { edit: remove && files.length === 0 && (text ?? '') !== '', remove };
 }
@@ -63,7 +64,9 @@ function WaitingRow({ chat, message, own, now, holders, replying }: WaitingProps
     await withdraw();
     writeAgain(chat, message, room, replying);
   };
-  const shown = heldSteps(message, holders);
+  const shown = stepsOf(message, holders);
+  const jobs = { edit, delete: withdraw };
+  useHeldSteps(message.id, shown.edit, shown.remove, (name) => { act(name, jobs[name]); });
   const button = (name: Step, label: string, job: () => Promise<void>): ReactNode => <Button color="secondary" size="sm" label={label} loading={busy && step === name} disabled={busy} onPress={() => { act(name, job); }} />;
   if (sent && !shown.remove) return null;
   return (
