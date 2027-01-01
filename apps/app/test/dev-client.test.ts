@@ -8,12 +8,12 @@ import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 
 const scene = JSON.parse(process.env.TEST_SCENE);
-const alerts = [];
 const opened = [];
 const fetched = [];
+let listener = null;
 mock.module('react-native', () => ({
   Platform: { OS: scene.platform },
-  Alert: { alert: (title, text, buttons) => alerts.push({ title, text, buttons }) },
+  AppState: { addEventListener: (_name, heard) => { listener = heard; return { remove: () => { listener = null; } }; } },
   Linking: { openURL: (url) => { opened.push(url); return Promise.resolve(); } },
 }));
 mock.module('expo-updates', () => ({ channel: scene.channel, runtimeVersion: scene.runtime, manifest: scene.manifest }));
@@ -22,31 +22,35 @@ globalThis.fetch = (url) => {
   fetched.push(String(url));
   return Promise.resolve(new Response(JSON.stringify(scene.published), { status: scene.status }));
 };
+globalThis.__DEV__ = false;
 
-const { apkUpdateAvailable, canCheckApk, checkDevClient, installApk, APP_APK, DEV_CLIENT_APK, MAIN_RUNTIME_URL, OLD_DEV_CLIENT_TITLE, OLD_DEV_CLIENT_TEXT } = await import('./src/lib/dev-client.js');
+const { apkUpdateAvailable, canCheckApk, followNewApk, installApk } = await import('./src/lib/dev-client.js');
+const file = 'https://github.com/bonustrack/metro/releases/download/app-dev-client/' + (scene.app === 'box.metro.dev' ? 'metro-dev-client' : 'metro');
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 assert.equal(canCheckApk(), scene.reads);
-if (scene.failure !== null || !scene.published.runtime) await assert.rejects(apkUpdateAvailable());
-else assert.equal(await apkUpdateAvailable(), scene.alerts);
-assert.deepEqual(fetched, scene.reads ? [MAIN_RUNTIME_URL] : []);
-assert.deepEqual(alerts, []);
-if (!scene.reads) await installApk();
-assert.deepEqual(opened, []);
-fetched.length = 0;
-const failure = await checkDevClient().then(() => null, (err) => err.message);
+if (scene.fails) await assert.rejects(apkUpdateAvailable());
+else assert.equal(await apkUpdateAvailable(), scene.offers);
+assert.deepEqual(fetched.splice(0), scene.reads ? [file + '.json'] : []);
+await installApk();
+assert.deepEqual(opened, scene.reads ? [file + '.apk'] : []);
 
-assert.equal(failure, scene.failure);
-assert.deepEqual(fetched, scene.reads ? [MAIN_RUNTIME_URL] : []);
-if (!scene.alerts) {
-  assert.deepEqual(alerts, []);
-} else {
-  assert.equal(alerts.length, 1);
-  assert.equal(alerts[0].title, OLD_DEV_CLIENT_TITLE);
-  assert.equal(alerts[0].text, OLD_DEV_CLIENT_TEXT);
-  assert.deepEqual(alerts[0].buttons.map((button) => button.text), ['Later', 'Install']);
-  alerts[0].buttons[1].onPress();
-  assert.deepEqual(opened, [scene.app === 'box.metro.dev' ? DEV_CLIENT_APK : APP_APK]);
-  assert.notEqual(APP_APK, DEV_CLIENT_APK);
-}
+let clock = 0;
+let found = 0;
+const stop = followNewApk(() => { found += 1; }, () => clock);
+await settle();
+assert.equal(found, scene.offers ? 1 : 0);
+assert.equal(listener !== null, scene.reads);
+clock = 60_000;
+listener?.('active');
+assert.equal(fetched.length, scene.reads ? 1 : 0);
+clock = 6 * 60_000;
+listener?.('background');
+assert.equal(fetched.length, scene.reads ? 1 : 0);
+listener?.('active');
+await settle();
+assert.equal(fetched.length, scene.reads ? 2 : 0);
+stop();
+assert.equal(listener, null);
 `;
 
 interface Scene {
@@ -58,25 +62,25 @@ interface Scene {
   published: object;
   status: number;
   reads: boolean;
-  alerts: boolean;
-  failure: string | null;
+  offers: boolean;
+  fails: boolean;
 }
 
 const MAIN = { metadata: { branchName: 'main', updateGroup: 'group' } };
-const base: Scene = { app: 'box.metro', channel: 'main', platform: 'android', runtime: 'runtime-old', manifest: MAIN, published: { runtime: 'runtime-new', apk: 'metro-dev-client-1234567.apk' }, status: 200, reads: true, alerts: false, failure: null };
+const base: Scene = { app: 'box.metro', channel: 'main', platform: 'android', runtime: 'runtime-old', manifest: MAIN, published: { runtime: 'runtime-new', apk: 'metro-dev-client-1234567.apk' }, status: 200, reads: true, offers: false, fails: false };
 
 const scenes: Record<string, Partial<Scene>> = {
-  'an older app on main is told to install the new one': { alerts: true },
-  'an older dev client on main is sent to the dev client file, never to the app': { app: 'box.metro.dev', alerts: true },
+  'an older app on main is offered the new one': { offers: true },
+  'an older dev client on main is sent to the dev client file, never to the app': { app: 'box.metro.dev', offers: true },
   'the app from Google Play is never sent to a file outside Play': { channel: 'production', reads: false },
   'a dev client on main\'s runtime is not': { runtime: 'runtime-new' },
   'a branch preview is never compared with main': { manifest: { metadata: { branchName: 'feat_2fx', updateGroup: 'group' } }, reads: false },
   'an update without a branch, like an embedded one, is left alone': { manifest: {}, reads: false },
   'the web never checks': { platform: 'web', reads: false },
   'iOS never checks': { platform: 'ios', reads: false },
-  'a failed read of main\'s runtime shows nothing': { status: 503, failure: 'metro-dev-client.json answered 503' },
+  'a failed read of main\'s runtime shows nothing': { status: 503, fails: true },
   'a dev client that knows no runtime shows nothing': { runtime: null, reads: false },
-  'a file without a runtime shows nothing': { published: { apk: 'x.apk' } },
+  'a file without a runtime shows nothing': { published: { apk: 'x.apk' }, fails: true },
 };
 
 test.each(Object.entries(scenes))('%s', (_name, scene) => {

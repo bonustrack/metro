@@ -8,10 +8,12 @@ import { Icon } from '../Icon.js';
 import { AUDIO_BAR, AudioBar } from '../discussions/AudioBar.js';
 import { PhoneBrowserBar, PhoneBrowserStage } from '../phone-browser/PhoneBrowserStage.js';
 import { ICON_SIZE } from '../ui/sizes.js';
+import { UPDATE_BAR, UpdateBar } from './UpdateBar.js';
 import { useAudioTrack } from '../../lib/audio-stage.js';
 import { useOnline } from '../../lib/online.js';
 import { usePhonePlace } from '../../lib/phone-browser.js';
 import { BANNER_VAR, UNREACHED, WEB, webOnly } from '../../lib/style.js';
+import { type UpdateOffer, useUpdateOffer } from '../../lib/update-offer.js';
 
 const HEIGHT = 28;
 const ON_RED = '#ffffff';
@@ -42,18 +44,22 @@ function Banner({ top }: { top: number }): ReactNode {
 
 interface Bars {
   offline: boolean;
+  offer: UpdateOffer | null;
   audio: boolean;
   phone: boolean;
 }
 
-const heightOf = ({ offline, audio, phone }: Bars): number => (offline ? HEIGHT : 0) + (audio ? AUDIO_BAR : 0) + (phone ? AUDIO_BAR : 0);
+const heightOf = ({ offline, offer, audio, phone }: Bars): number => (offline ? HEIGHT : 0) + (offer ? UPDATE_BAR : 0) + (audio ? AUDIO_BAR : 0) + (phone ? AUDIO_BAR : 0);
 
-function TopBars({ offline, audio, phone, top }: Bars & { top: number }): ReactNode {
+function TopBars({ offline, offer, audio, phone, top }: Bars & { top: number }): ReactNode {
+  const first = [offline, offer !== null, audio, phone].indexOf(true);
+  const inset = (place: number): number => (place === first ? top : 0);
   return (
     <View collapsable={false} style={STICKY}>
-      {offline ? <Banner top={top} /> : null}
-      {audio ? <AudioBar top={offline ? 0 : top} /> : null}
-      {phone ? <PhoneBrowserBar top={offline || audio ? 0 : top} /> : null}
+      {offline ? <Banner top={inset(0)} /> : null}
+      {offer ? <UpdateBar key={offer.kind} offer={offer} top={inset(1)} /> : null}
+      {audio ? <AudioBar top={inset(2)} /> : null}
+      {phone ? <PhoneBrowserBar top={inset(3)} /> : null}
     </View>
   );
 }
@@ -62,7 +68,7 @@ export function BannerFrame({ children }: { children: ReactNode }): ReactNode {
   const insets = useSafeAreaInsets();
   const palette = useKitPalette();
   const place = usePhonePlace();
-  const bars = { offline: !useOnline(), audio: useAudioTrack() !== null, phone: place === 'bar' };
+  const bars = { offline: !useOnline(), offer: useUpdateOffer(), audio: useAudioTrack() !== null, phone: place === 'bar' };
   const height = heightOf(bars);
   const covered = height > 0;
   const under = heightOf({ ...bars, phone: false });

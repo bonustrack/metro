@@ -16,7 +16,6 @@ import { stopLinkDrag } from '../lib/link-drag.js';
 import { useOnline } from '../lib/online.js';
 import { prepareStorage } from '../lib/storage.js';
 import { logError } from '../lib/log.js';
-import { checkDevClient } from '../lib/dev-client.js';
 import { followAppUpdates } from '../lib/app-update.js';
 
 export const unstable_settings = Platform.OS === 'web' ? {} : { anchor: 'index' };
@@ -50,7 +49,6 @@ export default function RootLayout(): ReactNode {
   useEffect(() => {
     if (!ready) return;
     hideAsync().catch(logError('splash'));
-    checkDevClient().catch(logError('dev-client'));
   }, [ready]);
   if (!ready) return <Slot />;
   return (
