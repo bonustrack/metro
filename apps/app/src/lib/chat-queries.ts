@@ -22,6 +22,7 @@ import { holdFiles } from './chat-uploads.js';
 import { keepUnread, keptUnread, releaseUnread } from './kept-unread.js';
 import { useLivePoll } from './live-state.js';
 import { logError } from './log.js';
+import { dropOffline, fromOffline } from './offline.js';
 import { useOnline } from './online.js';
 import { followPreset } from './new-chat-preset.js';
 import { orgKey, sharedChatKeys, useServerStatuses } from './queries.js';
@@ -73,7 +74,7 @@ export function useChatsQuery(): UseQueryResult<Chat[]> {
     const view = client.getQueryData<ChatListView>(chatViewKey());
     return previewDemand > 0 || (view !== undefined && shownView(view).fields?.includes('lastMessage') === true);
   };
-  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), () => fetchChats(preview())), staleTime: 10_000, refetchInterval: (query) => (query.state.data?.some((chat) => chat.activity === 'working') === true ? working : quiet) });
+  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), () => fetchChats(preview())), staleTime: 10_000, refetchInterval: (query) => (query.state.data?.some((chat) => chat.activity === 'working') === true ? working : quiet), ...fromOffline<Chat[]>(key) });
 }
 
 export function withOlderChats(listed: readonly Chat[], titles: readonly ChatTitle[]): ChatTitle[] {
@@ -94,7 +95,7 @@ export function useChatQuery(id: string): UseQueryResult<ChatPage> {
   const client = useQueryClient();
   const key = chatKey(id);
   const every = useLivePoll(CHAT_POLL_MS);
-  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), () => fetchChat(id, focusManager.isFocused() && !keptUnread(id), client.getQueryData<ChatPage>(key))).then((page) => noteActivity(client, page)), staleTime: 5_000, refetchInterval: (query) => (replySettling(query.state.data, Date.now()) ? Math.min(every, SETTLE_POLL_MS) : every), refetchOnMount: true });
+  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), () => fetchChat(id, focusManager.isFocused() && !keptUnread(id), client.getQueryData<ChatPage>(key))).then((page) => noteActivity(client, page)), staleTime: 5_000, refetchInterval: (query) => (replySettling(query.state.data, Date.now()) ? Math.min(every, SETTLE_POLL_MS) : every), ...fromOffline<ChatPage>(key), refetchOnMount: true });
 }
 
 async function rewrite<T>(client: QueryClient, key: string[], change: (now: T) => T): Promise<void> {
@@ -154,6 +155,7 @@ export const addMessage = (client: QueryClient, id: string, message: ChatMessage
 export async function dropChat(client: QueryClient, id: string): Promise<void> {
   await rewrite<Chat[]>(client, chatsKey(), (list) => list.filter((c) => c.id !== id));
   client.removeQueries({ queryKey: chatKey(id) });
+  dropOffline(chatKey(id));
 }
 
 export async function refreshChat(client: QueryClient, id: string): Promise<void> {
@@ -173,7 +175,7 @@ export async function refreshChatList(client: QueryClient, openChats = false): P
 
 export function useTagOptionsQuery(): UseQueryResult<ChatTagOptions> {
   const key = tagOptionsKey();
-  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), fetchChatTagOptions), staleTime: 30_000 });
+  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), fetchChatTagOptions), staleTime: 30_000, ...fromOffline<ChatTagOptions>(key) });
 }
 
 export function useTagUsageQuery(): UseQueryResult<ChatTagUsage> {
@@ -241,6 +243,7 @@ export function chatViewRead() {
     refetchOnWindowFocus: true,
     refetchInterval: (query) => viewWait(query.state),
     retryOnMount: (query) => Date.now() - query.state.errorUpdatedAt >= viewWait(query.state),
+    ...fromOffline<ChatListView>(key),
   });
 }
 

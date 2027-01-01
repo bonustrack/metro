@@ -70,6 +70,7 @@ export function useFileHeld(file: ChatFile, wanted: boolean, settled: boolean): 
     queryFn: ({ signal }) => readFile(source, file, false, signal),
     enabled: wanted && source.waiting !== true,
     staleTime: Infinity,
+    networkMode: 'offlineFirst',
     retry: (count, err) => !(err instanceof NotFoundError) && count < 2 && file.size <= RETRIED_BYTES_MAX,
   });
 }

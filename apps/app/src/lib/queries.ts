@@ -24,6 +24,7 @@ import { currentOrganization, forOrganization } from '@metro-labs/client/auth/or
 import { readItem, writeItem } from '@metro-labs/client/platform';
 import { clearDeniedRunCache } from './run-cache.js';
 import { logError } from './log.js';
+import { forgetOffline, fromOffline } from './offline.js';
 import { useSharedPoll } from './shared-poll.js';
 import { SIGN_IN_OPTIONS } from './sign-in-options.js';
 
@@ -122,6 +123,7 @@ const readSignedOut = (key: readonly unknown[]): boolean => key[0] === SIGN_IN_O
 export function clearSignedIn(client: QueryClient): void {
   client.removeQueries({ predicate: (query) => !readSignedOut(query.queryKey) });
   client.getMutationCache().clear();
+  forgetOffline();
 }
 
 export function queryError(err: unknown, fallback: string): string {
@@ -138,7 +140,7 @@ export const knownServer = (client: QueryClient, id: string): Server | undefined
 export const organizationKey = (): string[] => orgKey('organization');
 
 export const useOrganizationQuery = (): UseQueryResult<Organization> =>
-  useQuery({ queryKey: organizationKey(), queryFn: () => fetchOrganization(), staleTime: 30_000 });
+  useQuery({ queryKey: organizationKey(), queryFn: () => fetchOrganization(), staleTime: 30_000, ...fromOffline<Organization>(organizationKey()) });
 
 const SERVERS_CACHE = 'metro.servers:';
 

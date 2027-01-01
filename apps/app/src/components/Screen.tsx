@@ -25,6 +25,8 @@ import { followAppState } from '../lib/app-focus.js';
 import { followConnection } from '../lib/connection.js';
 import { noteTitle } from '../lib/title.js';
 import { onRelaunch } from '../lib/land.js';
+import { followOffline } from '../lib/offline.js';
+import { followRecentChats } from '../lib/offline-chats.js';
 import { useSelection } from '../lib/route-hash.js';
 import { forgetPhonePush } from '../lib/phone-push.js';
 import { forgetLastScreen } from '../lib/last-screen.js';
@@ -95,6 +97,8 @@ function MetroApp({ selection }: { selection: Selection }): ReactNode {
   const shared = selection.kind === 'shared-chat' ? selection.id : null;
   const client = useAppQueryClient(lock);
   useEffect(() => dropStaleQueries(client), [client]);
+  useEffect(() => followOffline(client), [client]);
+  useEffect(() => followRecentChats(client), [client]);
   useEffect(followAppState, []);
   useEffect(() => {
     if (phase !== 'login' && phase !== 'loading') return;

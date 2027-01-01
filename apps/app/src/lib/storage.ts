@@ -3,6 +3,8 @@ import { deleteItemAsync, getItemAsync, setItemAsync } from 'expo-secure-store';
 import { getRandomBytes } from 'expo-crypto';
 import { configurePlatform, memoryKeyValue, type KeyValue } from '@metro-labs/client/platform';
 import { logError } from './log.js';
+import { setOfflineFiles } from './offline.js';
+import { offlineFiles } from './offline-files.js';
 
 const PREFIX = 'metro.';
 const SECRET = new Set(['metro.account']);
@@ -47,4 +49,5 @@ export async function prepareStorage(): Promise<void> {
     return {};
   });
   configurePlatform({ kv: persisted(seed), tabKv: memoryKeyValue(), random: getRandomBytes });
+  setOfflineFiles(offlineFiles);
 }

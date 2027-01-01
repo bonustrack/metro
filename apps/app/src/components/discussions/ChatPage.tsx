@@ -184,7 +184,6 @@ function ChatFailure({ error, onRetry }: { error: Error; onRetry: () => unknown 
   );
 }
 
-const isMissing = (data: unknown, error: unknown): boolean => data === undefined && error instanceof NotFoundError;
 const isReread = (message: string | undefined, query: { isFetching: boolean }): boolean => message !== undefined && query.isFetching;
 
 export function ChatPage({ id, worker, message }: { id: string; worker?: string; message?: string }): ReactNode {
@@ -193,7 +192,7 @@ export function ChatPage({ id, worker, message }: { id: string; worker?: string;
   const { data: servers, error: serversError, refetch: refetchServers } = useServersQuery();
   const directory = useMemo(() => directoryOf(servers ?? []), [servers]);
   useDocumentTitle(data?.chat.title ?? 'Chat');
-  useStartWhenGone({ kind: 'chat', id, worker }, isMissing(data, error));
+  useStartWhenGone({ kind: 'chat', id, worker }, error instanceof NotFoundError);
   if (error instanceof NotFoundError || (error !== null && data === undefined)) return <Unopened><ChatFailure error={error} onRetry={refetch} /></Unopened>;
   if (serversError !== null && servers === undefined) return <Unopened><ChatFailure error={serversError} onRetry={refetchServers} /></Unopened>;
   if (data === undefined || servers === undefined) return <WorkerSwipe chat={id} worker={worker}><ChatOpening id={id} worker={worker} servers={servers} /></WorkerSwipe>;
