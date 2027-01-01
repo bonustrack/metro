@@ -10,7 +10,7 @@
   "scripts": {
     "lint": "stage lint",
     "typecheck": "stage typecheck",
-    "test": "turbo test",
+    "test": "turbo test --concurrency=1",
     "knip": "stage knip",
     "madge": "stage madge",
     "build": "turbo build",
