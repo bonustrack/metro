@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { CanUseTool, HookCallback, HookJSONOutput, McpSdkServerConfigWithInstance, Options } from '@anthropic-ai/claude-agent-sdk';
 import { QUESTION_TOOL } from '@metro-labs/core/chat-question';
 import { WORKER_TOOL_NAMES } from '@metro-labs/core/chat-workers';
+import { NOTES_TOOL } from '@metro-labs/core/chat-notes';
 import { BROWSER_TOOL } from '@metro-labs/core/chat-tools';
 import { SESSION_TOOL_NAMES } from '@metro-labs/core/chat-sessions';
 import { isRecord } from '@metro-labs/core/is-record';
@@ -37,7 +38,7 @@ const CHAT_RULES = [
 ].join('\n');
 
 const OTHER_WORKER_TOOLS = WORKER_TOOL_NAMES.map((name) => `mcp__${METRO_SERVER}__${name}`);
-const SESSION_TOOLS = [BROWSER_TOOL, ...SESSION_TOOL_NAMES].map((name) => `mcp__${METRO_SERVER}__${name}`);
+const SESSION_TOOLS = [BROWSER_TOOL, NOTES_TOOL, ...SESSION_TOOL_NAMES].map((name) => `mcp__${METRO_SERVER}__${name}`);
 
 const BLOCKING_TOOLS = ['ExitPlanMode', 'EnterPlanMode'];
 
