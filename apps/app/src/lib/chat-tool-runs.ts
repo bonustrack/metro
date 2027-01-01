@@ -1,6 +1,7 @@
 import type { ChatPart, ToolPart } from '@metro-labs/core/chat';
+import { OWN_CHAT } from '@metro-labs/core/chat-sessions';
 import { connectorCall, waitingApprovals } from './chat-connectors.js';
-import { isSubagent, toolLabel } from './chat-words.js';
+import { isSubagent, parsedInput, toolLabel } from './chat-words.js';
 
 type NotePart = Extract<ChatPart, { type: 'text' }>;
 
@@ -58,6 +59,10 @@ const EDITED = things('edited', 'file');
 const SEARCHED = times('searched the files');
 const LOOKED_UP = times('looked up tools');
 
+const SESSION_READ = 'mcp__metro__session_read';
+const OPENED = things('opened', 'shared file');
+const READ_BACK = times('read back in this chat');
+
 const KINDS: Readonly<Record<string, StepKind>> = {
   Bash: RAN,
   BashOutput: RAN,
@@ -76,14 +81,20 @@ const KINDS: Readonly<Record<string, StepKind>> = {
   mcp__metro__browser: times('used the browser'),
   mcp__metro__chat_notes: times('used the shared notes'),
   mcp__metro__session_list: times('listed the chats'),
-  mcp__metro__session_read: things('read', 'other chat'),
+  [SESSION_READ]: things('read', 'other chat'),
   mcp__metro__session_send: times('wrote to another chat'),
 };
 
 export type ConnectorNames = (key: string) => string;
 
+function ownRead(part: Pick<ToolPart, 'name' | 'input'>): StepKind | null {
+  const input = part.name === SESSION_READ ? parsedInput(part.input) : null;
+  if (input?.chat !== OWN_CHAT) return null;
+  return input.file === undefined ? READ_BACK : OPENED;
+}
+
 function kindOf(part: Pick<ToolPart, 'name' | 'input'>, nameOf: ConnectorNames): StepKind {
-  const known = Object.hasOwn(KINDS, part.name) ? KINDS[part.name] : undefined;
+  const known = ownRead(part) ?? (Object.hasOwn(KINDS, part.name) ? KINDS[part.name] : undefined);
   if (known !== undefined) return known;
   const call = connectorCall(part.name, part.input);
   return times(`used ${call === null ? toolLabel(part.name) : nameOf(call.key)}`);

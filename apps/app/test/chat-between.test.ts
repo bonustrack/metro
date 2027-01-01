@@ -26,4 +26,10 @@ describe('a message from another chat of the agent', () => {
     const step = (name: string) => ({ name: `mcp__metro__${name}`, input: '{}' });
     expect(runWords(['session_list', 'session_read', 'session_send'].map(step), (key) => key)).toBe('Listed the chats 1 time, read 1 other chat, wrote to another chat 1 time');
   });
+
+  test('a file of this chat, or its older messages, is never called another chat', () => {
+    const read = (input: object) => ({ name: 'mcp__metro__session_read', input: JSON.stringify(input) });
+    expect(runWords([read({ chat: 'this', file: 'h9vtssdNpFk' })], (key) => key)).toBe('Opened 1 shared file');
+    expect(runWords([read({ chat: 'this', skip: 50 }), read({ chat: '5nX40Nw2kvo' })], (key) => key)).toBe('Read back in this chat 1 time, read 1 other chat');
+  });
 });
