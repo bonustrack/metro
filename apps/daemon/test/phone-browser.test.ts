@@ -105,6 +105,21 @@ test('a phone that leaves, is stopped or stays silent fails the call at once and
   await expect(ask()).rejects.toThrow('did not answer in time');
 });
 
+test('a closed phone browser is closed at once, before the phone has left, and one tab or a failed close is not', async () => {
+  let said = { ...DONE, ok: false };
+  const { ws, got, closed } = await phone({}, () => said);
+  await ask({}, { action: 'close' });
+  said = DONE;
+  await ask({}, { action: 'close', tab: 't1' });
+  await ask();
+  await ask({}, { action: 'batch', steps: [snapshot, { action: 'close' }] });
+  await expect(ask()).rejects.toThrow('not open in this chat');
+  expect(got).toHaveLength(4);
+  expect(ws.readyState).toBe(WebSocket.OPEN);
+  ws.close();
+  await closed;
+});
+
 test('a phone waiting for the person keeps the call open', async () => {
   const { ws, got } = await phone({}, () => null);
   const pending = ask();

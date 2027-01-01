@@ -1,6 +1,6 @@
 import type { RawData, WebSocket } from 'ws';
 import { log } from '@metro-labs/core/log';
-import { PHONE_BROWSER_PATH, PHONE_CLOSE, PHONE_TEXT_MAX, phoneAnswer, type PhoneCommand } from '@metro-labs/core/phone-browser';
+import { PHONE_BROWSER_PATH, PHONE_CLOSE, PHONE_TEXT_MAX, phoneAnswer, type PhoneCommand, type PhoneStep } from '@metro-labs/core/phone-browser';
 import { ticketStore } from '@metro-labs/core/tickets';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { ChatTicket } from '@metro-labs/http/chat-ticket';
@@ -36,8 +36,9 @@ interface Host {
 const ASK = 'Ask the person to open this chat in the Metro app on their phone and choose Phone browser in the chat’s menu, then call again.';
 const unavailable = (why: string): ApiError => new ApiError(`${why} ${ASK}`, 409);
 const notOpen = (): ApiError => unavailable('The phone browser is not open in this chat for the person you are answering.');
-const wantsImage = (command: PhoneCommand): boolean =>
-  (command.action === 'batch' ? command.steps : [command]).some(({ action }) => action === 'screenshot' || action === 'zoom');
+const stepsOf = (command: PhoneCommand): PhoneStep[] => (command.action === 'batch' ? command.steps : [command]);
+const wantsImage = (command: PhoneCommand): boolean => stepsOf(command).some(({ action }) => action === 'screenshot' || action === 'zoom');
+const ended = (command: PhoneCommand, { failed }: Reply): boolean => failed !== true && stepsOf(command).some((step) => step.action === 'close' && step.tab === undefined);
 
 const nameOf = ({ chat, user }: Grant): string => `${chat} ${user}`;
 
@@ -131,7 +132,9 @@ export class Phones {
     try {
       if (!(await this.permitted(link))) link.socket.close(PHONE_CLOSE.access, 'access');
       if (this.links.get(chat) !== link || link.socket.readyState !== link.socket.OPEN) throw link.gone ?? notOpen();
-      return await this.ask(link, command);
+      const reply = await this.ask(link, command);
+      if (ended(command, reply)) this.drop(link, notOpen());
+      return reply;
     } finally {
       link.busy = false;
     }
