@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext, useLayoutEffect, useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -16,7 +16,10 @@ import { BANNER_VAR, WEB, webOnly } from '../../lib/style.js';
 const HEIGHT = 28;
 const ON_RED = '#ffffff';
 
-const styles = StyleSheet.create({ fill: { flex: 1 } });
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  over: Platform.OS === 'android' ? { elevation: 1, shadowColor: 'transparent' } : {},
+});
 const STICKY = webOnly({ position: 'sticky', top: 0, zIndex: 20 });
 
 const BannerSpace = createContext(0);
@@ -47,7 +50,7 @@ const heightOf = ({ offline, audio, phone }: Bars): number => (offline ? HEIGHT 
 
 function TopBars({ offline, audio, phone, top }: Bars & { top: number }): ReactNode {
   return (
-    <View style={STICKY}>
+    <View collapsable={false} style={phone ? [STICKY, styles.over] : STICKY}>
       {offline ? <Banner top={top} /> : null}
       {audio ? <AudioBar top={offline ? 0 : top} /> : null}
       {phone ? <PhoneBrowserBar top={offline || audio ? 0 : top} /> : null}
@@ -57,6 +60,7 @@ function TopBars({ offline, audio, phone, top }: Bars & { top: number }): ReactN
 
 export function BannerFrame({ children }: { children: ReactNode }): ReactNode {
   const insets = useSafeAreaInsets();
+  const palette = useKitPalette();
   const bars = { offline: !useOnline(), audio: useAudioTrack() !== null, phone: usePhoneCollapsed() };
   const height = heightOf(bars);
   const covered = height > 0;
@@ -71,7 +75,7 @@ export function BannerFrame({ children }: { children: ReactNode }): ReactNode {
       {covered ? <TopBars {...bars} top={insets.top} /> : null}
       <BannerSpace.Provider value={space}>
         <SafeAreaInsetsContext.Provider value={inner}>
-          <View style={styles.fill}>{children}</View>
+          <View collapsable={false} style={bars.phone ? [styles.fill, styles.over, { backgroundColor: palette.bg }] : styles.fill}>{children}</View>
         </SafeAreaInsetsContext.Provider>
       </BannerSpace.Provider>
       <PhoneBrowserStage top={under > 0 ? under + insets.top : 0} />

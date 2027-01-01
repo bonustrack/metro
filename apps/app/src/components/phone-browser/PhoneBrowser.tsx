@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, StyleSheet, View, type ViewProps } from 'react-native';
+import { BackHandler, KeyboardAvoidingView, Platform, StyleSheet, View, type ViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
@@ -16,7 +16,7 @@ import { PhoneSites } from './PhoneSites.js';
 
 const styles = StyleSheet.create({
   stage: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  away: { opacity: 0.005 },
+  away: Platform.OS === 'android' ? {} : { opacity: 0.005 },
   fill: { flex: 1 },
 });
 const AWAY: ViewProps = { pointerEvents: 'none', accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' };
