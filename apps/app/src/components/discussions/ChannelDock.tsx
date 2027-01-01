@@ -7,6 +7,7 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { ChatPage } from '@metro-labs/client/api/chats';
 import { activeAccount } from '@metro-labs/client/auth/account';
+import { budgetHold } from '../../lib/chat-budget.js';
 import { stopChannel } from '../../lib/chat-channel-send.js';
 import { asksIn, namesWords, workingAgents, workingWords } from '../../lib/chat-channel-view.js';
 import { draftOf, keepDraft } from '../../lib/chat-drafts.js';
@@ -42,13 +43,22 @@ function StopAll({ chat }: { chat: string }): ReactNode {
   );
 }
 
-function WorkingBar({ chat, names, reads }: { chat: string; names: string[]; reads: boolean }): ReactNode {
-  if (names.length === 0) return null;
+function BudgetBar({ page, reads }: { page: ChatPage; reads: boolean }): ReactNode {
+  const hold = reads || page.channel === null ? null : budgetHold(page.channel.budget);
+  return hold === null ? null : (
+    <Row align="center" minHeight={BAR_HEIGHT} padding={{ x: 6, bottom: 8 }}>
+      <Text size="sm" color="secondary" style={SHRINK}>{hold}</Text>
+    </Row>
+  );
+}
+
+function WorkingBar({ page, names, reads }: { page: ChatPage; names: string[]; reads: boolean }): ReactNode {
+  if (names.length === 0) return <BudgetBar page={page} reads={reads} />;
   return (
     <Row align="center" gap={10} minHeight={BAR_HEIGHT} padding={{ x: 6, bottom: 8 }}>
       <ActivityDot activity="working" />
       <Text size="sm" color="secondary" numberOfLines={1} style={GROW} accessibilityLiveRegion="polite">{workingWords(names)}</Text>
-      {reads ? null : <StopAll chat={chat} />}
+      {reads ? null : <StopAll chat={page.chat.id} />}
     </Row>
   );
 }
@@ -101,7 +111,7 @@ export function ChannelDock({ page, channel, directory: { face }, people, notice
   const above = (
     <Column background={palette.bg}>
       {notice}
-      <WorkingBar chat={chat.id} names={workingAgents(page, talks).map(nameOf)} reads={reads} />
+      <WorkingBar page={page} names={workingAgents(page, talks).map(nameOf)} reads={reads} />
       <Question page={page} channel={channel} />
       <Replies to={sender.replying} face={face} onClose={() => { sender.reply(null); }} />
     </Column>

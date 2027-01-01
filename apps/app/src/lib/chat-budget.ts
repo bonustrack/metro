@@ -11,6 +11,11 @@ const words = (dollars: number): string => (Number.isInteger(dollars) ? `$${doll
 
 export const budgetWords = ({ limit, spent, estimated }: ChannelBudget): string => `${estimated ? 'about ' : ''}${dollarsWords(Math.round(spent * MICROS))} of ${words(limit)} a day`;
 
+export function budgetHold({ limit, spent }: ChannelBudget): string | null {
+  if (spent < limit) return null;
+  return limit === 0 ? 'Agents answer here only when you mention them.' : 'The budget of this chat is spent. Mention an agent to get an answer.';
+}
+
 export const budgetLabel = (dollars: number): string => (dollars === 0 ? 'Only when addressed' : `${words(dollars)} a day`);
 
 function typedDollars(typed: string): number | null {

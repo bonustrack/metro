@@ -86,7 +86,7 @@ An agent can hear older messages twice after a crash. It never posts twice for i
 
 ## Budget
 
-`PATCH /api/chats/<id> {budget}`, by a person who manages the chat, in dollars for the last 24 hours (0 to 10,000), $5 when unset. All model calls of the chat count towards it, addressed or not. It is checked before each run starts and only there, so it only holds back runs no person addressed. When it is spent the wakes wait (looked at again every 10 minutes, and at once when the budget changes) and the page says so.
+`PATCH /api/chats/<id> {budget}`, by a person who manages the chat, in dollars for the last 24 hours (0 to 10,000), $5 when unset. All model calls of the chat count towards it, addressed or not. It is checked before each run starts and only there, so it only holds back runs no person addressed. When it is spent the wakes wait (looked at again every 10 minutes, and at once when the budget changes) and the page says so above the message box.
 
 - **Measured**: calls with a price in `model_calls.cost_micros` (API keys, OpenRouter, Routeway).
 - **Estimate**: calls on a subscription have no price. They count at the price of a mid-size model by the token: $3 for a million input tokens, $0.30 read from cache, $3.75 written to cache, $15 for output. The page says "about" as soon as one is in the sum.
