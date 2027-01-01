@@ -3,7 +3,7 @@ import { CHAT_PARTS_MAX, chatName, clip, PART_TEXT_MAX, type ApprovalState, type
 import { QUESTION_TOOL, questionsOf, reasonOf, type ChatAnswers } from '@metro-labs/core/chat-question';
 import { blocksOf, inputText, resultText } from '@metro-labs/core/chat-worker';
 import { isRecord } from '@metro-labs/core/is-record';
-import { ChatText, THOUGHT } from './chat-text.js';
+import { ChatText, SAID, THOUGHT } from './chat-text.js';
 
 export type Emit = (event: TurnEvent) => void;
 
@@ -26,8 +26,8 @@ export class ChatParts {
   private said = 0;
   private shut = false;
 
-  constructor(private readonly emit: Emit, private readonly hooks: ToolHooks = NO_HOOKS, readonly owner = '') {
-    this.text = new ChatText({ add: (text) => this.say(text), grow: (n, d) => { this.grow(n, d); } });
+  constructor(private readonly emit: Emit, private readonly hooks: ToolHooks = NO_HOOKS, readonly owner = '', answers = false) {
+    this.text = new ChatText({ add: (text) => this.say(text), grow: (n, d) => { this.grow(n, d); } }, SAID, answers);
     this.notes = new ChatText({ add: (text) => (this.parts.length < NOTES_UNTIL ? this.open(text, { note: true }) : null), grow: (n, d) => { this.grow(n, d); } }, THOUGHT);
   }
 

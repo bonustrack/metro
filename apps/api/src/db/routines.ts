@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, isNotNull, lte, sql } from 'drizzle-orm';
 import type { RunState } from '@metro-labs/core/routine';
 import { dropChatSessions } from './agent-sessions.js';
-import type { ChatRow, MessageRow } from './chats.js';
+import { addChatAgents, type ChatRow, type MessageRow } from './chats.js';
 import type { Database } from './client.js';
 import { chatMessages, chats, routineRuns, routines } from './schema.js';
 
@@ -105,6 +105,7 @@ export async function claimDue(db: Database, now: number, max: number, next: (ro
 export async function insertRun(db: Database, chat: ChatRow, first: MessageRow, run: RunRow): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.insert(chats).values(chat);
+    await addChatAgents(tx, chat);
     await tx.insert(chatMessages).values(first);
     await tx.insert(routineRuns).values(run);
     await tx.update(routines).set({ lastAt: run.at }).where(eq(routines.id, run.routine));

@@ -9,5 +9,6 @@ export const NO_EARLIER = "Metro could not load this chat's earlier messages, so
 export const ENDED_EARLY = 'The agent stopped before it finished this reply.';
 export const NO_REPLY = 'The agent has no reply in progress for this message.';
 export const BUSY = `The agent is already answering ${String(RUNNING_MAX)} chats. Try again in a moment.`;
+export const AT_WORK = 'The agent is still working in this chat.';
 export const LIVE_FULL = `The agent already keeps ${String(LIVE_MAX)} chats open while their workers run. Stop the workers in one of them, or try again when they finish.`;
 export const LIVE_NOTE = 'Metro closed this chat session after 24 hours, the most it stays open, and stopped the workers that were still running. The agent goes on with their work in a moment.';

@@ -1,32 +1,26 @@
 import { newId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
 import { nextRun, ROUTINE_RUNS_KEPT, routineRuleOf, type RoutineRule } from '@metro-labs/core/routine';
-import type { FetchLike } from '@metro-labs/core/oauth';
 import { mayUseAgent } from '@metro-labs/connectors/db/agent-access';
 import { membershipOf } from '@metro-labs/connectors/db/member-tokens';
 import { openSecret, sealSecret } from '@metro-labs/connectors/secrets';
 import { RUN_TOKEN_USE, type KeySource } from '@metro-labs/http/user-token';
-import type { AccessClaims } from '../auth/signing-keys.js';
-import { bodyOf, keysOf, type ChatsDeps } from '../chats/read.js';
+import { callBox, type BoxAnswer, type BoxDeps } from '../chats/box.js';
+import { bodyOf, keysOf } from '../chats/read.js';
 import { sealBody, sealTitle, senderOf, sendTicket, type ChatKeys } from '../chats/model.js';
-import { appendMessage, chatAgentOf, peopleOf, type ChatRow, type MessageRow } from '../db/chats.js';
+import { peopleOf } from '../db/chat-people.js';
+import { appendMessage, chatAgentOf, type ChatRow, type MessageRow } from '../db/chats.js';
 import { claimDue, insertRun, pruneRuns, setRunState, updateRoutine, type RoutinePause, type RoutineRow, type RunRow } from '../db/routines.js';
 
-export interface RoutinesDeps extends ChatsDeps {
+export interface RoutinesDeps extends BoxDeps {
   keys: KeySource;
-  mint: (claims: AccessClaims, now: number) => string;
-  fetch: FetchLike;
-  localFetch: FetchLike | null;
 }
 
 type Field = 'title' | 'prompt';
 
-const START_MS = 20_000;
 const TICK_MS = 30_000;
 const DUE_MAX = 20;
 const AT_ONCE = 4;
-const HOST_RE = /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::\d{2,5})?$/i;
-const LOCAL_RE = /^localhost:\d{2,5}$/;
 const NO_ANSWER = "The agent's server did not answer.";
 const NO_ADDRESS = "The agent's server has no address Metro can reach.";
 
@@ -55,28 +49,10 @@ export function nextOf(row: RoutineRow, after: number): number | null {
   return rule === null ? null : nextRun(rule, after);
 }
 
-function boxBase(host: string, local: boolean): string | null {
-  if (!HOST_RE.test(host)) return null;
-  if (LOCAL_RE.test(host)) return local ? `http://${host}` : null;
-  return `https://${host}`;
-}
-
-async function callBox(deps: RoutinesDeps, host: string, token: string, body: { ticket: string; text: string }): Promise<string | null> {
-  const base = boxBase(host, deps.localFetch !== null);
-  const send = base?.startsWith('http://') === true ? deps.localFetch : deps.fetch;
-  if (base === null || send === null) return NO_ADDRESS;
-  try {
-    const res = await send(`${base}/api/chat/turns`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(START_MS),
-    });
-    return res.ok ? null : `The agent's server refused the run (${String(res.status)}).`;
-  } catch (err) {
-    log.warn({ err: errMsg(err) }, 'routines: the agent server could not be reached');
-    return NO_ANSWER;
-  }
+function failureOf(answer: BoxAnswer): string | null {
+  if (answer === 'no_address') return NO_ADDRESS;
+  if (answer === 'no_answer') return NO_ANSWER;
+  return answer >= 200 && answer < 300 ? null : `The agent's server refused the run (${String(answer)}).`;
 }
 
 interface Maker {
@@ -115,16 +91,16 @@ async function readyOf(deps: RoutinesDeps, keys: ChatKeys, routine: RoutineRow, 
 function runChat(keys: ChatKeys, routine: RoutineRow, ready: Ready, now: number): { chat: ChatRow; first: MessageRow } {
   const id = newId();
   const message = newId();
-  const chat: ChatRow = { id, owner: routine.owner, agent: routine.agent, createdBy: routine.createdBy, title: sealTitle(keys, routine.owner, id, ready.title), shared: 'organization', orgAccess: 'read', public: false, createdAt: now, updatedAt: now, workersUntil: null };
+  const chat: ChatRow = { id, owner: routine.owner, agent: routine.agent, agents: [routine.agent], createdBy: routine.createdBy, title: sealTitle(keys, routine.owner, id, ready.title), shared: 'organization', orgAccess: 'read', public: false, createdAt: now, updatedAt: now, workersUntil: null, budget: null, stoppedSeq: 0 };
   const body = sealBody(keys, routine.owner, id, message, bodyOf({ text: ready.prompt, files: [], model: null }));
-  return { chat, first: { id: message, chat: id, seq: 1, role: 'user', author: routine.createdBy, replyTo: null, answeredBy: null, body, at: now } };
+  return { chat, first: { id: message, chat: id, seq: 1, role: 'user', author: routine.createdBy, replyTo: null, answeredBy: null, body, at: now, asked: { [routine.agent]: null } } };
 }
 
 async function failed(deps: RoutinesDeps, keys: ChatKeys, chat: ChatRow, first: MessageRow, error: string, now: number): Promise<void> {
   const db = deps.db();
   const id = newId();
   await setRunState(db, chat.id, 'failed', error);
-  await appendMessage(db, { id, chat: chat.id, role: 'assistant', author: null, replyTo: first.id, answeredBy: null, body: sealBody(keys, chat.owner, chat.id, id, { parts: [], state: 'error', error }), at: now }, [first.id]);
+  await appendMessage(db, { id, chat: chat.id, role: 'assistant', author: null, replyTo: first.id, answeredBy: null, body: sealBody(keys, chat.owner, chat.id, id, { parts: [], state: 'error', error }), at: now, agent: chat.agent, forUser: first.author }, [first.id]);
 }
 
 async function send(deps: RoutinesDeps, keys: ChatKeys, routine: RoutineRow, ready: Ready, run: { chat: ChatRow; first: MessageRow }, now: number): Promise<string | null> {
@@ -132,7 +108,7 @@ async function send(deps: RoutinesDeps, keys: ChatKeys, routine: RoutineRow, rea
   const session = { userId: routine.createdBy, sessionId: `routine_${routine.id}`, organization: routine.owner, role, expiresAt: now };
   const ticket = sendTicket(keys, { chat: run.chat, session, name: ready.maker.name, email: ready.maker.email, admin: ready.maker.admin, group: true }, run.first.id, { text: ready.prompt, files: [] }, now);
   const token = deps.mint({ sub: routine.createdBy, sid: session.sessionId, org_id: routine.owner, role: 'member', agents: [routine.agent], use: RUN_TOKEN_USE }, now);
-  return callBox(deps, ready.host, token, { ticket, text: ready.prompt });
+  return failureOf(await callBox(deps, ready.host, token, '/api/chat/turns', { ticket, text: ready.prompt }));
 }
 
 export async function startRun(deps: RoutinesDeps, routine: RoutineRow, now: number): Promise<RunRow | null> {

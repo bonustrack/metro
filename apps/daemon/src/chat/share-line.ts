@@ -34,9 +34,9 @@ export function shareCopyOf(value: Record<string, unknown>, sent: SentFiles, dep
   return shared === null || share === undefined ? undefined : (chat, message) => share({ ...shared, chat, message, ...(ephemeral ? { ephemeral: true } : {}) });
 }
 
-export async function applyShare(turn: Turn, value: Record<string, unknown>, copy: ShareCopy | undefined, now: () => number): Promise<void> {
+export async function applyShare(turn: Turn | undefined, value: Record<string, unknown>, copy: ShareCopy | undefined, now: () => number): Promise<void> {
   const n = shareIndexOf(value);
-  if (n === null || turn.done) return;
+  if (n === null || turn === undefined || turn.done) return;
   turn.apply({ t: 'part', n, part: HELD }, now());
   const copied = copy?.(turn.chat, turn.id);
   if (copied === undefined) return;

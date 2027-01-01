@@ -10,7 +10,7 @@ const GATHER_MS = 40;
 
 export type Delivery = 'pending' | 'saved' | 'failed';
 
-export type TurnKind = 'reply' | 'post';
+export type TurnKind = 'reply' | 'post' | 'run';
 
 export interface TurnView {
   seq: number;
@@ -75,7 +75,7 @@ export class Turn {
     answers: readonly string[] = [id],
     readonly kind: TurnKind = 'reply',
     readonly after = '',
-    readonly asked = kind === 'reply',
+    readonly asked = kind !== 'post',
     readonly covers: readonly string[] = answers,
   ) {
     this.covered = [...answers];
@@ -210,7 +210,8 @@ function settledPart(part: ChatPart): ChatPart {
 }
 
 export function turnFor(input: TurnInput, now: number): Turn {
-  const { id, chat, goOn } = input;
+  const { id, chat, goOn, run } = input;
+  if (run !== undefined) return new Turn(id, chat, now, [id], 'run', run.after, true, []);
   if (goOn === undefined) return new Turn(id, chat, now, [id]);
   return goOn.post ? new Turn(id, chat, now, [id], 'post', goOn.after, true, goOn.covers) : new Turn(id, chat, now, goOn.answers, 'reply', '', true, goOn.covers);
 }
@@ -226,7 +227,7 @@ export function coverStopped(chat: string, ids: readonly string[], running: Turn
   const last = ids.at(-1);
   if (last === undefined) return null;
   log.info({ chat, dropped: ids.length }, 'chat: a stop dropped the messages waiting in this chat, and the stopped reply answers them');
-  if (running !== undefined && !running.done) {
+  if (running?.done === false && running.kind !== 'run') {
     running.cover(ids);
     for (const id of ids) turns.set(id, running);
     return null;

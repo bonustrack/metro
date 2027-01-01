@@ -26,11 +26,11 @@ export function tagsChangeOf(body: unknown): ChatTagsChange {
   return change;
 }
 
-export async function saveChatTags(db: Database, keys: ChatKeys, chat: ChatRow, change: ChatTagsChange, by: string | null, now: number): Promise<TagsAnswer> {
+export async function saveChatTags(db: Database, keys: ChatKeys, chat: ChatRow, change: ChatTagsChange, by: string | null, now: number, agent: string | null = null): Promise<TagsAnswer> {
   try {
     const { before, after } = await setChatTags(db, chat, change, by, now);
     const event = tagsEventOf(before, after);
-    if (event !== null) await noteEvent(db, keys, chat, event, by, now);
+    if (event !== null) await noteEvent(db, keys, chat, event, by, now, agent);
     return { tags: after, options: await tagOptions(db, chat.owner), changed: event !== null };
   } catch (err) {
     if (err instanceof TagLimit) throw new ApiError(`${err.message}. Use one of them.`, 409);

@@ -1,7 +1,7 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { ApiError } from '@metro-labs/http/api-error';
 import { CHAT_GUESTS_MAX, CHAT_ROLES_MAX, ownRoles, type ChatAccess, type NewSeat, type RoleSeat } from '../db/chat-seats.js';
-import { membersAmong } from '../db/chats.js';
+import { membersAmong } from '../db/chat-people.js';
 import { cleanEmail, userForEmail } from '../db/user-rows.js';
 import { validMembers, type Caller, type ChatsDeps, type OpenChat } from './read.js';
 

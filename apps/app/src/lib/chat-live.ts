@@ -106,9 +106,9 @@ export interface LiveWatch {
   refused?: () => void;
 }
 
-export function liveWatch(host: string, chat: string, reads: boolean): LiveWatch {
-  if (reads) return { renew: () => watchTicket(chat), refused: () => { refuseWatch(host); } };
-  return { renew: () => viewTicket(chat) };
+export function liveWatch(host: string, chat: string, reads: boolean, agent?: string): LiveWatch {
+  if (reads) return { renew: () => watchTicket(chat, agent), refused: () => { refuseWatch(host); } };
+  return { renew: () => viewTicket(chat, agent) };
 }
 
 export interface LiveReader {
@@ -180,7 +180,7 @@ export class LiveFollow {
   }
 }
 
-export function useChatLive(host: string | null, chat: string, ticket: string, enabled: boolean, streams = false, reads = false, ephemeral?: () => Promise<string>): ChatLive {
+export function useChatLive(host: string | null, chat: string, ticket: string, enabled: boolean, streams = false, reads = false, ephemeral?: () => Promise<string>, agent?: string): ChatLive {
   const client = useQueryClient();
   const [view, setView] = useState<LiveView | null>(null);
   const [browserEnded, setBrowserEnded] = useState(false);
@@ -212,10 +212,10 @@ export function useChatLive(host: string | null, chat: string, ticket: string, e
     };
     const watch = isEphemeral
       ? { renew: () => renewRef.current?.() ?? Promise.resolve(current.current), refused: () => undefined }
-      : liveWatch(host, chat, reads);
+      : liveWatch(host, chat, reads, agent);
     new LiveFollow({ poll: pollLive, stream: streamLive, host, ticket: () => current.current, streams: () => streaming.current, signal: control.signal, apply, watch }).run().catch(logError('chat live'));
     return () => { control.abort(); };
-  }, [client, host, chat, enabled, reads, isEphemeral]);
+  }, [client, host, chat, agent, enabled, reads, isEphemeral]);
   const stopWorker = (worker: string, all: boolean): void => {
     if (host === null || reads) return;
     const asked: WorkerStopState = { worker, all, busy: true, error: null };

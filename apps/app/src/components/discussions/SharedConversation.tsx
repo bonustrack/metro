@@ -9,7 +9,7 @@ import { ChatFileContext } from './ChatFiles.js';
 import { useFileSource } from './chat-file-read.js';
 import { ChatGallery } from './ImageViewer.js';
 import type { AgentFace } from './ChatMessages.js';
-import { feedRows, shownLength, useWorkerStates } from './ChatPage.js';
+import { feedRows, shownLength, useWorkerStates } from './FeedRows.js';
 import { ApprovalAnswererContext, WorkerStatesContext } from './ChatParts.js';
 import { BELOW_BAR, FILL, GUTTER } from './ChatTop.js';
 import { Composer } from './Composer.js';
@@ -23,7 +23,7 @@ import type { FeedPlace } from '../../lib/chat-place.js';
 import { ownTexts } from '../../lib/chat-recall.js';
 import { useStickToBottom } from '../../lib/chat-scroll.js';
 import { chatView } from '../../lib/chat-scroll-kept.js';
-import { dockState } from '../../lib/chat-turn.js';
+import { NO_SEAT, dockState } from '../../lib/chat-turn.js';
 import { useWatching } from '../../lib/chat-watch.js';
 import { useReachableGate } from '../../lib/chat-queries.js';
 import { guestGate, sharedNote } from '../../lib/shared-chat.js';
@@ -88,7 +88,7 @@ function GuestComposer({ talk, page, agent }: DockProps): ReactNode {
 export function SharedConversation({ page, host, agent, top, place, reads = false }: Props): ReactNode {
   const { chat } = page;
   const watching = useWatching(reads ? host : null, page.watch);
-  const talk = useConversation(page, reads ? watching.host : host, reads);
+  const talk = useConversation(page, reads ? watching.host : host, reads, NO_SEAT);
   const { reply, watched, shown } = talk;
   const ticket = useStable(() => (reads ? page.watch : page.ticket));
   const files = useFileSource(talk.host, chat.id, ticket, reads, watching.waiting, chat.title);

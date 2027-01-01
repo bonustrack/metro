@@ -1,4 +1,5 @@
 import { CHAT_PARTS_MAX, chatName, clip, PART_TEXT_MAX, type ChatPart, type ToolPart, type TurnEvent } from '@metro-labs/core/chat';
+import { isPass, mayBePass } from '@metro-labs/core/chat-agents';
 import { inputText } from '@metro-labs/core/chat-worker';
 import type { AgyTool } from './agy-tools.js';
 import type { SessionLine } from './chat-lines.js';
@@ -14,15 +15,37 @@ export class AgyParts {
   private open: OpenText | null = null;
   private readonly tools = new Map<string, number>();
   private said = 0;
+  private held = '';
+  private passes = 0;
 
-  constructor(private readonly emit: (event: TurnEvent) => void) {}
+  constructor(private readonly emit: (event: TurnEvent) => void, private readonly answers = false) {}
 
   get spoke(): boolean {
     return this.said > 0;
   }
 
+  get passed(): boolean {
+    this.flush();
+    return this.said === 0 && this.passes > 0;
+  }
+
   text(d: string, note: boolean): void {
     if (d === '') return;
+    if (note) this.flush();
+    const starts = !note && this.open?.note !== false;
+    const text = starts ? this.held + d : d;
+    this.held = starts && this.answers && mayBePass(text) ? text : '';
+    if (this.held === '') this.write(text, note);
+  }
+
+  flush(): void {
+    const held = this.held;
+    this.held = '';
+    if (isPass(held)) this.passes += 1;
+    else if (held !== '') this.write(held, false);
+  }
+
+  private write(d: string, note: boolean): void {
     const n = this.open?.note === note ? this.open.n : this.start(note);
     const part = n === null ? undefined : this.parts[n];
     if (n === null || part?.type !== 'text') return;
@@ -31,6 +54,7 @@ export class AgyParts {
   }
 
   tool(call: AgyTool): void {
+    this.flush();
     this.open = null;
     const known = this.tools.get(call.id);
     const part: ToolPart = { type: 'tool', id: chatName(call.id), name: chatName(call.name), input: inputText(call.input), result: call.ended ? call.result : null, ok: call.ended ? call.ok : null };
@@ -43,6 +67,7 @@ export class AgyParts {
   }
 
   reserve(): number | null {
+    this.flush();
     this.open = null;
     if (this.parts.length >= CHAT_PARTS_MAX) return null;
     this.parts.push({ type: 'text', text: '' });
@@ -76,8 +101,13 @@ export class AgyReply {
   sent = false;
   private ended = false;
 
-  constructor(readonly id: string, private readonly out: (line: SessionLine) => void) {
-    this.parts = new AgyParts((event) => { this.out({ ...event, r: id }); });
+  constructor(readonly id: string, private readonly out: (line: SessionLine) => void, private readonly quiet = false) {
+    this.parts = new AgyParts((event) => { this.out({ ...event, r: id }); }, !quiet);
+  }
+
+  get settled(): boolean {
+    this.parts.flush();
+    return this.parts.spoke || this.quiet;
   }
 
   get done(): boolean {
@@ -87,6 +117,7 @@ export class AgyReply {
   finish(outcome: Outcome, tokens = 0): void {
     if (this.ended) return;
     this.ended = true;
+    this.parts.flush();
     this.out({ t: 'done', ...outcome, ...(tokens > 0 ? { tokens } : {}), r: this.id });
   }
 }

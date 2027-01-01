@@ -1,5 +1,7 @@
 import type { ChatSender } from '@metro-labs/core/chat';
+import { agentMessageText } from '@metro-labs/core/chat-agents';
 import type { ChatAside } from '@metro-labs/core/chat-mentions';
+import { neutralTags } from '@metro-labs/core/chat-tags-text';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { MissingFile, TurnFile } from './chat-files.js';
 
@@ -18,7 +20,7 @@ export function channelText(source: string, content: string, meta: Record<string
   return `<channel source="${attr(source)}"${attrs}>\n${content}\n</channel>`;
 }
 
-const unwrapped = (text: string): string => text.replace(/[<\uFF1C\uFE64](?=[\s/\uFF0F]*chat[\p{Pd}\p{Cf}\s_]*message)/giu, '&lt;');
+const unwrapped = (text: string): string => text.replace(/[<\uFF1C\uFE64](?=[\s/\uFF0F]*(?:chat|agent)[\p{Pd}\p{Cf}\s_]*message)/giu, '&lt;');
 
 export const skillLoadText = (name: string, loaded: string): string => `Metro loaded the skill ${name} with the skill tool, because the person asked for /${name}:\n\n${unwrapped(loaded)}`;
 
@@ -52,7 +54,13 @@ export function chatMessageText(from: ChatSender | null, text: string, files: re
   return from === null ? body : tagged(from, roleMark(from), body);
 }
 
-export const asideText = (aside: ChatAside): string => tagged(aside, ' aside="true"', unwrapped(aside.text));
+const heardText = (aside: ChatAside): string => tagged(aside, `${aside.to === undefined ? '' : ` to="${attr(aside.to)}"`} addressed="false"`, neutralTags(aside.text));
+
+export function asideText(aside: ChatAside): string {
+  if (aside.kind === 'agent') return agentMessageText(aside.name, aside.text);
+  if (aside.kind === 'metro') return aside.text;
+  return aside.kind === 'heard' ? heardText(aside) : tagged(aside, ' aside="true"', unwrapped(aside.text));
+}
 
 export interface ChannelEvent {
   content: string;

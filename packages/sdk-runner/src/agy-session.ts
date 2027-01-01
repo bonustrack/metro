@@ -14,7 +14,7 @@ import { computerImages, type ImageReader } from './chat-files.js';
 import { historyText, missedText, type Earlier } from './chat-history.js';
 import { shareIn, type SessionLine } from './chat-lines.js';
 import { chatMetro, type ChatMetro, type OpenMetro } from './chat-metro.js';
-import { NO_ANSWER, type Outcome } from './chat-reply.js';
+import { NO_ANSWER, NUDGE, type Outcome } from './chat-reply.js';
 import { turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
 import { personLoader, skillLoader, type SkillLoader } from './chat-skill-load.js';
 import type { RunnerConfig } from './config.js';
@@ -165,7 +165,7 @@ export class AgySession {
       this.out({ t: 'idle' });
       return;
     }
-    const reply = new AgyReply(request.id, this.out);
+    const reply = new AgyReply(request.id, this.out, request.quiet);
     this.asking = reply;
     this.answer(request, reply)
       .catch((err: unknown) => {
@@ -193,7 +193,13 @@ export class AgySession {
     this.fresh = false;
     this.history = undefined;
     this.missed = undefined;
-    this.ended(reply, result);
+    if (!reply.parts.passed || reply.stopping) {
+      this.ended(reply, result);
+      return;
+    }
+    this.spent(reply, result);
+    log.info('agy: a turn ended without an answer to the person, so the agent is asked once more');
+    this.ended(reply, await acp.call('session/prompt', { sessionId: id, prompt: [{ type: 'text', text: NUDGE }] }));
   }
 
   private async choose(acp: Acp, id: string, request: TurnRequest): Promise<void> {
@@ -220,14 +226,18 @@ export class AgySession {
     return this.fresh ? [{ type: 'text', text: this.rules }, ...before, ...content] : [...before, ...content];
   }
 
-  private ended(reply: AgyReply, result: unknown): void {
+  private spent(reply: AgyReply, result: unknown): number {
     const usage = usageOf(result);
     if (usage !== null) this.out({ t: 'usage', r: reply.id, model: this.model, ...usage });
+    return usage?.total ?? 0;
+  }
+
+  private ended(reply: AgyReply, result: unknown): void {
     const reason = isRecord(result) ? result.stopReason : undefined;
-    const tokens = usage?.total ?? 0;
+    const tokens = this.spent(reply, result);
     if (reply.stopping || reason === 'cancelled') reply.finish(STOPPED, tokens);
     else if (reason === 'refusal') reply.finish({ state: 'error', error: REFUSED }, tokens);
-    else reply.finish(reply.parts.spoke ? DONE : { state: 'error', error: NO_ANSWER }, tokens);
+    else reply.finish(reply.settled ? DONE : { state: 'error', error: NO_ANSWER }, tokens);
   }
 
   private images(): ImageReader | null {

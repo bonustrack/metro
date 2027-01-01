@@ -303,4 +303,28 @@ describe('the chat routes', () => {
     mine?.exit(0);
     await tick(40);
   });
+
+  test('a run of a channel starts with its own ticket once, is refused while the agent works there, and Stop all ends it', async () => {
+    const context = JSON.stringify([{ kind: 'agent', name: 'Bruno', email: null, text: 'The build is red.' }]);
+    const run = (message: string, over: Partial<ChatTicketClaims> = {}): string => ticketOf({ act: 'run', chat: 'chat0000040', message, digest: textDigest('Speak or pass'), context: textDigest(context), group: true, ...over });
+    const body = { text: 'Speak or pass', context, message: 'msg00000040' };
+    const ticket = run('run00000001');
+    expect(await (await post('/api/chat/turns', { ticket, ...body })).json()).toEqual({ turn: 'run00000001' });
+    await tick();
+    const mine = made.children.find((child) => child.sent.some((line) => line.id === 'run00000001'));
+    expect(mine?.sent[0]).toMatchObject({ t: 'turn', quiet: true, prompt: 'Speak or pass', asides: [{ kind: 'agent', name: 'Bruno', text: 'The build is red.' }] });
+    expect(mine?.sent[0]).not.toHaveProperty('from');
+    expect((await post('/api/chat/turns', { ticket, ...body })).status).toBe(403);
+    expect((await post('/api/chat/turns', { ticket: run('run00000002'), ...body })).status).toBe(409);
+    expect((await post('/api/chat/turns', { ticket: run('run00000003', { chat: 'chat0000041' }), ...body, text: 'Something else' })).status).toBe(403);
+    const watch = ticketOf({ act: 'watch', message: null, digest: null, chat: 'chat0000040' });
+    expect((await post('/api/chat/live/stop', { ticket: watch, all: true })).status).toBe(403);
+    const view = ticketOf({ act: 'view', message: null, digest: null, chat: 'chat0000040' });
+    expect(await (await post('/api/chat/live/stop', { ticket: view, all: true })).json()).toEqual({ stopping: true });
+    await tick();
+    expect(mine?.sent.slice(-2)).toMatchObject([{ t: 'stop' }, { t: 'end' }]);
+    mine?.exit(0);
+    await tick(40);
+    expect(await (await post('/api/chat/live/stop', { ticket: view, all: true })).json()).toEqual({ stopping: false });
+  });
 });

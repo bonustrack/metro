@@ -1,4 +1,4 @@
-import { chatName, clip, STEP_TEXT_MAX, thoughtOf, tokensOf, underOf, WORKER_ID_RE, type ChatPart, type ReplyState } from '@metro-labs/core/chat';
+import { chatName, clip, STEP_TEXT_MAX, thoughtOf, tokensOf, underOf, WORKER_ID_RE, type ChatPart, type ReplyState, type TurnEvent } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
 import type { ChatProcess } from './process.js';
@@ -75,11 +75,17 @@ function workerOf(raw: unknown): LiveWorker | null {
 export const workersOf = (raw: unknown): LiveWorker[] =>
   Array.isArray(raw) ? raw.slice(0, WORKERS_MAX).map(workerOf).filter((worker): worker is LiveWorker => worker !== null) : [];
 
+export const isWaiting = (part: ChatPart): boolean => part.type === 'approval' && part.state === 'waiting';
+
 const postOf = (turn: Turn | null): LivePost | null => {
   if (turn === null) return null;
   const view = turn.view(Number.MAX_SAFE_INTEGER);
-  return { id: turn.id, parts: view.parts ?? [], done: view.done, state: view.state, delivery: view.delivery, since: turn.startedAt, ...tokensOf(view.tokens) };
+  const parts = (view.parts ?? []).filter((part) => turn.kind !== 'run' || isWaiting(part));
+  if (turn.kind === 'run' && parts.length === 0) return null;
+  return { id: turn.id, parts, done: view.done, state: view.state, delivery: view.delivery, since: turn.startedAt, ...tokensOf(view.tokens) };
 };
+
+export const showsLive = (turn: Turn, event: TurnEvent): boolean => turn.kind === 'post' || (turn.kind === 'run' && event.t === 'part' && event.part.type === 'approval');
 
 function withUse(models: LiveModelUse[], use: LiveModelUse): LiveModelUse[] {
   const had = models.find((one) => one.worker === use.worker && one.provider === use.provider && one.model === use.model);
@@ -161,7 +167,7 @@ export class ChatLive {
 
   private busy(chat: string): boolean {
     const live = this.chats.get(chat);
-    return this.holding(chat) || (live?.pooled.length ?? 0) > 0 || (live?.post ?? null) !== null;
+    return this.holding(chat) || (live?.pooled.length ?? 0) > 0 || (live?.post ?? null)?.kind === 'post';
   }
 
   holding(chat: string): boolean {

@@ -6,7 +6,6 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
 import type { Chat } from '@metro-labs/client/api/chats';
-import { agentSeed, serverLabel, type Server } from '@metro-labs/client/api/servers';
 import { routeHash } from '@metro-labs/client/route';
 import { Icon } from '../Icon.js';
 import { RouteLink } from '../RouteLink.js';
@@ -18,7 +17,6 @@ import { side } from '../ui/edges.js';
 import { InlineRename, useRenameEdit, type RenameEdit } from '../ui/InlineRename.js';
 import { RoundButton } from '../ui/RoundButton.js';
 import { CHAT_BAR_PAD, CHAT_TOP_BAR, ICON_SIZE } from '../ui/sizes.js';
-import type { AgentFace } from './ChatMessages.js';
 import { ChatMenu, useRenameChat } from './ChatMenu.js';
 import { FEED_GUTTER } from './FeedColumn.js';
 import { useWorkerAt } from './WorkerPath.js';
@@ -27,12 +25,6 @@ import { useIsNarrow, useIsStacked } from '../../lib/media.js';
 import { belowBanner, NO_SHRINK, screenLess, SHRINK, webOnly } from '../../lib/style.js';
 import { workerUp } from '../../lib/swipe-back.js';
 import { useWorkerNav } from '../../lib/worker-nav.js';
-
-export const faceOf = (server: Server | undefined, fallback: string): AgentFace => ({
-  name: server === undefined ? 'Agent' : serverLabel(server),
-  seed: server === undefined ? fallback : agentSeed(server),
-  avatar: server?.avatar ?? null,
-});
 
 export const GUTTER = FEED_GUTTER;
 

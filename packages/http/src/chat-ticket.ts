@@ -15,7 +15,9 @@ const NAME_MAX = 120;
 const EMAIL_MAX = 254;
 const EMAIL_RE = /^[^\s@<>"]+@[^\s@<>"]+$/;
 
-type ChatAct = 'send' | 'view' | 'watch' | 'ephemeral';
+export type ChatAct = 'send' | 'run' | 'view' | 'watch' | 'ephemeral' | 'file';
+
+export const isMessageAct = (act: ChatAct): boolean => act === 'send' || act === 'run';
 
 export interface ChatTicketClaims {
   organization: string;
@@ -31,6 +33,7 @@ export interface ChatTicketClaims {
   digest: string | null;
   files: ChatFile[];
   group: boolean;
+  room?: boolean;
   context?: string | null;
   guest?: boolean;
   authorGuest?: boolean;
@@ -50,11 +53,13 @@ export interface ChatSigner {
   privateKey: KeyObject;
 }
 
+export const CHAT_TICKET_HEADER = 'x-metro-chat-ticket';
+
 export const textDigest = (text: string): string => createHash('sha256').update(text, 'utf8').digest('base64url');
 
 const b64 = (value: unknown): string => Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
 
-const ticketLife = (act: ChatAct, files: boolean): number => (act === 'ephemeral' ? EPHEMERAL_TICKET_S : act !== 'send' ? VIEW_TICKET_S : files ? FILES_TICKET_S : SEND_TICKET_S);
+const ticketLife = (act: ChatAct, files: boolean): number => (act === 'ephemeral' ? EPHEMERAL_TICKET_S : !isMessageAct(act) ? VIEW_TICKET_S : files ? FILES_TICKET_S : SEND_TICKET_S);
 
 const guestClaims = ({ guest = false, authorGuest = guest }: ChatTicketClaims): Record<string, unknown> => ({
   ...(guest ? { guest: true } : {}),
@@ -88,6 +93,7 @@ export function signChatTicket(signer: ChatSigner, claims: ChatTicketClaims, now
     act: claims.act,
     ...messageClaims(claims),
     group: claims.group,
+    ...(claims.room === true ? { room: true } : {}),
     iat,
     exp: iat + ttl,
   });
@@ -110,12 +116,22 @@ function fresh(claims: Record<string, unknown>, act: ChatAct, now: number): numb
 
 const emailOf = (value: unknown): string | null => (typeof value === 'string' && value.length <= EMAIL_MAX && EMAIL_RE.test(value) ? value : null);
 
-const actOf = (value: unknown): ChatAct | null => (value === 'send' || value === 'view' || value === 'watch' || value === 'ephemeral' ? value : null);
+const ACTS: readonly unknown[] = ['send', 'run', 'view', 'watch', 'ephemeral', 'file'] satisfies ChatAct[];
+const isAct = (value: unknown): value is ChatAct => ACTS.includes(value);
+const actOf = (value: unknown): ChatAct | null => (isAct(value) ? value : null);
 
 const DIGEST_RE = /^[A-Za-z0-9_-]{43}$/;
 
-function messageFacts(claims: Record<string, unknown>, act: ChatAct): Pick<ChatTicket, 'message' | 'digest' | 'files' | 'context'> | null {
-  if (act !== 'send') return { message: null, digest: null, files: [], context: null };
+type Facts = Pick<ChatTicket, 'message' | 'digest' | 'files' | 'context'>;
+
+function fileFacts(raw: unknown): Facts | null {
+  const files = chatFilesOf(raw);
+  return files?.length === 1 ? { message: null, digest: null, files, context: null } : null;
+}
+
+function messageFacts(claims: Record<string, unknown>, act: ChatAct): Facts | null {
+  if (act === 'file') return fileFacts(claims.files);
+  if (!isMessageAct(act)) return { message: null, digest: null, files: [], context: null };
   const message = text(claims.msg, ID_RE);
   const digest = text(claims.sha, DIGEST_RE);
   const files = chatFilesOf(claims.files);
@@ -141,6 +157,7 @@ function actorOf(claims: Record<string, unknown>, user: string) {
     email: emailOf(claims.email),
     admin: claims.admin === true && !guest,
     group,
+    room: claims.room === true,
     guest,
     authorGuest: claims.aguest === true,
   };

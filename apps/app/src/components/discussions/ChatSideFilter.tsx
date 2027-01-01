@@ -5,7 +5,7 @@ import type { IconName } from '../Icon.js';
 import { PANE_GUTTER } from '../ui/sizes.js';
 import { MenuHeading, MenuIcon } from './ViewMenuParts.js';
 import { EditPen } from './PickerParts.js';
-import { PRIVATE_SECTIONS, SIDE_SECTIONS, toggleSideEmpty, toggleSideSection, useSideView, type SideSectionId } from '../../lib/chat-side-view.js';
+import { toggleSideEmpty, toggleSideSection, useSideView, type SideSectionId } from '../../lib/chat-side-view.js';
 
 export const SIDE_BODY_TOP = 24;
 
@@ -17,6 +17,7 @@ const SECTIONS: Record<SideSectionId, { label: string; icon: IconName }> = {
   statuses: { label: 'Status', icon: 'circleDashed' },
   priority: { label: 'Priority', icon: 'flag' },
   labels: { label: 'Labels', icon: 'tag' },
+  notes: { label: 'Notes', icon: 'file' },
   workers: { label: 'Workers', icon: 'agents' },
   usage: { label: 'Usage', icon: 'gauge' },
   machine: { label: 'Machine', icon: 'server' },
@@ -27,12 +28,17 @@ const styles = StyleSheet.create({
   menu: { minWidth: MENU_WIDTH },
 });
 
-function SideMenu({ isPrivate }: { isPrivate: boolean }): ReactNode {
+interface SideMenuProps {
+  sections: readonly SideSectionId[];
+  isPrivate: boolean;
+}
+
+function SideMenu({ sections, isPrivate }: SideMenuProps): ReactNode {
   const view = useSideView();
   return (
     <View accessibilityRole="menu" accessibilityLabel="Sections" style={styles.menu}>
       <MenuHeading text="Sections" />
-      {(isPrivate ? PRIVATE_SECTIONS : SIDE_SECTIONS).map((id) => (
+      {sections.map((id) => (
         <DropdownMenuItem key={id} label={SECTIONS[id].label} icon={<MenuIcon name={SECTIONS[id].icon} />} selected={!view.hidden.has(id)} onPress={() => { toggleSideSection(id); }} />
       ))}
       {isPrivate ? null : (
@@ -45,10 +51,10 @@ function SideMenu({ isPrivate }: { isPrivate: boolean }): ReactNode {
   );
 }
 
-export function SideFilter({ over, isPrivate, onClose }: { over: boolean; isPrivate: boolean; onClose: () => void }): ReactNode {
+export function SideFilter({ over, sections, isPrivate, onClose }: SideMenuProps & { over: boolean; onClose: () => void }): ReactNode {
   return (
     <View style={styles.corner}>
-      <EditPen label="Sections" icon="filter" over={over} menu={() => <SideMenu isPrivate={isPrivate} />} onClose={onClose} />
+      <EditPen label="Sections" icon="filter" over={over} menu={() => <SideMenu sections={sections} isPrivate={isPrivate} />} onClose={onClose} />
     </View>
   );
 }

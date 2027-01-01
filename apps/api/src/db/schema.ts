@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, index, integer, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
 import type { ReportReason } from '@metro-labs/core/chat-report';
 import type { ChatFieldKind, ChatPriority, ChatSortBy, ChatSortDirection } from '@metro-labs/core/chat-tags';
 import type { RunState } from '@metro-labs/core/routine';
@@ -77,7 +77,7 @@ export const chats = pgTable(
   {
     id: text('id').primaryKey(),
     owner: text('owner').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
-    agent: text('agent').notNull().references(() => agents.id, { onDelete: 'cascade' }),
+    agent: text('agent').references(() => agents.id, { onDelete: 'cascade' }),
     createdBy: text('created_by').notNull(),
     title: text('title').notNull(),
     shared: text('shared').$type<'private' | 'organization'>().notNull().default('private'),
@@ -91,8 +91,39 @@ export const chats = pgTable(
     priority: text('priority').$type<ChatPriority>(),
     public: boolean('public').notNull().default(false),
     orgAccess: text('org_access').$type<'read' | 'write'>().notNull().default('write'),
+    budget: bigint('budget', { mode: 'number' }),
+    stoppedSeq: integer('stopped_seq').notNull().default(0),
   },
   (t) => [index('chats_owner_updated_idx').on(t.owner, t.updatedAt.desc(), t.id), index('chats_agent_idx').on(t.agent)],
+);
+
+export const chatNotes = pgTable('chat_notes', {
+  chat: text('chat').primaryKey().references(() => chats.id, { onDelete: 'cascade' }),
+  body: text('body').notNull(),
+  revision: integer('revision').notNull(),
+  agent: text('agent').notNull(),
+  at: bigint('at', { mode: 'number' }).notNull(),
+});
+
+export const chatAgents = pgTable(
+  'chat_agents',
+  {
+    chat: text('chat').notNull().references(() => chats.id, { onDelete: 'cascade' }),
+    agent: text('agent').notNull().references(() => agents.id, { onDelete: 'cascade' }),
+    addedBy: text('added_by').notNull(),
+    addedAt: bigint('added_at', { mode: 'number' }).notNull(),
+    cursor: integer('cursor').notNull().default(0),
+    session: text('session'),
+    sessions: text('sessions'),
+    workersUntil: bigint('workers_until', { mode: 'number' }),
+    wakeAt: bigint('wake_at', { mode: 'number' }),
+    run: text('run'),
+    runSeq: integer('run_seq'),
+    runFor: text('run_for'),
+    rechecks: integer('rechecks').notNull().default(0),
+    tries: integer('tries').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.chat, t.agent] }), index('chat_agents_agent_idx').on(t.agent), index('chat_agents_wake_idx').on(t.wakeAt).where(sql`${t.wakeAt} is not null`)],
 );
 
 export const chatTags = pgTable(
@@ -172,6 +203,8 @@ export const chatPins = pgTable(
 
 export type ChatRole = 'user' | 'assistant' | 'event' | 'aside';
 
+export type AskedAgents = Record<string, string | null>;
+
 export const chatMessages = pgTable(
   'chat_messages',
   {
@@ -186,8 +219,11 @@ export const chatMessages = pgTable(
     at: bigint('at', { mode: 'number' }).notNull(),
     fromChat: text('from_chat'),
     hops: integer('hops'),
+    agent: text('agent'),
+    forUser: text('for_user'),
+    asked: jsonb('asked').$type<AskedAgents>(),
   },
-  (t) => [uniqueIndex('chat_messages_seq_idx').on(t.chat, t.seq), uniqueIndex('chat_messages_reply_idx').on(t.chat, t.replyTo), index('chat_messages_from_idx').on(t.fromChat, t.at).where(sql`${t.fromChat} is not null`)],
+  (t) => [uniqueIndex('chat_messages_seq_idx').on(t.chat, t.seq), uniqueIndex('chat_messages_reply_agent_idx').on(t.chat, t.replyTo, sql`coalesce(${t.agent}, '')`), index('chat_messages_from_idx').on(t.fromChat, t.at).where(sql`${t.fromChat} is not null`)],
 );
 
 export const chatReports = pgTable(

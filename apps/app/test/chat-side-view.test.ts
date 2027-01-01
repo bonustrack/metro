@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { ChatTags } from '@metro-labs/core/chat-tags';
 import { configurePlatform, memoryKeyValue, readItem } from '@metro-labs/client/platform';
-import { keepSideOpen, parseSideView, sideKeptOpen, sideViewWords, tagSectionsShown, toggleSideEmpty, toggleSideSection } from '../src/lib/chat-side-view.ts';
+import { keepSideOpen, parseSideView, sideKeptOpen, sideSections, sideViewWords, tagSectionsShown, toggleSideEmpty, toggleSideSection } from '../src/lib/chat-side-view.ts';
 
 const NONE: ChatTags = { project: null, status: null, priority: null, labels: [] };
 
@@ -19,6 +19,14 @@ describe('the sections of the chat sidebar', () => {
     expect(view.empty).toBe(true);
     expect(sideViewWords(view)).toBe('members,usage,empty');
     expect(parseSideView(sideViewWords(view))).toEqual(view);
+  });
+
+  test('a chat with several agents has notes, and no machine of one agent', () => {
+    expect(sideSections(false, true)).toContain('notes');
+    expect(sideSections(false, true)).not.toContain('machine');
+    expect(sideSections(false, false)).toContain('machine');
+    expect(sideSections(false, false)).not.toContain('notes');
+    expect(sideSections(true, false)).toEqual(['members', 'workers', 'usage', 'machine']);
   });
 
   test('an empty section shows only when asked, and a hidden one never', () => {

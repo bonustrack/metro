@@ -24,7 +24,7 @@ const styles = StyleSheet.create({ results: { maxHeight: 420 } });
 
 interface Props {
   chat: string;
-  agent: string;
+  nameOf: (message: ChatMessage) => string;
   current: ChatHistory;
   onPick: (message: string, history: ChatHistory) => void;
   onClose: () => void;
@@ -42,11 +42,11 @@ function useResults(chat: string, current: ChatHistory, query: string, limit: nu
   return { history, items: matches.slice(0, limit), more, loading, empty, error: pending ? error : null, retry };
 }
 
-function author(message: ChatMessage, people: ChatHistory['people'], agent: string): string {
-  return message.role === 'assistant' || message.via !== undefined ? agent : personName(personOf(people, message.author));
+function author(message: ChatMessage, people: ChatHistory['people'], nameOf: Props['nameOf']): string {
+  return message.role === 'assistant' || message.via !== undefined ? nameOf(message) : personName(personOf(people, message.author));
 }
 
-export function MessageSearch({ chat, agent, current, onPick, onClose }: Props): ReactNode {
+export function MessageSearch({ chat, nameOf, current, onPick, onClose }: Props): ReactNode {
   const sheet = useIsNarrow();
   const list = useRef<ScrollView>(null);
   const [query, setQuery] = useState('');
@@ -73,7 +73,7 @@ export function MessageSearch({ chat, agent, current, onPick, onClose }: Props):
       <List ref={list} style={styles.results} keyboardShouldPersistTaps="handled">
         {items.map((item, at) => {
           const { message, snippet } = item;
-          const label = `${author(message, history.people, agent)} · ${dayTimeOf(message.at, Date.now())}`;
+          const label = `${author(message, history.people, nameOf)} · ${dayTimeOf(message.at, Date.now())}`;
           return (
             <JumpOption key={message.id} label={`${label}, ${snippet}`} active={!sheet && at === cursor} busy={false} hints={!sheet} onHover={() => { setCursor(at); }} onPick={() => { pick(item); }}>
               <Column weight={1} minWidth={0} height={ROW_HEIGHT - 24} justify="center" gap={2}>

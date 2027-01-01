@@ -264,6 +264,22 @@ describe('subagents and effort in a web chat', () => {
     expect(chatPartOf(parts.parts[0])).toEqual(parts.parts[0] ?? null);
   });
 
+  test('a pass never shows as an answer, streamed or whole, while a run that may pass gives it as written', () => {
+    const answered = (answers: boolean): { said: string[]; spoken: number; events: TurnEvent[] } => {
+      const events: TurnEvent[] = [];
+      const parts = new ChatParts((event) => events.push(event), new WorkBook(), 'm', answers);
+      parts.take(stream({ type: 'message_start', message: { id: 'm1' } }));
+      parts.take(stream({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }));
+      for (const text of ['[pa', 'ss', ']']) parts.take(stream({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } }));
+      parts.take(stream({ type: 'content_block_stop', index: 0 }));
+      parts.take(assistant('m2', [{ type: 'text', text: ' [PASS]\n' }, { type: 'text', text: '[a link](https://metro.box)' }]));
+      return { said: parts.parts.map((part) => (part.type === 'text' ? part.text : part.type)), spoken: parts.spoken, events };
+    };
+    expect(answered(true)).toMatchObject({ said: ['[a link](https://metro.box)'], spoken: 1 });
+    expect(JSON.stringify(answered(true).events).toLowerCase()).not.toContain('pass');
+    expect(answered(false)).toMatchObject({ said: ['[pass]', ' [PASS]\n', '[a link](https://metro.box)'], spoken: 3 });
+  });
+
   test('Claude Code\'s "No response requested." never shows as a reply, while a short "No" still does', () => {
     const { parts, events } = collect();
     const block = (index: number, ...chunks: string[]): void => {

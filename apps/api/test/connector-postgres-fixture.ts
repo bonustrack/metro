@@ -9,7 +9,7 @@ import * as schema from '../src/db/schema.js';
 export const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 
-export async function postgresFixture(url: string) {
+export async function postgresFixture(url: string, last = Infinity) {
   const name = `connector_test_${randomBytes(8).toString('hex')}`;
   const admin = postgres(url, { max: 1, prepare: false, onnotice: () => {} });
   await admin`create schema ${admin(name)}`;
@@ -17,10 +17,16 @@ export async function postgresFixture(url: string) {
   const two = postgres(url, { max: 1, prepare: false, connection: { search_path: name, application_name: `${name}_two` }, onnotice: () => {} });
   const db1 = drizzle(one, { schema });
   const db2 = drizzle(two, { schema });
-  try {
-    for (const migration of readMigrationFiles({ migrationsFolder: MIGRATIONS })) {
-      for (const statement of migration.sql) await one.unsafe(statement.replaceAll('"public".', `"${name}".`));
+  const migrations = readMigrationFiles({ migrationsFolder: MIGRATIONS });
+  const migrate = async (from: number, to: number): Promise<void> => {
+    for (const migration of migrations.slice(from, to + 1)) {
+      await one.begin(async (tx) => {
+        for (const statement of migration.sql) await tx.unsafe(statement.replaceAll('"public".', `"${name}".`));
+      });
     }
+  };
+  try {
+    await migrate(0, last);
   } catch (err) {
     await one.end();
     await two.end();
@@ -29,7 +35,7 @@ export async function postgresFixture(url: string) {
     throw err;
   }
   return {
-    db1, db2, one, two,
+    db1, db2, one, two, migrate,
     reset: () => one`truncate mcp_approvals, agent_nonces, agent_keys, connector_agents, connectors, agents cascade`,
     waiting: async (pool: 'one' | 'two') => {
       for (let attempt = 0; attempt < 100; attempt += 1) {

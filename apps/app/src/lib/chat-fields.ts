@@ -1,7 +1,8 @@
 import type { Chat } from '@metro-labs/client/api/chats';
 import type { Organization } from '@metro-labs/client/api/organization';
-import { agentSeed, serverLabel, type Server } from '@metro-labs/client/api/servers';
+import { serverLabel, type Server } from '@metro-labs/client/api/servers';
 import { CHAT_LIST_FIELDS, type ChatListField } from '@metro-labs/core/chat-tags';
+import { faceOf, type Face } from './chat-room.js';
 
 export const CHAT_FIELD_LABELS: Record<ChatListField, string> = {
   members: 'Members',
@@ -48,14 +49,7 @@ function visibleLabels(labels: readonly string[]): string[] {
   return overflow > 0 ? [...shown, `+${String(overflow)}`] : shown;
 }
 
-export function chatAgentFace(chat: Pick<Chat, 'agent'>, servers?: readonly Server[]): { seed: string; name: string; avatar: string | null } {
-  const server = servers?.find((one) => one.id === chat.agent);
-  return {
-    seed: server === undefined ? chat.agent : agentSeed(server),
-    name: server === undefined ? 'Agent' : serverLabel(server),
-    avatar: server?.avatar ?? null,
-  };
-}
+export const chatAgentFace = (chat: Pick<Chat, 'agent'>, servers?: readonly Server[]): Face => faceOf(servers?.find((one) => one.id === chat.agent), chat.agent);
 
 function memberFaces(chat: Chat, org?: Organization, servers?: readonly Server[]): ChatMemberFace[] {
   const faces: ChatMemberFace[] = [];
@@ -65,9 +59,8 @@ function memberFaces(chat: Chat, org?: Organization, servers?: readonly Server[]
     seen.add(face.key);
     faces.push(face);
   };
-  if (chat.agent !== '') {
-    const agent = chatAgentFace(chat, servers);
-    add({ key: `agent:${chat.agent}`, seed: agent.seed, name: agent.name, avatar: agent.avatar });
+  for (const id of chat.agents) {
+    if (id !== '') add({ key: `agent:${id}`, ...faceOf(servers?.find((one) => one.id === id), id) });
   }
   const byUser = new Map((org?.members ?? []).map((member) => [member.userId, member]));
   const addUser = (id: string, fallback?: string): void => {
@@ -115,7 +108,8 @@ function lastMessageSender(chat: Chat, me: string | null, org?: Organization, se
   const last = chat.lastMessage;
   if (last === undefined || last === null) return null;
   if (last.role === 'assistant') {
-    const server = servers?.find((one) => one.id === chat.agent);
+    const by = last.agent ?? chat.agent;
+    const server = servers?.find((one) => one.id === by);
     return server === undefined ? null : serverLabel(server);
   }
   if (me !== null && last.author === me) return 'You';

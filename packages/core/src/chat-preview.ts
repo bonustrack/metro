@@ -8,6 +8,7 @@ export type ChatPreviewRole = 'user' | 'assistant' | 'aside';
 export interface ChatLastMessage {
   role: ChatPreviewRole;
   author: string | null;
+  agent?: string;
   text: string;
 }
 
@@ -61,5 +62,5 @@ export function chatLastMessageOf(raw: unknown): ChatLastMessage | null {
   const text = clean(raw.text);
   if (text === '') return null;
   const author = typeof raw.author === 'string' && raw.author !== '' ? raw.author : null;
-  return { role: raw.role as ChatPreviewRole, author, text };
+  return { role: raw.role as ChatPreviewRole, author, text, ...(typeof raw.agent === 'string' && raw.agent !== '' ? { agent: raw.agent } : {}) };
 }

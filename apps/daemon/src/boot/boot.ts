@@ -48,6 +48,7 @@ import { applyLocalOwner } from './local-owner.js';
 import { installBearerSessions } from '../routes/bearer.js';
 import { bearerSession, type KeySource } from '@metro-labs/http/user-token';
 import type { ChatApiDeps } from '../chat/api.js';
+import { FilePulls } from '../chat/file-pulls.js';
 import { ChatFiles, startChatFileReaper } from '../chat/files.js';
 import { ChatGate } from '../chat/tickets.js';
 import { ChatSessions } from '../chat/sessions.js';
@@ -56,7 +57,7 @@ import { setStreamEnded } from '../chat/stream-ended.js';
 import { ChatTurns } from '../chat/turns.js';
 import { WorkersReport } from '../chat/workers-report.js';
 import { signalChatTurn, spawnChatTurn } from '../claude/chat-process.js';
-import { chatGone, enrolledServer, postChatFollowUp, postChatReply, postChatTags, postChatTitle, postChatWorkers, postLimited, replyRefused } from '../connectors/chat-reply.js';
+import { askChatFile, chatGone, enrolledServer, postChatFollowUp, postChatReply, postChatRun, postChatTags, postChatTitle, postChatWorkers, postLimited, replyRefused } from '../connectors/chat-reply.js';
 import { ensureLocalAgent, localOwner } from '../agents/file-admin.js';
 import { ensureRunnerKey } from '../agents/runner-key.js';
 import { runnerSpawner, runtimeSetupFor } from '../chat/runner-setup.js';
@@ -108,10 +109,12 @@ const chatSessionCalls = chatSessionStore(METRO_API, () => readAgentKey());
 const chatSessions = new ChatSessions(chatSessionCalls);
 const chatFiles = new ChatFiles(() => (agentUserMissing() ? null : join(claudeHome() ?? homedir(), 'chat-files')));
 
+const filePulls = new FilePulls({ files: chatFiles, ask: (chat, file) => askChatFile(chat, file) });
+
 const chatWorkers = new WorkersReport((chat, running) => postChatWorkers(chat, running));
 let liveJobs: (stream: string) => number = () => 0;
 const runner = runnerSpawner(() => sessionPlaces.root());
-const chatTurns: ChatTurns = new ChatTurns({ pool: () => workerPool, unfinished: join(agentsDir(), 'chat-unfinished.json'), spawn: () => spawnChatTurn(), signal: signalChatTurn, runner: { spawn: (runtime) => runner.spawn({ runtime }), takes: (input) => (runner.configured() ? runtimeSetupFor(input) : null) }, history: chatSessionCalls.history, liveJobs: (stream) => liveJobs(stream), removeEphemeral: (chat) => { chatFiles.removeEphemeral(chat); }, sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), store: (input) => chatFiles.store(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, setup: viewStamp, now: () => Date.now() });
+const chatTurns: ChatTurns = new ChatTurns({ pool: () => workerPool, unfinished: join(agentsDir(), 'chat-unfinished.json'), spawn: () => spawnChatTurn(), signal: signalChatTurn, runner: { spawn: (runtime) => runner.spawn({ runtime }), takes: (input) => (runner.configured() ? runtimeSetupFor(input) : null) }, history: chatSessionCalls.history, liveJobs: (stream) => liveJobs(stream), removeEphemeral: (chat) => { chatFiles.removeEphemeral(chat); }, sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), run: (body) => postChatRun(body), share: (input) => chatFiles.share(input), store: (input) => chatFiles.store(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, setup: viewStamp, now: () => Date.now() });
 const workerPool = chatWorkerPool(() => chatTurns, runner);
 const videos = new VideoJobs({
   dir: join(STATE_DIR, 'video-jobs'), now: Date.now, current: currentVideoTarget, request: videoRequest, save: saveVideo,
@@ -127,14 +130,16 @@ setVideoHost({
   enqueue: (target, key, ticket) => videos.enqueue(target, key, ticket),
 });
 installWorkers(chatTurns, workerPool, runner);
-const browsers = installChatTools(chatTurns, chatFiles);
+const rooms = new Set<string>();
+const browsers = installChatTools(chatTurns, chatFiles, filePulls, rooms);
 
 function chatApi(keys: KeySource): ChatApiDeps {
   return {
-    gate: new ChatGate({ keys, owner: localOwner, server: () => enrolledServer(), now: () => Date.now(), outsider: async (req) => (await bearerSession(req, keys))?.userId ?? null }),
+    gate: new ChatGate({ keys, rooms, owner: localOwner, server: () => enrolledServer(), now: () => Date.now(), outsider: async (req) => (await bearerSession(req, keys))?.userId ?? null }),
     turns: chatTurns,
     browsers,
     files: chatFiles,
+    pulls: filePulls,
   };
 }
 

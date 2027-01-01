@@ -75,12 +75,12 @@ describe('model calls', () => {
       call({ chat, agent: REMOTE, origin: 'key', token: 'tok00000001', kind: 'external', costMicros: 9_000 }),
       call({ costMicros: 9_000 }),
     ]);
-    expect(await chatSpend(held.db, TEST_OWNER, BOX, chat)).toEqual([
+    expect(await chatSpend(held.db, TEST_OWNER, [BOX], chat)).toEqual([
       { worker: 'w1', parent: null, micros: 2_000 },
       { worker: null, parent: null, micros: 1_500 },
       { worker: 'w2', parent: 'w1', micros: 700 },
     ]);
-    expect(await chatSpend(held.db, TEST_OWNER, BOX, 'chat0000009')).toEqual([]);
+    expect(await chatSpend(held.db, TEST_OWNER, [BOX], 'chat0000009')).toEqual([]);
   });
 
   test('the models a chat used are the ones that answered, per thread and worker, with the provider, the tokens and the cost, most used first', async () => {
@@ -97,19 +97,19 @@ describe('model calls', () => {
       call({ chat, owner: TEST_STRANGER, model: 'another-organization' }),
       call({ chat, agent: REMOTE, origin: 'key', token: 'tok00000001', kind: 'external', model: 'another-agent' }),
     ]);
-    expect(await chatModels(held.db, TEST_OWNER, BOX, chat)).toEqual([
+    expect(await chatModels(held.db, TEST_OWNER, [BOX], chat)).toEqual([
       { worker: null, parent: null, connection: 'conn0000001', provider: 'anthropic', model: 'claude-sonnet-5-5', calls: 2, tokens: 113_670, micros: 8_642 },
       { worker: null, parent: null, connection: 'conn0000001', provider: 'codex', model: 'gpt-6.3-astra', calls: 1, tokens: 56_835, micros: 0 },
       { worker: 'w1', parent: null, connection: 'conn0000001', provider: 'codex', model: 'gpt-6.3-astra', calls: 1, tokens: 56_835, micros: 0 },
       { worker: 'w2', parent: 'w1', connection: 'conn0000001', provider: 'openrouter', model: 'z-ai/glm-5.3', calls: 1, tokens: 56_835, micros: 4_321 },
     ]);
-    expect(await chatModels(held.db, TEST_OWNER, BOX, 'chat0000009')).toEqual([]);
+    expect(await chatModels(held.db, TEST_OWNER, [BOX], 'chat0000009')).toEqual([]);
   });
 
   test('the same model through two accounts of the same provider is two rows, each with its account', async () => {
     const chat = 'chat0000004';
     await recordModelCalls(held.db, [call({ chat }), call({ chat }), call({ chat, connection: 'conn0000002' })]);
-    expect((await chatModels(held.db, TEST_OWNER, BOX, chat)).map((row) => [row.connection, row.provider, row.model, row.calls])).toEqual([
+    expect((await chatModels(held.db, TEST_OWNER, [BOX], chat)).map((row) => [row.connection, row.provider, row.model, row.calls])).toEqual([
       ['conn0000001', 'anthropic', 'claude-sonnet-5-5', 2],
       ['conn0000002', 'anthropic', 'claude-sonnet-5-5', 1],
     ]);

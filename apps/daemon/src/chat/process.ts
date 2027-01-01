@@ -79,10 +79,11 @@ export class ChatProcess {
     this.wire();
   }
 
-  wrote({ id, author, from, goOn }: TurnInput): void {
-    for (const message of [id, ...(goOn === undefined ? [] : [goOn.after, ...goOn.answers])]) this.authors.set(message, author);
+  wrote({ id, author, from, goOn, run }: TurnInput): void {
+    const after = goOn?.after ?? run?.after ?? id;
+    for (const message of [id, after, ...(goOn?.answers ?? [])]) this.authors.set(message, author);
     if (from.guest === true) this.outsiders.add(author);
-    this.lastAsked = goOn?.after ?? id;
+    this.lastAsked = after;
   }
 
   get open(): boolean {
@@ -272,6 +273,11 @@ export class ChatProcess {
       this.hooks.gone(this, this.code);
     });
   }
+}
+
+export function haltIn(proc: ChatProcess | undefined, id: string): void {
+  const turn = proc?.turns.get(id);
+  if (turn !== undefined) proc?.halt(turn);
 }
 
 export function hurryIn(proc: ChatProcess | undefined, id: string, turn: Turn | undefined, queues: ChatQueues): boolean {
