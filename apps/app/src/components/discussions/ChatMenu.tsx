@@ -53,12 +53,13 @@ export function useChatActions(chat: Chat, current: boolean, onRename: () => voi
   return { items, dialogs };
 }
 
-export function ChatMenu({ chat, onRename, onSearch }: { chat: Chat; onRename: () => void; onSearch?: () => void }): ReactNode {
+export function ChatMenu({ chat, onRename, onSearch, onPhoneBrowser }: { chat: Chat; onRename: () => void; onSearch?: () => void; onPhoneBrowser?: () => void }): ReactNode {
   const { items, dialogs } = useChatActions(chat, true, onRename);
-  const actions: MenuItem[] = onSearch === undefined ? items : [{ label: 'Search', icon: 'search', onSelect: () => { startTransition(onSearch); } }, ...items];
+  const search: MenuItem[] = onSearch === undefined ? [] : [{ label: 'Search', icon: 'search', onSelect: () => { startTransition(onSearch); } }];
+  const phone: MenuItem[] = onPhoneBrowser === undefined ? [] : [{ label: 'Phone browser', icon: 'globe', onSelect: onPhoneBrowser }];
   return (
     <>
-      <KebabMenu label="Chat menu" ghost items={actions} />
+      <KebabMenu label="Chat menu" ghost items={[...search, ...phone, ...items]} />
       {dialogs}
     </>
   );

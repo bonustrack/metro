@@ -1,7 +1,9 @@
 import { isRecord } from './is-record.js';
 
 export const BROWSER_TOOL = 'browser';
-export const isBrowserTool = (name: unknown): boolean => name === BROWSER_TOOL || name === `mcp__metro__${BROWSER_TOOL}`;
+export const PHONE_BROWSER_TOOL = 'phone_browser';
+const PRIVATE_STEPS: readonly unknown[] = [BROWSER_TOOL, PHONE_BROWSER_TOOL].flatMap((name) => [name, `mcp__metro__${name}`]);
+export const isBrowserTool = (name: unknown): boolean => PRIVATE_STEPS.includes(name);
 export const BROWSER_PATH = '/api/chat/browser';
 export const BROWSER_ACTIONS = ['open', 'navigate', 'snapshot', 'screenshot', 'click', 'type', 'key', 'scroll', 'back', 'wait', 'close'] as const;
 export const BROWSER_KEYS = ['Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown', 'Space'] as const;
@@ -15,7 +17,7 @@ export type BrowserCommand =
   | { action: 'scroll'; pixels: number }
   | { action: 'wait'; ms: number };
 
-const bounded = (raw: unknown, max: number): raw is number => typeof raw === 'number' && Number.isInteger(raw) && Math.abs(raw) <= max;
+export const bounded = (raw: unknown, max: number): raw is number => typeof raw === 'number' && Number.isInteger(raw) && Math.abs(raw) <= max;
 
 function inputOf(value: Record<string, unknown>): BrowserCommand | null {
   const { action, key, pixels, ms } = value;
@@ -26,8 +28,10 @@ function inputOf(value: Record<string, unknown>): BrowserCommand | null {
   return elementOf(value);
 }
 
+export const elementRef = (raw: unknown): raw is string => typeof raw === 'string' && /^[a-z0-9-]{1,32}$/.test(raw);
+
 function elementOf({ action, ref, text }: Record<string, unknown>): BrowserCommand | null {
-  if (typeof ref !== 'string' || !/^[a-z0-9-]{1,32}$/.test(ref)) return null;
+  if (!elementRef(ref)) return null;
   if (action === 'click') return { action, ref };
   return action === 'type' && typeof text === 'string' && text.length <= 4000 ? { action, ref, text } : null;
 }

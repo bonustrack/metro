@@ -11,10 +11,11 @@ import type { ComputerMode } from '../computer/session.js';
 import { CHAT_TOOL_DEFS, CHAT_TOOLS, PRIVATE_CHAT_TOOLS } from './chat-tools.js';
 import { BROWSER_DEF } from './browser-tool.js';
 import { NOTES_DEF } from './notes-tool.js';
+import { PHONE_BROWSER_DEF } from './phone-browser-tool.js';
 import { SESSION_TOOL_DEFS, SESSION_TOOLS } from './session-tools.js';
 import { WORKER_TOOL_DEFS, WORKER_TOOLS } from './worker-tools.js';
 
-reserveToolNames([VIDEO_TOOL.name, ...COMPUTER_TOOLS, ...CHAT_TOOLS, BROWSER_DEF.name, NOTES_DEF.name, ...SESSION_TOOLS, ...WORKER_TOOLS, ...OLD_MEMORY_TOOLS]);
+reserveToolNames([VIDEO_TOOL.name, ...COMPUTER_TOOLS, ...CHAT_TOOLS, BROWSER_DEF.name, PHONE_BROWSER_DEF.name, NOTES_DEF.name, ...SESSION_TOOLS, ...WORKER_TOOLS, ...OLD_MEMORY_TOOLS]);
 
 const SERVER_GROUPS: Record<string, Pick<ToolDef, 'group' | 'destructive'>> = {
   [TOOL_SEARCH]: { group: 'read' },
@@ -29,6 +30,7 @@ export const TOOL_DEFS: ToolDef[] = [
   ...CODEX_DEFS,
   ...CHAT_TOOL_DEFS,
   BROWSER_DEF,
+  PHONE_BROWSER_DEF,
   NOTES_DEF,
   ...SESSION_TOOL_DEFS,
   ...WORKER_TOOL_DEFS,
@@ -68,7 +70,7 @@ const published = (def: ToolDef, loaded: boolean): PublishedTool => ({
 
 const chatToolDefs = (shown: boolean, ephemeral: boolean): ToolDef[] => (shown ? CHAT_TOOL_DEFS : []).filter((def) => !ephemeral || PRIVATE_CHAT_TOOLS.has(def.name));
 
-const sessionToolDefs = (sessions: boolean, notes: boolean): ToolDef[] => [...(sessions ? [BROWSER_DEF, ...SESSION_TOOL_DEFS, ...WORKER_TOOL_DEFS] : []), ...(notes ? [NOTES_DEF] : [])];
+const sessionToolDefs = (sessions: boolean, notes: boolean): ToolDef[] => [...(sessions ? [BROWSER_DEF, PHONE_BROWSER_DEF, ...SESSION_TOOL_DEFS, ...WORKER_TOOL_DEFS] : []), ...(notes ? [NOTES_DEF] : [])];
 
 export const listedTools = (chat = false, computer?: ComputerMode, chatTools = false, ephemeral = false, sessions = false, notes = false): PublishedTool[] => [
   ...(chat && !ephemeral ? [published(VIDEO_TOOL, false)] : []),

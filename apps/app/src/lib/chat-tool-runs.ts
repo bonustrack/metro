@@ -79,6 +79,7 @@ const KINDS: Readonly<Record<string, StepKind>> = {
   mcp__metro__tool_search: LOOKED_UP,
   mcp__metro__skill: things('loaded', 'skill'),
   mcp__metro__browser: times('used the browser'),
+  mcp__metro__phone_browser: times('used the phone browser'),
   mcp__metro__chat_notes: times('used the shared notes'),
   mcp__metro__session_list: times('listed the chats'),
   [SESSION_READ]: things('read', 'other chat'),

@@ -6,9 +6,11 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Icon } from '../Icon.js';
 import { AUDIO_BAR, AudioBar } from '../discussions/AudioBar.js';
+import { PhoneBrowserBar, PhoneBrowserStage } from '../phone-browser/PhoneBrowserStage.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { useAudioTrack } from '../../lib/audio-stage.js';
 import { useOnline } from '../../lib/online.js';
+import { usePhoneCollapsed } from '../../lib/phone-browser.js';
 import { BANNER_VAR, WEB, webOnly } from '../../lib/style.js';
 
 const HEIGHT = 28;
@@ -35,29 +37,44 @@ function Banner({ top }: { top: number }): ReactNode {
   );
 }
 
+interface Bars {
+  offline: boolean;
+  audio: boolean;
+  phone: boolean;
+}
+
+const heightOf = ({ offline, audio, phone }: Bars): number => (offline ? HEIGHT : 0) + (audio ? AUDIO_BAR : 0) + (phone ? AUDIO_BAR : 0);
+
+function TopBars({ offline, audio, phone, top }: Bars & { top: number }): ReactNode {
+  return (
+    <View style={STICKY}>
+      {offline ? <Banner top={top} /> : null}
+      {audio ? <AudioBar top={offline ? 0 : top} /> : null}
+      {phone ? <PhoneBrowserBar top={offline || audio ? 0 : top} /> : null}
+    </View>
+  );
+}
+
 export function BannerFrame({ children }: { children: ReactNode }): ReactNode {
-  const offline = !useOnline();
   const insets = useSafeAreaInsets();
-  const audio = useAudioTrack() !== null;
-  const covered = offline || audio;
+  const bars = { offline: !useOnline(), audio: useAudioTrack() !== null, phone: usePhoneCollapsed() };
+  const height = heightOf(bars);
+  const covered = height > 0;
+  const under = heightOf({ ...bars, phone: false });
   const inner = useMemo(() => (covered ? { ...insets, top: 0 } : insets), [covered, insets]);
-  const space = covered ? (offline ? HEIGHT : 0) + (audio ? AUDIO_BAR : 0) + insets.top : 0;
+  const space = covered ? height + insets.top : 0;
   useLayoutEffect(() => {
     if (WEB) document.documentElement.style.setProperty(BANNER_VAR, `${String(space)}px`);
   }, [space]);
   return (
     <>
-      {covered ? (
-        <View style={STICKY}>
-          {offline ? <Banner top={insets.top} /> : null}
-          {audio ? <AudioBar top={offline ? 0 : insets.top} /> : null}
-        </View>
-      ) : null}
+      {covered ? <TopBars {...bars} top={insets.top} /> : null}
       <BannerSpace.Provider value={space}>
         <SafeAreaInsetsContext.Provider value={inner}>
           <View style={styles.fill}>{children}</View>
         </SafeAreaInsetsContext.Provider>
       </BannerSpace.Provider>
+      <PhoneBrowserStage top={under > 0 ? under + insets.top : 0} />
     </>
   );
 }

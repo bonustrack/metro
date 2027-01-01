@@ -2486,6 +2486,58 @@ daemon (where it sends its signed requests), plus `METRO_AUTH_BASE` for the sign
   including redirected requests and subresources, and connects to the checked public IP. Downloads
   and file pickers are disabled. Keep Chromium sandboxing and the box's network isolation enabled.
 
+## Phone browser (2026-12-31)
+
+- `phone_browser` drives a browser in the Metro phone app, with the person's own signed-in
+  sessions, and behaves like Claude's Chrome extension. It is a tool of its own, apart from
+  `browser`, so its permission is set apart. The actions and their fields are one table
+  (`SHAPES` in `@metro-labs/core/phone-browser`), read by the daemon and again by the phone.
+- **The connection.** The person opens Phone browser in the chat's menu. The app exchanges its
+  bearer and a `view` chat ticket at `POST /api/chat/phone-browser/tickets` for a one-use path, good
+  for 30 seconds, and opens `ws /api/chat/phone-browser/<ticket>` to the box. A watch or guest
+  ticket is refused. One phone per chat, the newest wins. `browser/phones.ts` sends one command at a
+  time with an id. The phone says it is busy every 10 seconds, so 30 quiet seconds or six minutes in
+  all end the call. A phone that leaves fails the call at once, with what to ask the person.
+- **Whose phone.** A call drives only the phone of the one member the turn works for. Write access
+  is asked again before every call and every 15 seconds. Never a guest, another member's phone, a
+  temporary private chat or a chat outside Metro.
+- **The rules hold on the phone** (`packages/client/src/phone`), whatever the box sends. The host is
+  checked before every step and again before an answer leaves. A new host asks Allow once, Always
+  allow on this site, Read only or Don't allow. Always is kept on the phone per account and agent,
+  under Sites in the browser's menu. During Take over or a question nothing runs and nothing is
+  read. Only `http` and `https` on the usual ports and public hosts load (`core/public-host`, also
+  behind `egress.ts`). App links, downloads, camera, microphone and location are refused. A name that
+  resolves to a private address is not detected.
+- **Secrets.** The agent never reads or fills password, one-time-code and card fields, and they are
+  covered in a screenshot. So are frames that look like payment or sign-in, which it cannot tap
+  either. The fields are recognised by type, `autocomplete`, name and label, in a few languages.
+- **Final steps.** A button whose label says buy, pay, send, publish or delete, or a submit in a form
+  with card fields, asks on the phone even on an allowed site. This is a best effort, not a
+  guarantee: labels and languages vary.
+- **The page driver** (`phone/page/*`, bundled into `page-script.ts` by
+  `bun scripts/page-script.ts` in `packages/client`; a test fails when the bundle is stale). It
+  shares its world with the page, which can forge its answers, so an answer reaches only the tool
+  result, bounded and marked as untrusted. It reads open shadow roots, never another site's frame or
+  a closed root, and the snapshot says so. After each step it waits for the page to settle and
+  answers with what changed, so the agent needs no second call. After a tap it also waits for the
+  click: Android holds it back on a page that zooms, after the page already showed the press.
+- **Pictures and taps** (`apps/app/modules/phone-page`, a local Expo module). On Android a
+  screenshot is `PixelCopy` of the WebView's own rectangle when it is wholly visible with nothing
+  over it, else `WebView.draw()`; a page with drawn content (canvas, video) is brought into full view
+  first. `react-native-view-shot` always draws the view, so it misses such content. A blank picture is
+  an error, never an answer. The JPEG is bounded on the phone and checked again on the box. Taps and
+  drags are Android touches, which sites trust; iOS uses the page script. A screenshot's id carries
+  its tab, page, scroll and size, and its coordinates are refused once one of them changed.
+- **Tabs.** Four at most. A hidden tab sleeps when memory is short and loads again when used.
+- **On screen.** The page has a green border while the agent has control, a mark where it taps, the
+  step in a few words, and Take over and Stop always in reach. Collapsed, it is a bar over every page
+  of the app. The phone stays awake while connected. Leaving the app closes the connection, and
+  coming back reconnects to the same pages. Cookies stay until Clear browsing data.
+- The entry shows only in a phone build that holds the module, on Android 8 or later, with a box at
+  `0.1.0-beta.449` or later (`PHONE_BROWSER_SINCE`). The web has none of it (`*.web.ts` files).
+- Left out on purpose: running JavaScript (it could read session data and go around the phone's
+  checks), console and network logs, file upload by the agent, recordings.
+
 ## Video jobs
 
 Claude, Codex and agy use `generate_video` through the same chat MCP session. Only the request fingerprint is shown as the tool input in the chat record. The asker's approval card shows the prompt, options, price and frame paths. With a `video` picker it matches `video.request` to the original fingerprint so the same card survives a change. A pick asks the box for a new price without answering. When the model does not support the requested duration, resolution or audio, the card shows the closest settings it supports with their price, and only those can run. The agent repeats its original call, and the box reports the model it actually queued, and says that the person chose it on the card when it is not the one the agent asked for, with any settings that changed. Once approved, the tool queues the job and returns without waiting for generation. The daemon reads frames as the agent, streams the MP4 to `~/videos/video-<id>.mp4` as the agent and sends a signed follow-up to the original chat. It uses `ChatFiles.share` up to 64 MB. Larger files stay on disk with a note in chat. Failures use the same follow-up, without provider text. A submit refused on its first attempt created no job, so the follow-up says that nothing was charged. After an earlier attempt without a receipt, or once the recovery window has closed, the outcome is unknown, so it warns of a possible charge and says to check the activity on OpenRouter first.

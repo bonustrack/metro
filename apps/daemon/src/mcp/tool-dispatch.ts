@@ -25,6 +25,7 @@ import { VIDEO_TOOL } from './video-schema.js';
 import { generateVideo } from './video-tool.js';
 import { CHAT_TOOLS, PRIVATE_CHAT_TOOLS, runChatTool } from './chat-tools.js';
 import { BROWSER_DEF, runBrowserTool } from './browser-tool.js';
+import { PHONE_BROWSER_DEF, runPhoneBrowserTool } from './phone-browser-tool.js';
 import { NOTES_DEF, runNotesTool, sharesNotes } from './notes-tool.js';
 import { runSessionTool, SESSION_TOOLS } from './session-tools.js';
 import { runWorkerTool, WORKER_TOOLS } from './worker-tools.js';
@@ -127,17 +128,20 @@ const chatToolHandler = (req: CallRequest, hooks: ToolHooks): Promise<ToolResult
   return runChatTool(req.params.name, req.params.arguments ?? {}, hooks.stream);
 };
 
+const BROWSER_TOOLS = new Map([[BROWSER_DEF.name, runBrowserTool], [PHONE_BROWSER_DEF.name, runPhoneBrowserTool]]);
+
 async function sessionToolHandler(req: CallRequest, hooks: ToolHooks): Promise<ComputerResult> {
   const { name, arguments: args = {} } = req.params;
   if (hooks.chat !== true || hooks.stream === undefined || hooks.ephemeral === true) return errResult(`unknown tool: ${name}`);
   settlePromptsFor(name, args);
   if (name === NOTES_DEF.name) return runNotesTool(args, hooks.stream);
   const users = await callAskers(req.params._meta, hooks.stream);
-  if (name === BROWSER_DEF.name) return runBrowserTool(args, hooks.stream, users);
+  const browser = BROWSER_TOOLS.get(name);
+  if (browser !== undefined) return browser(args, hooks.stream, users);
   return (WORKER_TOOLS.has(name) ? runWorkerTool : runSessionTool)(name, args, hooks.stream, users);
 }
 
-const isSessionTool = (name: string): boolean => name === BROWSER_DEF.name || name === NOTES_DEF.name || SESSION_TOOLS.has(name) || WORKER_TOOLS.has(name);
+const isSessionTool = (name: string): boolean => BROWSER_TOOLS.has(name) || name === NOTES_DEF.name || SESSION_TOOLS.has(name) || WORKER_TOOLS.has(name);
 
 const TOOL_LIST_CHANGED = 'notifications/tools/list_changed';
 

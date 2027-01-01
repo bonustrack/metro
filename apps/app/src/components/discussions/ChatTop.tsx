@@ -67,6 +67,7 @@ interface TopBarProps extends SideToggle {
   chat: Chat;
   worker: boolean;
   onSearch?: () => void;
+  onPhoneBrowser?: () => void;
 }
 
 export function ChatsBack(): ReactNode {
@@ -164,11 +165,11 @@ export function ChatBar({ title, sideOpen, onSide, children }: SideToggle & { ti
   return <TopFrame title={title} action={actions} />;
 }
 
-export function TopBar({ chat, worker, onSearch, ...side }: TopBarProps): ReactNode {
+export function TopBar({ chat, worker, onSearch, onPhoneBrowser, ...side }: TopBarProps): ReactNode {
   const edit = useRenameEdit();
   return (
     <ChatBar title={worker ? <WorkerHead chat={chat.id} /> : <ChatHead chat={chat} edit={edit} />} {...side}>
-      <ChatMenu chat={chat} onSearch={onSearch} onRename={() => { edit.set(titleOf(chat)); }} />
+      <ChatMenu chat={chat} onSearch={onSearch} onPhoneBrowser={onPhoneBrowser} onRename={() => { edit.set(titleOf(chat)); }} />
     </ChatBar>
   );
 }

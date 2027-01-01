@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { webPage } from '@metro-labs/core/public-host';
 import { Browsers } from '../src/browser/browsers.ts';
-import { publicAddress, webPage } from '../src/browser/egress.ts';
+import { publicAddress } from '../src/browser/egress.ts';
 import type { Point } from '../src/browser/in-page.ts';
 import { control, type Page } from '../src/browser/page.ts';
 import { Tab, type BrowserSession } from '../src/browser/session.ts';
