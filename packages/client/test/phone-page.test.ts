@@ -159,7 +159,7 @@ describe.skipIf(!hasChromium)('the page script in Chromium', () => {
     await open('/long');
     const shot = await call('measure', { marks: false });
     expect(await call('targetAt', { x: 200, y: 300, shot })).toMatchObject({ frame: false });
-    await call('scroll', { direction: 'down' });
+    await act(call('scroll', { direction: 'down' }));
     await expect(call('targetAt', { x: 200, y: 300, shot })).rejects.toThrow('Take a new one');
   });
 

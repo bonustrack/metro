@@ -113,7 +113,10 @@ function stateFor(nonce: string): PageState {
   return state;
 }
 
-const call = async <K extends keyof PageCalls>(state: PageState, method: K, args: PageCalls[K]['args']): Promise<unknown> => CALLS[method](state, args);
+const call = async <K extends keyof PageCalls>(state: PageState, method: K, args: PageCalls[K]['args']): Promise<unknown> => {
+  while (document.readyState === 'loading' && document.querySelector('body') === null) await pause(20);
+  return CALLS[method](state, args);
+};
 
 declare const phoneRequest: PageRequest;
 
