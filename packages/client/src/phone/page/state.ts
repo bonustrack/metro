@@ -13,6 +13,8 @@ export interface PageState {
   changedAt: number;
   busy: number;
   trusted: number;
+  pressed: number;
+  lifted: number;
   leaving: number;
   scrolled: WeakMap<Node, number>;
   scrolledAt: number;
@@ -28,7 +30,7 @@ export function newState(note: (kind: string, text: string) => void): PageState 
   const watched = new WeakSet<Node>();
   const state: PageState = {
     doc: Math.random().toString(36).slice(2, 12), refs: new WeakMap(), byRef: new Map(), next: 1, seen: new WeakMap(), root: null, focused: null, path: '',
-    actedAt: 0, changedAt: 0, busy: 0, trusted: 0, leaving: 0, scrolled: new WeakMap(), scrolledAt: 0, lookedAt: 0, shown: '',
+    actedAt: 0, changedAt: 0, busy: 0, trusted: 0, pressed: 0, lifted: 0, leaving: 0, scrolled: new WeakMap(), scrolledAt: 0, lookedAt: 0, shown: '',
     watch: (root) => {
       if (watched.has(root)) return;
       watched.add(root);
@@ -37,7 +39,13 @@ export function newState(note: (kind: string, text: string) => void): PageState 
     },
   };
   state.watch(document);
-  for (const type of ['pointerdown', 'click']) window.addEventListener(type, (event) => { if (event.isTrusted) state.trusted = performance.now(); }, true);
+  for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click'] as const) window.addEventListener(type, ({ isTrusted }) => {
+    if (!isTrusted) return;
+    const now = performance.now();
+    if (type === 'pointerdown') Object.assign(state, { trusted: now, pressed: now, lifted: 0 });
+    else if (type === 'pointerup') state.lifted = now;
+    else Object.assign(state, { trusted: type === 'click' ? now : state.trusted, pressed: 0 });
+  }, true);
   window.addEventListener('beforeunload', () => { state.leaving = performance.now(); });
   window.addEventListener('pageshow', ({ persisted }) => { if (persisted) Object.assign(state, { leaving: 0, path: '' }); });
   for (const kind of ['alert', 'confirm', 'prompt'] as const) {

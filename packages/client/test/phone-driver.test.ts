@@ -171,6 +171,13 @@ describe.skipIf(!hasChromium)('the phone browser on real pages', () => {
     expect(await ok({ action: 'snapshot' })).toContain('blocked a download');
   });
 
+  test('a click that comes late is in the answer, and a touch without a click still ends', async () => {
+    rig.late = 800;
+    const text = await open('/press');
+    expect(await ok({ action: 'click', ref: refOf(text, 'Save') })).toContain('Saved');
+    expect(await ok({ action: 'click', ref: refOf(text, 'Pad') })).toContain('Padded');
+  });
+
   test('wait for text, long press, scroll and find answer in one call each', async () => {
     const text = await open('/slow');
     expect(await ok({ action: 'press', ref: refOf(text, 'Load') })).toContain('Long-pressed');

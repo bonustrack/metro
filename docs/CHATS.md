@@ -2519,7 +2519,8 @@ daemon (where it sends its signed requests), plus `METRO_AUTH_BASE` for the sign
   shares its world with the page, which can forge its answers, so an answer reaches only the tool
   result, bounded and marked as untrusted. It reads open shadow roots, never another site's frame or
   a closed root, and the snapshot says so. After each step it waits for the page to settle and
-  answers with what changed, so the agent needs no second call.
+  answers with what changed, so the agent needs no second call. After a tap it also waits for the
+  click: Android holds it back on a page that zooms, after the page already showed the press.
 - **Pictures and taps** (`apps/app/modules/phone-page`, a local Expo module). On Android a
   screenshot is `PixelCopy` of the WebView's own rectangle when it is wholly visible with nothing
   over it, else `WebView.draw()`; a page with drawn content (canvas, video) is brought into full view

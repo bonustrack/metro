@@ -4,6 +4,7 @@ import type { PageState } from './state.js';
 
 const FULL_MAX = 10_000;
 const DIFF_MAX = 4_000;
+const CLICK_MAX = 500;
 const LOADERS = '[aria-busy=true],[role=progressbar],[class*=spinner i],[class*=skeleton i],[class*=loader i],[class*=loading i]';
 
 export const pause = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -18,10 +19,13 @@ export function acting(state: PageState): void {
   state.busy = loaders();
 }
 
+const clicking = ({ pressed, lifted, actedAt }: PageState): boolean => pressed > actedAt && (lifted === 0 || performance.now() - lifted < CLICK_MAX);
+
 const waits = (state: PageState): number => {
   if (state.leaving > state.actedAt || document.readyState === 'loading') return 8000;
   if (document.readyState !== 'complete') return 4000;
-  return loaders() > state.busy ? 5000 : 0;
+  if (loaders() > state.busy) return 5000;
+  return clicking(state) ? 4000 : 0;
 };
 
 export async function settle(state: PageState, idle: number): Promise<void> {
@@ -31,8 +35,9 @@ export async function settle(state: PageState, idle: number): Promise<void> {
     const now = performance.now();
     const busy = waits(state);
     const changed = state.changedAt > state.actedAt;
-    if (now - from > (busy || 2500)) return;
-    if (busy === 0 && (changed ? now - state.changedAt > 250 : now - from >= idle)) return;
+    const since = Math.max(from, state.trusted);
+    if (now - since > (busy || 2500)) return;
+    if (busy === 0 && (changed ? now - Math.max(state.changedAt, state.trusted) > 250 : now - since >= idle)) return;
   }
 }
 

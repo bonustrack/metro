@@ -15,6 +15,7 @@ export class PhoneRig {
   choose: (prompt: Prompt) => SiteChoice | null = () => 'once';
   touches = true;
   blank = false;
+  late = 0;
   stored = '[]';
   private readonly pages = new Map<string, Promise<Page>>();
   private readonly visits = new Map<string, number>();
@@ -39,7 +40,7 @@ export class PhoneRig {
         await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at[0] });
         for (const touchPoints of at.slice(1)) await page.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints });
         await Bun.sleep(Math.max(40, holdMs));
-        page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }).catch(() => undefined);
+        Bun.sleep(this.late).then(() => page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })).catch(() => undefined);
         await Bun.sleep(20);
         return true;
       },
