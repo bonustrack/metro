@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Platform, StyleSheet, View, type ViewProps } from 'react-native';
+import { BackHandler, KeyboardAvoidingView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
@@ -9,6 +9,7 @@ import { PHONE_PAD } from '../ui/sizes.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { clearPhoneData, reopenPhoneBrowser, showPhoneBrowser, usePhoneView, type PhoneSession, type PhoneStage } from '../../lib/phone-browser.js';
 import { usePhoneFollow } from '../../lib/phone-follow.js';
+import { UNREACHED } from '../../lib/style.js';
 import { phoneMood } from '../../lib/phone-state.js';
 import { PhoneHeader } from './PhoneHeader.js';
 import { PhonePages } from './PhonePages.js';
@@ -16,10 +17,8 @@ import { PhoneSites } from './PhoneSites.js';
 
 const styles = StyleSheet.create({
   stage: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  away: Platform.OS === 'android' ? {} : { opacity: 0.005 },
   fill: { flex: 1 },
 });
-const AWAY: ViewProps = { pointerEvents: 'none', accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' };
 
 function useBackButton({ phone }: PhoneSession, on: boolean, sites: boolean, setSites: (open: boolean) => void): void {
   useEffect(() => {
@@ -57,7 +56,7 @@ export function PhoneBrowser({ stage: { session, state, why, full }, top }: { st
   ];
   const frame = { top, paddingTop: top > 0 ? 0 : insets.top, paddingBottom: insets.bottom, backgroundColor: palette.bg };
   return (
-    <View {...(full ? null : AWAY)} style={StyleSheet.flatten([styles.stage, frame, full ? null : styles.away])}>
+    <View {...(full ? null : UNREACHED)} style={StyleSheet.flatten([styles.stage, frame])}>
       <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={top} enabled={full && view.control === 'person'} style={styles.fill}>
         <PhoneHeader session={session} view={view} mood={phoneMood(view, state)} menu={menu} />
         <View style={styles.fill}>

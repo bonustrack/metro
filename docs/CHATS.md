@@ -2529,8 +2529,10 @@ daemon (where it sends its signed requests), plus `METRO_AUTH_BASE` for the sign
   drags are Android touches, which sites trust; iOS uses the page script. A screenshot's id carries
   its tab, page, scroll and size, and its coordinates are refused once one of them changed.
 - **Tabs.** Four at most. A hidden tab sleeps when memory is short and loads again when used.
-- **On screen.** The page has a green border while the agent has control, a mark where it taps, the
-  step in a few words, and Take over and Stop always in reach. Collapsed, it is a bar over every page
+- **On screen.** The agent's cursor stays on the page while it has control, with the step in a few
+  words, and Take over and Stop always in reach. The person can type an address or a search in the
+  header, which takes control (`Phone.visit`). With no page open, the same field is on the page, with
+  the sites always allowed. Collapsed, it is a bar over every page
   of the app. The phone stays awake while connected. Leaving the app closes the connection, and
   coming back reconnects to the same pages. Cookies stay until Clear browsing data.
 - The entry shows only in a phone build that holds the module, on Android 8 or later, with a box at

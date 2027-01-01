@@ -1,4 +1,4 @@
-export const usePhoneCollapsed = (): boolean => false;
+export const usePhonePlace = (): 'none' | 'full' | 'bar' => 'none';
 
 export const phoneOpener = (): undefined => undefined;
 

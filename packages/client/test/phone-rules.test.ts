@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { consequence } from '../src/phone/guard.js';
-import { hostOf, mayLoad, shortUrl } from '../src/phone/rules.js';
+import { addressOf, hostOf, mayLoad, shortUrl } from '../src/phone/rules.js';
 import { checked, maskOf, pointIn, regionIn, sameBoxes, Shots, WHOLE } from '../src/phone/shots.js';
 import { Sites } from '../src/phone/sites.js';
 import { StepError, Turn } from '../src/phone/turn.js';
@@ -14,6 +14,12 @@ describe('which addresses the phone opens', () => {
     for (const url of ['https://a:b@example.com/', 'http://localhost/', 'http://10.1.2.3/', 'http://[::1]/', 'http://192.168.1.1/', 'http://box.local/', 'https://example.com:8443/', 'intent://x#Intent;end', 'tel:123', 'file:///etc/passwd', 'javascript:alert(1)', 'data:text/html,hi']) expect(mayLoad(url, true)).toBe(false);
     expect(mayLoad('data:text/html,hi', false)).toBe(true);
     expect(mayLoad('http://127.0.0.1/', false)).toBe(false);
+  });
+
+  test('what the person types is an address or a search', () => {
+    expect(addressOf(' example.com/a?b=1 ')).toBe('https://example.com/a?b=1');
+    expect(addressOf('http://example.com')).toBe('http://example.com');
+    for (const text of ['watering can', 'phuket', '3.5', 'localhost', 'javascript:alert(1)']) expect(addressOf(text)).toBe(`https://www.google.com/search?q=${encodeURIComponent(text)}`);
   });
 
   test('an address shown to the agent hides what may sign someone in', () => {

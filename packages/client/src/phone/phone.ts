@@ -1,7 +1,7 @@
 import type { PhoneCommand } from '@metro-labs/core/phone-browser';
 import type { DrivenPhone, PhoneCursor, PhoneIo, Prompt } from './driven.js';
 import { Driver } from './driver.js';
-import { hostOf, mayLoad, shortUrl } from './rules.js';
+import { addressOf, hostOf, mayLoad, shortUrl } from './rules.js';
 import { Shots } from './shots.js';
 import type { SiteChoice, Sites } from './sites.js';
 import { Tab } from './tab.js';
@@ -113,6 +113,15 @@ export class Phone implements DrivenPhone {
     for (const tab of this.tabs) tab.fresh = true;
     this.shots.clear();
     this.show({ control: 'person', prompt: null });
+  }
+
+  visit(text: string): void {
+    if (text.trim() === '') return;
+    if (this.view.control !== 'person') this.takeOver();
+    const url = addressOf(text);
+    const tab = this.active ?? this.add();
+    if (mayLoad(url, true)) tab.load(url).catch(() => undefined);
+    else this.failed(tab.id, url, 'only public web pages open here');
   }
 
   giveBack(): void {

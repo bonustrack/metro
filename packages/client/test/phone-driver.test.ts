@@ -146,6 +146,18 @@ describe.skipIf(!hasChromium)('the phone browser on real pages', () => {
     expect(after).toContain('Signed in');
   });
 
+  test('an address the person types takes control and opens in the same tab', async () => {
+    await open('/shop');
+    rig.phone.visit(`${SHOP}/order`);
+    expect(rig.phone.view.control).toBe('person');
+    await rig.phone.active?.ready;
+    expect(await no({ action: 'snapshot' })).toContain('tap Give back');
+    rig.phone.giveBack();
+    expect(await ok({ action: 'snapshot' })).toContain('/order');
+    rig.phone.visit('http://192.168.1.1/');
+    expect(rig.phone.view.tabs).toMatchObject([{ error: 'The page could not be loaded: only public web pages open here.' }]);
+  });
+
   test('a new tab opens beside the page, tabs are capped and refs stay with their tab', async () => {
     const text = await open('/tabs');
     const next = await ok({ action: 'click', ref: refOf(text, 'New tab') });

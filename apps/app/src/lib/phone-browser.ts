@@ -55,7 +55,10 @@ export const usePhoneFilming = filming.use;
 
 export const usePhoneStage = stage.use;
 
-export const usePhoneCollapsed = (): boolean => stage.use()?.full === false;
+export const usePhonePlace = (): 'none' | 'full' | 'bar' => {
+  const now = stage.use();
+  return now === null ? 'none' : now.full ? 'full' : 'bar';
+};
 
 export function usePhoneView({ phone }: PhoneSession): PhoneView {
   const read = (): PhoneView => phone.view;
