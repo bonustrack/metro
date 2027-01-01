@@ -79,7 +79,7 @@ async function chatState(s: Saving, chat: string): Promise<ChatState> {
   const known = s.chats.get(chat);
   if (known !== undefined) return known;
   const found = await chatOf(s.db, s.identity.owner, chat);
-  const state: ChatState = found === null ? 'gone' : found.agent === s.identity.agent ? 'own' : 'other';
+  const state: ChatState = found === null ? 'gone' : found.agents.includes(s.identity.agent) ? 'own' : 'other';
   s.chats.set(chat, state);
   return state;
 }

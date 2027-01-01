@@ -1,3 +1,4 @@
+import type { ChatAgentsEvent } from '@metro-labs/core/chat-agents';
 import { startsWorker } from '@metro-labs/core/chat-workers';
 import { approvalFields } from '@metro-labs/core/approval-fields';
 import { WORKER_ID_RE, type ApprovalPart, type ApprovalState, type ChatPart, type ToolPart } from '@metro-labs/core/chat';
@@ -209,6 +210,8 @@ function sharedClause(event: { shared: 'private' | 'organization'; access?: 'rea
   return event.access === 'read' ? 'let everyone in the organization read the chat' : 'opened the chat to everyone in the organization';
 }
 
+const agentClauses = (event: ChatAgentsEvent): string[] => (event.kind === 'stopped' ? ['stopped every agent'] : [...clause('added', namesWords(event.added)), ...clause('removed', namesWords(event.removed))]);
+
 function eventClauses(event: NonNullable<ChatMessage['event']>, people: readonly ChatPerson[], me: string | null): string[] {
   const named = (ids: readonly string[]): string => namedPeople(ids, people, me);
   if (event.kind === 'renamed') return [`renamed the chat to “${event.title}”`];
@@ -218,7 +221,7 @@ function eventClauses(event: NonNullable<ChatMessage['event']>, people: readonly
   if (event.kind === 'public') return [PUBLIC_WORDS[event.on ? 'on' : 'off']];
   if (event.kind === 'access') return [...clause('set', named(event.readers), ' to read only'), ...clause('let', named(event.writers), ' write')];
   if (event.kind === 'roles') return [...clause('let', roleNames(event.writers), ' write'), ...clause('let', roleNames(event.readers), ' read'), ...clause('removed', roleNames(event.removed))];
-  return [sharedClause(event)];
+  return event.kind === 'shared' ? [sharedClause(event)] : agentClauses(event);
 }
 
 export function eventWords(event: ChatMessage['event'], people: readonly ChatPerson[], me: string | null): string {

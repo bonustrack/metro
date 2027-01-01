@@ -9,11 +9,16 @@ import type { ChatsDeps } from './read.js';
 
 export type AgentChatsDeps = ChatsDeps & AgentRequestDeps;
 
+export async function chatServedBy(db: Database, identity: AgentKeyRow, chat: string): Promise<ChatRow | null> {
+  const found = await chatOf(db, identity.owner, chat);
+  return found?.agents.includes(identity.agent) === true ? found : null;
+}
+
 export async function agentChat(db: Database, identity: AgentKeyRow, body: unknown): Promise<{ chat: ChatRow; input: Record<string, unknown> }> {
   const input = isRecord(body) ? body : {};
   const chatId = parseId(input.chat);
   if (chatId === null) throw new ApiError('chat is required', 400);
-  const found = await chatOf(db, identity.owner, chatId);
-  if (found?.agent !== identity.agent) throw new ApiError('no such chat for this agent', 404);
-  return { chat: found, input };
+  const chat = await chatServedBy(db, identity, chatId);
+  if (chat === null) throw new ApiError('no such chat for this agent', 404);
+  return { chat, input };
 }

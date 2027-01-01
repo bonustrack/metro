@@ -77,25 +77,25 @@ export async function callUses(db: Database, owner: string, agent: string, ids: 
     .where(and(inArray(modelCalls.id, [...ids]), eq(modelCalls.owner, owner), eq(modelCalls.agent, agent), isNull(modelCalls.chat)));
 }
 
-export async function chatModels(db: Database, owner: string, agent: string, chat: string): Promise<ChatModelRow[]> {
+export async function chatModels(db: Database, owner: string, agents: readonly string[], chat: string): Promise<ChatModelRow[]> {
   const calls = sql<number>`count(*)`.mapWith(Number);
   const tokens = sql<number>`coalesce(sum(${CALL_TOKENS}), 0)`.mapWith(Number);
   const micros = sql<number>`coalesce(sum(${modelCalls.costMicros}), 0)`.mapWith(Number);
   return db
     .select({ worker: modelCalls.worker, parent: sql<string | null>`max(${modelCalls.parent})`, connection: modelCalls.connection, provider: modelCalls.provider, model: modelCalls.model, calls, tokens, micros })
     .from(modelCalls)
-    .where(and(eq(modelCalls.owner, owner), eq(modelCalls.chat, chat), eq(modelCalls.agent, agent), eq(modelCalls.outcome, 'ok')))
+    .where(and(eq(modelCalls.owner, owner), eq(modelCalls.chat, chat), inArray(modelCalls.agent, [...agents]), eq(modelCalls.outcome, 'ok')))
     .groupBy(modelCalls.worker, modelCalls.connection, modelCalls.provider, modelCalls.model)
     .orderBy(desc(calls), modelCalls.model, modelCalls.provider, modelCalls.connection, sql`${modelCalls.worker} nulls first`)
     .limit(CHAT_MODEL_ROWS);
 }
 
-export async function chatSpend(db: Database, owner: string, agent: string, chat: string): Promise<ChatSpendRow[]> {
+export async function chatSpend(db: Database, owner: string, agents: readonly string[], chat: string): Promise<ChatSpendRow[]> {
   const micros = sql<number>`coalesce(sum(${modelCalls.costMicros}), 0)`.mapWith(Number);
   const rows = await db
     .select({ worker: modelCalls.worker, parent: sql<string | null>`max(${modelCalls.parent})`, micros })
     .from(modelCalls)
-    .where(and(eq(modelCalls.owner, owner), eq(modelCalls.chat, chat), eq(modelCalls.agent, agent)))
+    .where(and(eq(modelCalls.owner, owner), eq(modelCalls.chat, chat), inArray(modelCalls.agent, [...agents])))
     .groupBy(modelCalls.worker)
     .orderBy(desc(micros))
     .limit(CHAT_SPEND_ROWS);

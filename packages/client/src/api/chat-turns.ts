@@ -72,7 +72,7 @@ export async function pollTurn(host: string, turn: string, ticket: string, after
 }
 
 export const CHAT_BROWSER_SINCE = '0.1.0-beta.439';
-export const PHONE_BROWSER_SINCE = '0.1.0-beta.448';
+export const PHONE_BROWSER_SINCE = '0.1.0-beta.449';
 export const CHAT_STREAM_SINCE = '0.1.0-beta.390';
 
 const STREAM_IDLE_MS = 40_000;

@@ -16,7 +16,7 @@ import type { Database } from '../db/client.js';
 import { reachIn } from '../db/chat-seats.js';
 import { chatOf, type ChatRow } from '../db/chats.js';
 import { memberAccess } from '../chats/model.js';
-import { agentInOrganization, chatSessionOf, dropSession, listedSessions, storedChunks, workersOf } from '../db/agent-sessions.js';
+import { agentInOrganization, chatSessionPaths, dropSession, listedSessions, storedChunks, workersOf } from '../db/agent-sessions.js';
 import { notSetUp } from './files.js';
 
 const SESSION = '([A-Za-z0-9-]{8,64})';
@@ -146,10 +146,11 @@ async function chatWorker(deps: SessionPagesDeps, caller: Caller, [rawChat = '',
   const chat = await readableChat(db, caller, rawChat);
   const own = await chatWorkerSteps(db, keyOf(deps), chat, id);
   if (own !== null) return { parts: own };
-  const session = await chatSessionOf(db, chat.id);
-  const row = session === null ? null : await sessionFileAt(db, chat.agent, `${session}/subagents/agent-${id}.jsonl`);
-  if (row?.owner !== caller.owner || row.deletedAt !== null || row.chat !== chat.id) throw noChatWorker();
-  return workerAnswer({ db, key: keyOf(deps), agent: chat.agent, row });
+  for (const { agent, session } of await chatSessionPaths(db, chat.id)) {
+    const row = await sessionFileAt(db, agent, `${session}/subagents/agent-${id}.jsonl`);
+    if (row?.owner === caller.owner && row.deletedAt === null && row.chat === chat.id) return workerAnswer({ db, key: keyOf(deps), agent, row });
+  }
+  throw noChatWorker();
 }
 
 async function remove(deps: SessionPagesDeps, caller: Caller, [agent = '', session = '']: string[]): Promise<Record<string, unknown>> {

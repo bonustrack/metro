@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { chatModelOf, isChatEffort, type ChatSender } from '@metro-labs/core/chat';
+import { chatAsidesOf } from '@metro-labs/core/chat-mentions';
 import type { SessionMessage } from '@metro-labs/core/chat-sessions';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
@@ -49,6 +50,7 @@ function inputOf(raw: unknown): TurnInput | null {
     from,
     files: listOf(raw.files, isFile),
     missing: listOf(raw.missing, isMissing),
+    asides: chatAsidesOf(raw.asides),
     effort: isChatEffort(raw.effort) ? raw.effort : null,
     model: chatModelOf(raw.model),
     ...viaOf(raw.via),

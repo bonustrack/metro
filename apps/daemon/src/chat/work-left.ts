@@ -1,6 +1,6 @@
 import { GAVE_UP, GoOn } from './go-on.js';
 import type { ChatProcess } from './process.js';
-import type { TurnInput } from './queue.js';
+import type { RunTurn, TurnInput } from './queue.js';
 import type { ChatRunnerDeps } from './runner-deps.js';
 import { notePost, type Turn } from './turn.js';
 import { Unfinished } from './unfinished.js';
@@ -40,6 +40,15 @@ export class WorkLeft {
     this.deps.pool?.().follow(input);
   }
 
+  heard(input: RunTurn): void {
+    this.deps.pool?.().follow({ ...input, id: input.run.after });
+  }
+
+  private ran({ chat, author, from, run }: RunTurn): void {
+    this.left.took({ id: run.after, chat, author, from, prompt: '' });
+    this.left.answered(chat, [run.after]);
+  }
+
   working(chat: string, busy: boolean): void {
     if (busy) this.left.working(chat);
   }
@@ -66,8 +75,12 @@ export class WorkLeft {
     if (!this.goOn.waits(chat)) this.left.drop(chat);
   }
 
-  ended(proc: ChatProcess, turn: Turn, cut: boolean): void {
-    if (!turn.asked) return;
+  ended(proc: ChatProcess, turn: Turn, cut: boolean, heard?: RunTurn): void {
+    if (heard !== undefined && !cut) this.ran(heard);
+    if (turn.asked && turn.kind !== 'run') this.answered(proc, turn, cut);
+  }
+
+  private answered(proc: ChatProcess, turn: Turn, cut: boolean): void {
     this.deps.pool?.().reported(turn.id, cut);
     const failed = turn.reply().state === 'error';
     if (proc.stopping === turn.id || (!cut && !failed)) this.left.answered(proc.chat, turn.covers);

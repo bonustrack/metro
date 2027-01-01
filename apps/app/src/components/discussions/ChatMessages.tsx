@@ -10,6 +10,7 @@ import { personName, type ChatMessage, type ChatPerson } from '@metro-labs/clien
 import { routeHash } from '@metro-labs/client/route';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { Icon } from '../Icon.js';
+import { AgentBox } from './AgentBox.js';
 import { AgentMark } from './AgentClosed.js';
 import { AnsweredLine } from './AnsweredLine.js';
 import { CopyMark } from '../CopyMark.js';
@@ -21,6 +22,8 @@ import { MessageFiles } from './ChatFiles.js';
 import { ReplyParts, type Answer } from './ChatParts.js';
 import { MessageMenu } from './MessageMenu.js';
 import type { AnsweredBy } from '../../lib/chat-answered.js';
+import type { Face } from '../../lib/chat-room.js';
+import type { ThreadRoom } from '../../lib/chat-channel-view.js';
 import { isOutgoing } from '../../lib/chat-outbox.js';
 import { answeredIds, dayBreaks, joinedNext, modelSwitches, replyWaits } from '../../lib/chat-order.js';
 import { shownText } from '../../lib/chat-link-text.js';
@@ -33,11 +36,7 @@ import { allSides } from '../ui/edges.js';
 import { AVATAR_SIZE, ICON_SIZE, MESSAGE_LINE } from '../ui/sizes.js';
 import { SHRINK } from '../../lib/style.js';
 
-export interface AgentFace {
-  name: string;
-  seed: string;
-  avatar: string | null;
-}
+export type AgentFace = Face;
 
 const SENDING_OPACITY = 0.5;
 
@@ -50,6 +49,7 @@ interface UserMessageProps {
   message: ChatMessage;
   author: ChatPerson | undefined;
   answered: boolean;
+  to: string | undefined;
 }
 
 function skillPage(href: string): string | null {
@@ -68,7 +68,11 @@ function MessageText({ message, codeBackground }: { message: ChatMessage; codeBa
   return <MarkdownBlock text={shown} size={FONT_SIZE.lg} lineHeight={MESSAGE_LINE} color={palette.link} linkImages codeBackground={codeBackground} resolveLink={skills.size === 0 ? undefined : skillPage} />;
 }
 
-function OwnMessage({ message, answered }: Omit<UserMessageProps, 'author'>): ReactNode {
+function ReplyLine({ to }: { to: string | undefined }): ReactNode {
+  return to === undefined ? null : <Text size="3xs" color="secondary" numberOfLines={1}>{`Replying to ${to}`}</Text>;
+}
+
+function OwnMessage({ message, answered, to }: Omit<UserMessageProps, 'author'>): ReactNode {
   const palette = useKitPalette();
   const sending = isOutgoing(message.id);
   return (
@@ -76,6 +80,7 @@ function OwnMessage({ message, answered }: Omit<UserMessageProps, 'author'>): Re
       <Column radius="lg" gap={8} padding={{ x: 16, y: 10 }} background={palette.border} style={sending ? styles.sending : undefined}>
         <Column gap={2}>
           <Text size="3xs" color="secondary">{sending ? 'Sending' : timeOf(message.at)}</Text>
+          <ReplyLine to={to} />
           <MessageText message={message} codeBackground={palette.bg} />
         </Column>
         <MessageFiles message={message.id} files={message.files} settled={answered} />
@@ -84,7 +89,7 @@ function OwnMessage({ message, answered }: Omit<UserMessageProps, 'author'>): Re
   );
 }
 
-function UserMessage({ message, author, answered }: UserMessageProps): ReactNode {
+function UserMessage({ message, author, answered, to }: UserMessageProps): ReactNode {
   const sending = isOutgoing(message.id);
   return (
     <MessageMenu message={message.id} text={message.text}>
@@ -95,6 +100,7 @@ function UserMessage({ message, author, answered }: UserMessageProps): ReactNode
             <Text size="sm" fontWeight="semibold" numberOfLines={1}>{personName(author)}</Text>
             <Text size="3xs" color="secondary">{sending ? 'Sending' : timeOf(message.at)}</Text>
           </Row>
+          <ReplyLine to={to} />
           <MessageText message={message} />
           <MessageFiles message={message.id} files={message.files} settled={answered} />
         </Column>
@@ -203,6 +209,8 @@ interface RowProps {
   answered: boolean;
   answeredBy: AnsweredBy | undefined;
   waited: number | undefined;
+  box?: string;
+  to?: string;
   onAnswer: Answer;
 }
 
@@ -238,12 +246,15 @@ function ChatEvent({ message, people, me, agent }: Pick<RowProps, 'message' | 'p
   return <EventLine {...faceOf(message, people, agent)} time={timeOf(message.at)} words={eventWords(message.event, people, me)} />;
 }
 
-const MessageRow = memo(function MessageRow({ message, people, me, agent, answered, answeredBy, waited, onAnswer }: RowProps): ReactNode {
+const MessageRow = memo(function MessageRow({ message, people, me, agent, answered, answeredBy, waited, box, to, onAnswer }: RowProps): ReactNode {
   if (message.role === 'event') return <ChatEvent message={message} people={people} me={me} agent={agent} />;
-  if (message.role !== 'user') return <StoredReply message={message} agent={agent} answeredBy={answeredBy} waited={waited} onAnswer={onAnswer} />;
+  if (message.role !== 'user') {
+    const reply = <StoredReply message={message} agent={agent} answeredBy={answeredBy} waited={waited} onAnswer={onAnswer} />;
+    return box === undefined ? reply : <AgentBox agent={box}>{reply}</AgentBox>;
+  }
   if (message.via !== undefined) return <ViaMessage message={message} via={message.via} agent={agent} />;
-  if (isOwn(message, me)) return <OwnMessage message={message} answered={answered} />;
-  return <UserMessage message={message} author={personOf(people, message.author)} answered={answered} />;
+  if (isOwn(message, me)) return <OwnMessage message={message} answered={answered} to={to} />;
+  return <UserMessage message={message} author={personOf(people, message.author)} answered={answered} to={to} />;
 });
 
 interface ThreadProps {
@@ -252,6 +263,7 @@ interface ThreadProps {
   people: ChatPerson[];
   me: string | null;
   agent: AgentFace;
+  room?: ThreadRoom;
   live: ReactElement | null;
   liveAfter: string | null;
   now?: { after: string; row: ReactElement } | null;
@@ -277,7 +289,14 @@ const NOW_GAP = 8;
 
 const withNow = (row: ReactElement, now: ThreadProps['now'], id: string, key: string): ReactElement => (now?.after === id ? <Column key={key} gap={NOW_GAP}>{row}{now.row}</Column> : row);
 
-export function threadRows({ messages, keyOf, people, me, agent, live, liveAfter, now, onAnswer, providers, answeredBy }: ThreadProps): ReactElement[] {
+type RoomRow = Pick<RowProps, 'agent' | 'answered' | 'box' | 'to'>;
+
+function roomRow(message: ChatMessage, room: ThreadRoom): RoomRow {
+  const box = room.agentOf(message);
+  return { agent: room.face(box), answered: room.settled(message), box, to: room.to(message) };
+}
+
+export function threadRows({ messages, keyOf, people, me, agent, room, live, liveAfter, now, onAnswer, providers, answeredBy }: ThreadProps): ReactElement[] {
   const answered = answeredIds(messages);
   const shown = messages.filter((message) => !joinedNext(message));
   const breaks = dayBreaks(shown);
@@ -290,7 +309,8 @@ export function threadRows({ messages, keyOf, people, me, agent, live, liveAfter
     if (breaks.has(message.id)) rows.push(<DayLine key={`day:${key}`} at={message.at} />);
     const model = switches.get(message.id);
     if (model !== undefined) rows.push(<ModelSwitchLine key={`model:${key}`} from={model.from} to={model.to} providers={providers} author={faceOf(message, people, agent)} time={timeOf(message.at)} />);
-    rows.push(withNow(<MessageRow key={key} message={message} people={people} me={me} agent={agent} answered={answered.has(message.id)} answeredBy={answeredBy?.get(message.id)} waited={waits.get(message.id)} onAnswer={onAnswer} />, now, message.id, key));
+    const own: RoomRow = room === undefined ? { agent, answered: answered.has(message.id) } : roomRow(message, room);
+    rows.push(withNow(<MessageRow key={key} message={message} people={people} me={me} {...own} answeredBy={answeredBy?.get(message.id)} waited={waits.get(message.id)} onAnswer={onAnswer} />, now, message.id, key));
     if (live !== null && message.id === after) rows.push(live);
   }
   if (live !== null && after === null) rows.push(live);

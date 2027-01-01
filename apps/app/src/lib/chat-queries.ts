@@ -17,7 +17,7 @@ import { shownView } from './chat-board.js';
 import { fileInputOf, pairFiles, type PickedFile } from './chat-files.js';
 import { pinOrder } from './chat-groups.js';
 import { handSent } from './chat-handover.js';
-import { rememberSend } from './chat-sends.js';
+import { heldAs, rememberSend } from './chat-sends.js';
 import { holdFiles } from './chat-uploads.js';
 import { keepUnread, keptUnread, releaseUnread } from './kept-unread.js';
 import { useLivePoll } from './live-state.js';
@@ -310,9 +310,10 @@ export async function showSent(client: QueryClient, id: string, message: ChatMes
   refreshChat(client, id).catch(logError('chat refresh'));
 }
 
-export function holdSent(message: ChatMessage, ticket: string, text: string, picked: readonly PickedFile[], context: string | null = null): void {
-  holdFiles(message.id, pairFiles(message.files, picked));
-  rememberSend(message.id, ticket, text, message.files, context);
+export function holdSent(message: ChatMessage, ticket: string, text: string, picked: readonly PickedFile[], context: string | null = null, agent?: string): void {
+  const held = heldAs(message.id, agent);
+  holdFiles(message.id, pairFiles(message.files, picked), held);
+  rememberSend(held, ticket, text, message.files, context);
 }
 
 export async function sendChatMessage(client: QueryClient, host: string, id: string, text: string, picked: readonly PickedFile[] = [], model: SentModel | null = null): Promise<ChatMessage> {

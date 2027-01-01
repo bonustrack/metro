@@ -12,6 +12,11 @@ Owner's decisions, asked before the build:
 - **Any member can start a chat** with any agent that has a server. The person who started a chat,
   or an organization admin, renames, shares and deletes it.
 
+Since 2026-12-31 a chat can hold **any number of agents**. What this file says about "the agent" of a
+chat is then true of each one: its own session, turns, workers and kept process. The rules between them
+(who must answer, catch-up, pass, Stop all, budget, shared files and notes) are in
+`docs/MULTI-AGENT-CHANNELS.md`.
+
 ## The shape
 
 ```
@@ -56,8 +61,9 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   `metro-chat/v1`, additional data owner and `<chat>/<message>` or `<chat>/title`), so a value
   copied to another chat or organization does not open. Without the key every chat route answers
   503. Ids, times, roles and who wrote are kept in clear.
-- A chat is deleted with its agent (cascade) and when its agent moves to another organization
-  (`dropAgentChats` in the move's transaction, `chats_agent_idx`). Nothing is deleted by time.
+- A chat is deleted with its last agent, or when that agent moves to another organization
+  (`dropAgentChats` in the same transaction). With other agents in it, the chat stays and keeps what
+  the agent wrote. Nothing is deleted by time.
 - **Where a person reads a chat follows them to every device** (2026-12-16, Less: "it should be in
   sync across all devices"). `chat_reads.place` and `place_part` (`0062_chat_places`) hold the message
   at the top of that person's screen and how far into it the top edge is, in thousandths, or null at
@@ -1435,7 +1441,7 @@ networks.
   are added in the chat, from its sidebar or Share) and, on the right, the one Model and effort button with the chat's words and
   placeholder (`ChatControls` with `scope="new"`, given the home's own model and effort instead of a chat's). While the page loads a chat or the agents, the main pane shows one spinner in
   the middle of the screen, never skeleton rows. **A chat that loads already has its right sidebar** when the
-  person keeps it open on a wide screen (Less, 2026-12-13; `Opening` in `ChatPage.tsx`,
+  person keeps it open on a wide screen (Less, 2026-12-13; `ChatOpening.tsx`,
   `ChatSidebarSkeleton`): the same frame at the same width with the Members heading and placeholder
   rows, and the Project, Status, Priority and Labels headings with one placeholder line each only
   when the person shows empty sections (see Project, status and labels), so nothing moves when the
@@ -2147,12 +2153,12 @@ networks.
   start of the text or after a space, followed by a known name (letter case ignored, the longest
   name first), and then anything but a letter, a digit or `_`.
 - **api.metro.box decides who is mentioned, never the page** (`chats/mentions.ts`, `mentionable`):
-  the chat's agent (by the name of its row, so an agent with no name cannot be mentioned) and the
+  the chat's agents (by the name of the row, so an agent with no name cannot be mentioned) and the
   people who can see the chat (its starter and members, or every member of the organization when
   the chat is shared with it, 2,000 at most), never the writer. The mentions it found are kept in
   the sealed body as `mentions: [{id, name}]` (20 at most) and answered with the message.
-- **A message that starts with a mention of a person, and mentions the agent nowhere, is said to
-  that person: the agent does not answer it** (`isAside`). It is kept with `role = 'aside'`
+- **A message that starts with a mention of a person, and mentions no agent, is said to that
+  person: no agent answers it** (`isAside`). It is kept with `role = 'aside'`
   (`0060_chat_asides`), so everything that counts a person's message to the agent (the places
   waiting, the chat's `working` state, `markAnswered`, a new send ticket, the agent's reply) leaves
   it alone: Try again and a reply to it are 404. The first message of a new chat is never one. The
@@ -2258,7 +2264,7 @@ needed: a run is an ordinary chat turn, started the way the page starts one.
   (`no_server`). **The token is marked `use: run` and opens nothing else**
   (`RUN_TOKEN_USE` in `@metro-labs/http/user-token`): `verifyToken` and `bearerSession` refuse a
   token with a `use` claim unless the caller takes runs, so api.metro.box and every other service
-  refuse it; a box takes it only on `POST /api/chat/turns` (`startsTurn` in `routes/bearer.ts`),
+  refuse it; a box takes it only on `POST /api/chat/turns` and `/api/chat/live/stop` (`takesRuns` in `routes/bearer.ts`),
   and it always carries the role `member`. A server older than that check ignores the claim, so
   there the token is an ordinary member token for its 10 minutes. The call goes through the safe egress (https, public addresses only, 20 s).
   Plain http to `localhost:<port>` exists only behind `METRO_LOCAL_AGENTS=1`, for a local stack,
@@ -2527,7 +2533,7 @@ daemon (where it sends its signed requests), plus `METRO_AUTH_BASE` for the sign
   of the app. The phone stays awake while connected. Leaving the app closes the connection, and
   coming back reconnects to the same pages. Cookies stay until Clear browsing data.
 - The entry shows only in a phone build that holds the module, on Android 8 or later, with a box at
-  `0.1.0-beta.448` or later (`PHONE_BROWSER_SINCE`). The web has none of it (`*.web.ts` files).
+  `0.1.0-beta.449` or later (`PHONE_BROWSER_SINCE`). The web has none of it (`*.web.ts` files).
 - Left out on purpose: running JavaScript (it could read session data and go around the phone's
   checks), console and network logs, file upload by the agent, recordings.
 

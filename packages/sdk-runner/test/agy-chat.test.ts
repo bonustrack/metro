@@ -65,6 +65,11 @@ const SCRIPTS = {
     process.exit(3);
   },
   SILENT: async () => ({ stopReason: 'end_turn', usage }),
+  PASS: async () => {
+    chunk('[pa');
+    chunk('ss]');
+    return { stopReason: 'end_turn', usage };
+  },
 };
 const textOf = (prompt) => prompt.filter((b) => b.type === 'text').map((b) => b.text).join('\\n');
 async function handle(m) {
@@ -336,6 +341,23 @@ describe('the agy chat process', () => {
     expect(doneOf(silent.lines, 'turn0000009')).toMatchObject({ state: 'error', error: 'The agent did not answer this message. Send it again.' });
     silent.send({ t: 'end' });
     await silent.exited;
+  });
+
+  test('a pass to a person is asked for again and answered, while a run of a channel gives its pass as written', async () => {
+    const run = start();
+    const said = (r: string): string => run.lines.filter((line) => line.t === 'delta' && line.r === r).map((line) => String(line.d)).join('');
+    run.send(first('turn0000031', 'PASS please'));
+    await run.until((lines) => doneOf(lines, 'turn0000031') !== undefined);
+    expect(doneOf(run.lines, 'turn0000031')).toMatchObject({ state: 'done' });
+    expect(said('turn0000031')).toBe('Hello there.');
+    expect(prompts(run.log())[1]).toBe("Metro: your last turn ended without an answer to the person's chat message above. Answer them now, here.");
+    expect(run.lines.filter((line) => line.t === 'usage')).toHaveLength(2);
+    run.send(turn('run00000032', 'PASS', { quiet: true, from: null }));
+    await run.until((lines) => doneOf(lines, 'run00000032') !== undefined);
+    expect(said('run00000032')).toBe('[pass]');
+    expect(prompts(run.log())).toHaveLength(3);
+    run.send({ t: 'end' });
+    await run.exited;
   });
 
   test('what agy said when it died in a private chat never reaches the log', async () => {

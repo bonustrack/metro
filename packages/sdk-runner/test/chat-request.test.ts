@@ -88,6 +88,17 @@ describe('the turn line metro chat reads', () => {
     expect(requestContent(settled({ ...request, missed: undefined }, true))).toBe(requestContent({ ...request, history: undefined, missed: undefined }));
   });
 
+  test('a run of a channel is quiet, its note stands alone, and the earlier words of another agent carry its name', () => {
+    const history = [{ role: 'agent', name: 'Nova', text: 'I take the tracker', tools: [] }, { role: 'agent', name: null, text: 'I take the docs', tools: [] }];
+    const request = requestOf({ t: 'turn', id: 'run00000001', prompt: 'Metro: the messages above are new.', quiet: true, asides: [{ name: 'Nova', email: null, kind: 'agent', text: 'Tracker done' }], history });
+    if (request === null) throw new Error('the line was refused');
+    expect(request.quiet).toBe(true);
+    expect(requestOf({ t: 'turn', prompt: 'Hi', quiet: 'yes' })).not.toHaveProperty('quiet');
+    const read = String(requestContent(settled(request, false)));
+    expect(read).toContain('Nova (another agent): I take the tracker\n\nYou: I take the docs');
+    expect(read).toEndWith('<agent-message from="Nova">\nTracker done\n</agent-message>\n\nMetro: the messages above are new.');
+  });
+
   test('a line with nothing to answer is refused', () => {
     expect(requestOf({ t: 'turn', messages: [] })).toBeNull();
     expect(requestOf({ t: 'turn', messages: [{ prompt: ' ' }] })).toBeNull();

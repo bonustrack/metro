@@ -7,7 +7,7 @@ import { pickedOf, tagNames } from './chat-tags.js';
 const DAY = 86_400_000;
 const userKey = (id: string): string => `user:${id}`;
 const agentKey = (id: string): string => `agent:${id}`;
-const membersOf = (chat: Chat): string[] => [agentKey(chat.agent), userKey(chat.createdBy), ...chat.members.map(userKey), ...chat.guests.map((guest) => userKey(guest.id))];
+const membersOf = (chat: Chat): string[] => [...chat.agents.map(agentKey), userKey(chat.createdBy), ...chat.members.map(userKey), ...chat.guests.map((guest) => userKey(guest.id))];
 
 export function toggleFilter(filters: ChatFilter[], field: ChatFilterField, value: string, exclude = false): ChatFilter[] {
   const same = (one: ChatFilter): boolean => one.field === field && (field === 'activity' || filterKey(field, one.value) === filterKey(field, value));

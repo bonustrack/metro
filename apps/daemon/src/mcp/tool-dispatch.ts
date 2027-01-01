@@ -26,6 +26,7 @@ import { generateVideo } from './video-tool.js';
 import { CHAT_TOOLS, PRIVATE_CHAT_TOOLS, runChatTool } from './chat-tools.js';
 import { BROWSER_DEF, runBrowserTool } from './browser-tool.js';
 import { PHONE_BROWSER_DEF, runPhoneBrowserTool } from './phone-browser-tool.js';
+import { NOTES_DEF, runNotesTool, sharesNotes } from './notes-tool.js';
 import { runSessionTool, SESSION_TOOLS } from './session-tools.js';
 import { runWorkerTool, WORKER_TOOLS } from './worker-tools.js';
 
@@ -33,7 +34,7 @@ interface CallRequest {
   params: { name: string; arguments?: Record<string, unknown>; _meta?: unknown };
 }
 
-export const toolList = (chat = false, computer?: ComputerMode, chatTools = false, ephemeral = false, sessions = false): { tools: PublishedTool[] } => ({ tools: listedTools(chat, computer, chatTools, ephemeral, sessions) });
+export const toolList = (chat = false, computer?: ComputerMode, chatTools = false, ephemeral = false, sessions = false, notes = false): { tools: PublishedTool[] } => ({ tools: listedTools(chat, computer, chatTools, ephemeral, sessions, notes) });
 
 let schemaSignature: { version: string; value: string } | undefined;
 
@@ -133,13 +134,14 @@ async function sessionToolHandler(req: CallRequest, hooks: ToolHooks): Promise<C
   const { name, arguments: args = {} } = req.params;
   if (hooks.chat !== true || hooks.stream === undefined || hooks.ephemeral === true) return errResult(`unknown tool: ${name}`);
   settlePromptsFor(name, args);
+  if (name === NOTES_DEF.name) return runNotesTool(args, hooks.stream);
   const users = await callAskers(req.params._meta, hooks.stream);
   const browser = BROWSER_TOOLS.get(name);
   if (browser !== undefined) return browser(args, hooks.stream, users);
   return (WORKER_TOOLS.has(name) ? runWorkerTool : runSessionTool)(name, args, hooks.stream, users);
 }
 
-const isSessionTool = (name: string): boolean => BROWSER_TOOLS.has(name) || SESSION_TOOLS.has(name) || WORKER_TOOLS.has(name);
+const isSessionTool = (name: string): boolean => BROWSER_TOOLS.has(name) || name === NOTES_DEF.name || SESSION_TOOLS.has(name) || WORKER_TOOLS.has(name);
 
 const TOOL_LIST_CHANGED = 'notifications/tools/list_changed';
 
@@ -160,7 +162,7 @@ export function registerToolHandlers(
 ): void {
   server.setRequestHandler(ListToolsRequestSchema, () => {
     notice?.markCurrent();
-    return toolList(hooks.chat === true, hooks.computer?.mode, hooks.chatTools === true, hooks.ephemeral === true, hooks.chat === true && hooks.stream !== undefined);
+    return toolList(hooks.chat === true, hooks.computer?.mode, hooks.chatTools === true, hooks.ephemeral === true, hooks.chat === true && hooks.stream !== undefined, hooks.chat === true && sharesNotes(hooks.stream));
   });
   server.setRequestHandler(
     CallToolRequestSchema,

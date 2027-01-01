@@ -89,6 +89,7 @@ export interface MentionSources {
   people: readonly ChatPerson[];
   organization: readonly Named[] | null;
   agent: { name: string | null; seed: string; avatar: string | null };
+  agents?: readonly { id: string; name: string; seed: string; avatar: string | null }[];
   me: string | null;
 }
 
@@ -97,7 +98,7 @@ const choiceOf = (person: Named, seed = person.id): MentionChoice[] => {
   return name === null ? [] : [{ id: person.id, name, seed, picture: person.picture }];
 };
 
-export function mentionChoices({ chat, people, organization, agent, me }: MentionSources): MentionChoice[] {
+export function mentionChoices({ chat, people, organization, agent, agents = [], me }: MentionSources): MentionChoice[] {
   const inChat = new Set([chat.createdBy, ...chat.members]);
   const known = chat.shared === 'organization' ? (organization ?? people) : people.filter((person) => inChat.has(person.id));
   const roster = new Map<string, Named>(known.map((person) => [person.id, person]));
@@ -106,5 +107,6 @@ export function mentionChoices({ chat, people, organization, agent, me }: Mentio
     roster.set(guest.id, person ?? { id: guest.id, email: guest.email, name: null, picture: null });
   }
   const others = [...roster.values()].filter((person) => person.id !== me).flatMap((person) => choiceOf(person));
-  return [...choiceOf({ id: chat.agent, name: agent.name, email: null, picture: agent.avatar }, agent.seed), ...others];
+  const more = agents.flatMap(({ id, name, seed, avatar }) => choiceOf({ id, name, email: null, picture: avatar }, seed));
+  return [...choiceOf({ id: chat.agent, name: agent.name, email: null, picture: agent.avatar }, agent.seed), ...more, ...others];
 }

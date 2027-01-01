@@ -1,4 +1,5 @@
 import { clip, PART_TEXT_MAX } from '@metro-labs/core/chat';
+import { isPass, mayBePass } from '@metro-labs/core/chat-agents';
 import { isRecord } from '@metro-labs/core/is-record';
 
 interface TextKind {
@@ -20,7 +21,7 @@ export class ChatText {
   private readonly shown = new Map<number, number | null>();
   private readonly held = new Map<number, string>();
 
-  constructor(private readonly sink: TextSink, private readonly kind: TextKind = SAID) {}
+  constructor(private readonly sink: TextSink, private readonly kind: TextKind = SAID, private readonly answers = false) {}
 
   restart(): void {
     this.flush();
@@ -59,11 +60,11 @@ export class ChatText {
   }
 
   private holding(text: string): boolean {
-    return text.trim() === '' || this.kind.quiet.startsWith(text.trimStart());
+    return text.trim() === '' || this.kind.quiet.startsWith(text.trimStart()) || (this.answers && mayBePass(text));
   }
 
   private silent(text: string): boolean {
-    return text.trim() === '' || text.trim() === this.kind.quiet;
+    return text.trim() === '' || text.trim() === this.kind.quiet || (this.answers && isPass(text));
   }
 
   private take(index: number, text: string): void {

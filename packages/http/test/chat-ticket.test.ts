@@ -50,6 +50,20 @@ describe('chat tickets', () => {
     expect(await read({ guest: true, authorGuest: false })).toMatchObject({ guest: true, authorGuest: false });
   });
 
+  test('a ticket says when its chat has several agents, and one of an api of before says it has not', async () => {
+    expect(await verifyChatTicket(signChatTicket(signer, claims({ room: true }), NOW), keys, NOW)).toMatchObject({ room: true });
+    expect(await verifyChatTicket(signChatTicket(signer, claims(), NOW), keys, NOW)).toMatchObject({ room: false });
+  });
+
+  test('a ticket that lends a file lives 2 minutes and names exactly one file, and no message', async () => {
+    const file = { id: 'file0000001', name: 'plan.pdf', type: 'application/pdf', size: 12 };
+    const lent = (files: ChatTicketClaims['files']): string => signChatTicket(signer, claims({ act: 'file', message: 'msg00000001', digest: textDigest('hello'), files }), NOW);
+    expect(await verifyChatTicket(lent([file]), keys, NOW + 110_000)).toMatchObject({ act: 'file', message: null, digest: null, files: [file] });
+    expect(await verifyChatTicket(lent([file]), keys, NOW + 5 * 60_000)).toBeNull();
+    expect(await verifyChatTicket(lent([]), keys, NOW)).toBeNull();
+    expect(await verifyChatTicket(lent([file, { ...file, id: 'file0000002' }]), keys, NOW)).toBeNull();
+  });
+
   test('a view ticket lives 2 minutes and carries no message, so a person removed from a chat loses its live reply quickly', async () => {
     const ticket = signChatTicket(signer, claims({ act: 'view', message: null, digest: null }), NOW);
     expect(await verifyChatTicket(ticket, keys, NOW + 110_000)).toMatchObject({ act: 'view', message: null, expiresAt: NOW + 120_000 });

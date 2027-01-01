@@ -3,7 +3,7 @@ import { chatFilesOf, type ChatFile } from '@metro-labs/core/chat';
 import { parseId } from '@metro-labs/core/ids';
 import { ApiError } from '@metro-labs/http/api-error';
 import { apiSession } from '@metro-labs/http/api-http';
-import { textDigest, verifyChatTicket, type ChatTicket } from '@metro-labs/http/chat-ticket';
+import { isMessageAct, textDigest, verifyChatTicket, type ChatTicket } from '@metro-labs/http/chat-ticket';
 import type { KeySource } from '@metro-labs/http/user-token';
 
 export interface TicketFacts {
@@ -11,6 +11,7 @@ export interface TicketFacts {
   owner: () => string | null;
   server: () => string | null;
   now: () => number;
+  rooms?: Set<string>;
   outsider?: (req: IncomingMessage) => Promise<string | null>;
 }
 
@@ -53,13 +54,25 @@ export class ChatGate {
   private async signed(token: unknown): Promise<ChatTicket> {
     const ticket = await verifyChatTicket(token, this.facts.keys, this.facts.now());
     if (ticket === null) throw refused('This chat needs a fresh ticket from metro.box. Reload the chat.');
+    return this.here(ticket);
+  }
+
+  private here(ticket: ChatTicket): ChatTicket {
     if (ticket.organization !== this.facts.owner()) throw refused('This chat belongs to another organization.');
     if (ticket.agent !== this.facts.server()) throw refused('This chat is for another agent.');
     return ticket;
   }
 
+  async lends(token: unknown, chat: string, id: string): Promise<boolean> {
+    const ticket = await verifyChatTicket(token, this.facts.keys, this.facts.now());
+    if (ticket?.act !== 'file') return false;
+    if (this.here(ticket).chat !== chat || ticket.files[0]?.id !== id) throw refused('This ticket is not for this file.');
+    return true;
+  }
+
   async read(token: unknown, caller: ChatCaller): Promise<ChatTicket> {
     const ticket = await this.signed(token);
+    if (ticket.act === 'file') throw refused('This ticket is for the server of another agent.');
     if (ticket.user !== caller.userId) throw refused('This chat ticket was made for someone else.');
     if (caller.outside !== undefined && !ticket.guest) throw caller.outside;
     return ticket;
@@ -80,8 +93,14 @@ export class ChatGate {
       return { ...ticket, message, files };
     }
     const message = ticket.message;
-    if (ticket.act !== 'send' || message === null || ticket.digest !== textDigest(text)) throw refused('This ticket does not send this message.');
+    if (!isMessageAct(ticket.act) || message === null || ticket.digest !== textDigest(text)) throw refused('This ticket does not send this message.');
+    this.note(ticket);
     return { ...ticket, message };
+  }
+
+  private note({ chat, room }: ChatTicket): void {
+    if (room === true) this.facts.rooms?.add(chat);
+    else this.facts.rooms?.delete(chat);
   }
 
   async fileOf(token: unknown, caller: ChatCaller, message: string, id: string, ephemeralFile?: () => ChatFile): Promise<{ ticket: ChatTicket; file: ChatFile }> {

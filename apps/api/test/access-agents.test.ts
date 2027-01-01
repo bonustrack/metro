@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import type { Server } from 'node:http';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
-import { agentsReached, usersReachingAgent } from '@metro-labs/connectors/db/agent-access';
+import { agentsReached, usersReachingAgents } from '@metro-labs/connectors/db/agent-access';
 import { leaveOrganization } from '@metro-labs/connectors/db/agent-keys';
 import type { Session } from '@metro-labs/http/user-token';
 import { handleRemoteAgentsRequest } from '../src/agents/remote-api.ts';
@@ -120,7 +120,7 @@ describe('who sees an agent', () => {
     }
     await grant(held.db, TEST_OWNER, { kind: 'agent', id: REMOTE }, people.everyone);
     expect(ids(await call('GET', '/api/servers', PLAIN), 'servers')).toEqual([IDS.open, REMOTE].sort());
-    expect(await usersReachingAgent(held.db, TEST_OWNER, IDS.role, [...EVERYBODY, 'user_01NOBODY'])).toEqual(new Set([BOSS, SALES]));
+    expect(await usersReachingAgents(held.db, TEST_OWNER, [IDS.role], [...EVERYBODY, 'user_01NOBODY'])).toEqual(new Set([BOSS, SALES]));
   });
 
   test('an agent a member may not use is not found by any change to it, and nothing runs', async () => {

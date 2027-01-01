@@ -5,6 +5,7 @@ import { FILE_NAME_HEADER, FILE_TYPE_HEADER } from '@metro-labs/core/chat-upload
 import { log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { apiFailure, cors, sendJson } from '@metro-labs/http/api-http';
+import { CHAT_TICKET_HEADER, type ChatTicket } from '@metro-labs/http/chat-ticket';
 import { createReadStream } from '../agent-user/agent-fs.js';
 import type { ChatApiDeps } from './api.js';
 import { ephemeralFileOf } from './ephemeral.js';
@@ -12,12 +13,11 @@ import type { StoredFile } from './files.js';
 
 const PREFIX = '/api/chat/files/';
 const FILE = /^\/api\/chat\/files\/([A-Za-z0-9_-]{11})\/([A-Za-z0-9_-]{11})$/;
-const TICKET_HEADER = 'x-metro-chat-ticket';
 
 const notFound = (): ApiError => new ApiError('No such file.', 404);
 
 const ticketOf = (req: IncomingMessage): string | undefined => {
-  const value = req.headers[TICKET_HEADER];
+  const value = req.headers[CHAT_TICKET_HEADER];
   return typeof value === 'string' ? value : undefined;
 };
 
@@ -75,10 +75,22 @@ function fileHeaders(req: IncomingMessage, file: StoredFile, ephemeral = false):
   };
 }
 
+async function readerOf(req: IncomingMessage, deps: ChatApiDeps, chat: string, id: string): Promise<ChatTicket | null> {
+  if (req.headers.authorization === undefined && (await deps.gate.lends(ticketOf(req), chat, id))) return null;
+  return deps.gate.read(ticketOf(req), await deps.gate.caller(req));
+}
+
+async function fileFor(deps: ChatApiDeps, ticket: ChatTicket | null, chat: string, id: string): Promise<StoredFile | null> {
+  if (ticket === null) return deps.files.find(chat, id);
+  if (ticket.chat !== chat) return null;
+  if (ticket.act === 'ephemeral') return deps.files.find(chat, id, true);
+  return deps.files.find(chat, id) ?? (await deps.pulls?.get(chat, id)) ?? null;
+}
+
 async function serve(req: IncomingMessage, res: ServerResponse, deps: ChatApiDeps, chat: string, id: string): Promise<void> {
-  const ticket = await deps.gate.read(ticketOf(req), await deps.gate.caller(req));
-  const ephemeral = ticket.act === 'ephemeral';
-  const file = ticket.chat === chat ? deps.files.find(chat, id, ephemeral) : null;
+  const ticket = await readerOf(req, deps, chat, id);
+  const ephemeral = ticket?.act === 'ephemeral';
+  const file = await fileFor(deps, ticket, chat, id);
   if (file === null) throw notFound();
   res.writeHead(200, fileHeaders(req, file, ephemeral));
   await pipeline(createReadStream(file.path), res);

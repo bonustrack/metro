@@ -13,6 +13,7 @@ interface Held {
 type Uploads = ReadonlyMap<string, Held>;
 
 const held = new Map<string, Uploads>();
+const shownAs = new Map<string, string>();
 const previews = new Map<string, string>();
 const listeners = new Set<() => void>();
 
@@ -37,10 +38,11 @@ export function forgetPreviews(files: readonly ChatFile[]): void {
   for (const file of files) previews.delete(file.id);
 }
 
-export function holdFiles(message: string, files: readonly HeldFile[]): void {
+export function holdFiles(message: string, files: readonly HeldFile[], as = message): void {
   if (files.length === 0) return;
   keepPreviews(files);
-  change(message, new Map(files.map(({ file, picked }): [string, Held] => [file.id, { body: picked.body, state: 'waiting' }])));
+  if (as !== message && !shownAs.has(message)) shownAs.set(message, as);
+  change(as, new Map(files.map(({ file, picked }): [string, Held] => [file.id, { body: picked.body, state: 'waiting' }])));
 }
 
 export const previewOf = (file: string): string | null => previews.get(file) ?? null;
@@ -57,7 +59,7 @@ const subscribe = (listener: () => void): (() => void) => {
 export function useUploads(message: string): Uploads | null {
   return useSyncExternalStore(
     subscribe,
-    () => uploadsOf(message),
+    () => uploadsOf(shownAs.get(message) ?? message),
   );
 }
 

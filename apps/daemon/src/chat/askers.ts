@@ -38,15 +38,17 @@ export function noteAsked(proc: ChatProcess, value: Record<string, unknown>, not
 }
 
 export function videoTurnOf(proc: ChatProcess | undefined) {
-  return proc?.current === undefined || proc.ephemeral ? null : { chat: proc.chat, after: proc.current.id, users: turnAsker(proc) };
+  return proc?.current === undefined || proc.ephemeral ? null : { chat: proc.chat, after: proc.current.kind === 'run' ? proc.current.after : proc.current.id, users: turnAsker(proc) };
 }
 
-export async function pollIn(proc: ChatProcess | undefined, questions: ChatQuestion[], now: () => number): Promise<ChatAnswers | null> {
+export async function pollIn(proc: ChatProcess | undefined, questions: ChatQuestion[], now: () => number, changed: (chat: string) => void): Promise<ChatAnswers | null> {
   const turn = proc?.current;
   if (!proc || !turn || proc.runtime === 'claude' || turnAsker(proc).length !== 1) return null;
   const id = approvalId();
   noteAsk(proc, id, turn.answers);
-  return turn.poll(id, questions, now);
+  const asked = turn.poll(id, questions, now);
+  changed(proc.chat);
+  return asked.finally(() => { changed(proc.chat); });
 }
 
 function mayAnswer(proc: ChatProcess, approval: string, user: string): boolean {

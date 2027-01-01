@@ -6,33 +6,23 @@ import { mergeChatMessages } from '@metro-labs/core/chat-read';
 import { chatTagsOf, type ChatTags } from '@metro-labs/core/chat-tags';
 import { builtInDaemon } from '../auth/daemon.js';
 import { filled, isRecord, str, strings } from '../read.js';
+import { agentsOf, channelLinks, sendsOf, toChannel, type AgentSend, type Channel, type ChannelLinks } from './chat-channel.js';
 import { toReplyModels, type ReplyModels } from './chat-reply-models.js';
+import { accessOf, guestsOf, roleSeatsOf, type ChatAccess, type ChatGuest, type ChatRoleSeat } from './chat-seats.js';
 import { toChatSpend, toModelUses, type ChatModelUse, type ChatSpend } from './chat-spend.js';
 import { call, callOpen, JSON_HEADERS } from './client.js';
 
+export type { ChatAccess, ChatGuest, ChatRoleSeat } from './chat-seats.js';
 export type { ChatModelUse, ChatSpend } from './chat-spend.js';
 
 export type ChatShared = 'private' | 'organization';
 
 export type ChatActivity = 'working' | 'unread' | null;
 
-export type ChatAccess = 'read' | 'write';
-
-export interface ChatGuest {
-  id: string;
-  email: string;
-  access: ChatAccess;
-}
-
-export interface ChatRoleSeat {
-  id: string;
-  name: string;
-  access: ChatAccess;
-}
-
 export interface Chat {
   id: string;
   agent: string;
+  agents: string[];
   title: string;
   createdBy: string;
   shared: ChatShared;
@@ -54,7 +44,7 @@ export interface Chat {
   updatedAt: number;
 }
 
-export interface ChatMessage {
+export interface ChatMessage extends ChannelLinks {
   id: string;
   seq: number;
   role: 'user' | 'assistant' | 'event';
@@ -102,6 +92,7 @@ export interface ChatPage {
   spend: ChatSpend | null;
   models: ChatModelUse[];
   replyModels: ReplyModels[];
+  channel: Channel | null;
   place: ChatPlace | null;
 }
 
@@ -109,6 +100,7 @@ interface SentMessage {
   message: ChatMessage;
   ticket: string;
   context: string | null;
+  sends: AgentSend[];
 }
 
 const chatsUrl = (): string => `${builtInDaemon()}/api/chats`;
@@ -118,23 +110,12 @@ const num = (value: unknown): number => (typeof value === 'number' && Number.isF
 const filesOf = (value: unknown): ChatFile[] => (Array.isArray(value) ? value.map(chatFileOf).filter((f): f is ChatFile => f !== null) : []);
 const fileInputs = (files: readonly ChatFileInput[]): { files?: ChatFileInput[] } => (files.length === 0 ? {} : { files: files.map(({ name, type, size }) => ({ name, type, size })) });
 
-const accessOf = (value: unknown): ChatAccess => (value === 'read' ? 'read' : 'write');
-
-const toGuest = (value: unknown): ChatGuest | null =>
-  isRecord(value) && typeof value.id === 'string' && typeof value.email === 'string' ? { id: value.id, email: value.email, access: accessOf(value.access) } : null;
-
-const toRoleSeat = (value: unknown): ChatRoleSeat | null =>
-  isRecord(value) && typeof value.id === 'string' && typeof value.name === 'string' ? { id: value.id, name: value.name, access: accessOf(value.access) } : null;
-
-const roleSeatsOf = (value: unknown): ChatRoleSeat[] => (Array.isArray(value) ? value.map(toRoleSeat).filter((seat): seat is ChatRoleSeat => seat !== null) : []);
-
-const guestsOf = (value: unknown): ChatGuest[] => (Array.isArray(value) ? value.map(toGuest).filter((guest): guest is ChatGuest => guest !== null) : []);
-
 export function toChat(value: unknown): Chat {
   if (!isRecord(value) || typeof value.id !== 'string') throw unexpected();
   return {
     id: value.id,
     agent: str(value.agent),
+    agents: agentsOf(value),
     title: str(value.title),
     createdBy: str(value.createdBy),
     shared: value.shared === 'organization' ? 'organization' : 'private',
@@ -173,7 +154,7 @@ function bodyOf(role: ChatMessage['role'], value: Record<string, unknown>): Mess
 export function toChatMessage(value: unknown): ChatMessage {
   if (!isRecord(value) || typeof value.id !== 'string') throw unexpected();
   const role = value.role === 'assistant' || value.role === 'event' ? value.role : 'user';
-  return { id: value.id, seq: num(value.seq), role, author: filled(value.author), replyTo: filled(value.replyTo), at: num(value.at), ...bodyOf(role, value) };
+  return { id: value.id, seq: num(value.seq), role, author: filled(value.author), replyTo: filled(value.replyTo), at: num(value.at), ...bodyOf(role, value), ...channelLinks(value) };
 }
 
 const toPerson = (value: unknown): ChatPerson | null =>
@@ -208,7 +189,7 @@ export interface StartInput {
 export async function startChat({ agent, text, members = [], files = [], model = null, project = null }: StartInput): Promise<SentMessage & { chat: Chat }> {
   const body = await call({ method: 'POST', base: chatsUrl(), headers: JSON_HEADERS, body: JSON.stringify({ agent, text, ...(members.length === 0 ? {} : { members }), ...fileInputs(files), ...modelInput(model), ...(project === null ? {} : { project }) }) });
   if (!isRecord(body)) throw unexpected();
-  return { chat: toChat(body.chat), message: toChatMessage(body.message), ticket: ticketOf(body), context: null };
+  return { chat: toChat(body.chat), message: toChatMessage(body.message), ticket: ticketOf(body), context: null, sends: [] };
 }
 
 const REV = /^[A-Za-z0-9_-]{43}$/;
@@ -233,6 +214,7 @@ function toChatPage(body: unknown): ChatPage {
     spend: toChatSpend(body.spend),
     models: toModelUses(body.models),
     replyModels: toReplyModels(body.replyModels),
+    channel: toChannel(body.channel),
     place: placeOf(body),
   };
 }
@@ -265,6 +247,7 @@ function mergedPage(known: ChatPage, body: Record<string, unknown>): ChatPage | 
     spend: kept(known, body, 'spend', toChatSpend),
     models: kept(known, body, 'models', toModelUses),
     replyModels: kept(known, body, 'replyModels', toReplyModels),
+    channel: toChannel(body.channel),
     place: placeOf(body),
   };
 }
@@ -295,6 +278,8 @@ export interface ChatChange {
   orgAccess?: ChatAccess;
   guests?: GuestInput[];
   public?: boolean;
+  agents?: string[];
+  budget?: number | null;
 }
 
 export async function changeChat(id: string, change: ChatChange): Promise<Chat> {
@@ -376,21 +361,27 @@ export const orderPinnedChats = async (ids: readonly string[]): Promise<void> =>
   await call({ method: 'PUT', base: `${chatsUrl()}/pins`, headers: JSON_HEADERS, body: JSON.stringify({ chats: ids }) });
 };
 
-export async function postChatMessage(id: string, text: string, files: readonly ChatFileInput[] = [], model: SentModel | null = null): Promise<SentMessage> {
-  const body = await call({ method: 'POST', base: `${chatUrl(id)}/messages`, headers: JSON_HEADERS, body: JSON.stringify({ text, ...fileInputs(files), ...modelInput(model) }) });
+export async function postChatMessage(id: string, text: string, files: readonly ChatFileInput[] = [], model: SentModel | null = null, repliesTo: string | null = null): Promise<SentMessage> {
+  const body = await call({ method: 'POST', base: `${chatUrl(id)}/messages`, headers: JSON_HEADERS, body: JSON.stringify({ text, ...fileInputs(files), ...modelInput(model), ...(repliesTo === null ? {} : { repliesTo }) }) });
   if (!isRecord(body)) throw unexpected();
-  return { message: toChatMessage(body.message), ticket: ticketOf(body), context: contextOf(body) };
+  return { message: toChatMessage(body.message), ticket: ticketOf(body), context: contextOf(body), sends: sendsOf(body) };
 }
 
-export async function retrySend(id: string, message: string): Promise<{ ticket: string; text: string | null; context: string | null }> {
-  const body = await call({ method: 'POST', base: `${chatUrl(id)}/messages/${message}/ticket` });
+const forAgent = (agent: string | undefined): { headers?: typeof JSON_HEADERS; body?: string } => (agent === undefined ? {} : { headers: JSON_HEADERS, body: JSON.stringify({ agent }) });
+
+export const stopChat = async (id: string): Promise<void> => {
+  await call({ method: 'POST', base: `${chatsUrl()}/${id}/stop` });
+};
+
+export async function retrySend(id: string, message: string, agent?: string): Promise<{ ticket: string; text: string | null; context: string | null }> {
+  const body = await call({ method: 'POST', base: `${chatUrl(id)}/messages/${message}/ticket`, ...forAgent(agent) });
   return { ticket: ticketOf(body), text: isRecord(body) && typeof body.text === 'string' ? body.text : null, context: contextOf(body) };
 }
 
-export const retryTicket = async (id: string, message: string): Promise<string> => (await retrySend(id, message)).ticket;
-const freshTickets = async (id: string): Promise<Pick<ChatPage, 'ticket' | 'watch'>> => tickets(await call({ method: 'POST', base: `${chatUrl(id)}/ticket` }));
-export const viewTicket = async (id: string): Promise<string> => (await freshTickets(id)).ticket;
-export const watchTicket = async (id: string): Promise<string> => (await freshTickets(id)).watch;
+export const retryTicket = async (id: string, message: string, agent?: string): Promise<string> => (await retrySend(id, message, agent)).ticket;
+export const agentTickets = async (id: string, agent?: string): Promise<Pick<ChatPage, 'ticket' | 'watch'>> => tickets(await call({ method: 'POST', base: `${chatUrl(id)}/ticket`, ...forAgent(agent) }));
+export const viewTicket = async (id: string, agent?: string): Promise<string> => (await agentTickets(id, agent)).ticket;
+export const watchTicket = async (id: string, agent?: string): Promise<string> => (await agentTickets(id, agent)).watch;
 
 export async function fetchWorkerParts(chat: string, worker: string): Promise<ChatPart[]> {
   const body = await call({ method: 'GET', base: `${chatsUrl()}/${chat}/workers/${encodeURIComponent(worker)}` });

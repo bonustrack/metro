@@ -31,6 +31,7 @@ export interface PartialChat extends PageTickets, Partial<Sections> {
   chat: ChatPage['chat'];
   messages: MessageView[];
   place: ChatPlace | null;
+  channel?: ChatPage['channel'];
 }
 
 export type ChatRead = (ChatPage & { rev: string; base?: string }) | SameChat | PartialChat;
@@ -54,7 +55,7 @@ export const readAskOf = (url: string): ReadAsk => ({ known: knownRev(url), part
 
 const digest = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('base64url');
 
-const revOf = (page: ChatPage): string => digest([page.chat, page.messages, page.people, page.spend, page.models, page.replyModels]);
+const revOf = (page: ChatPage): string => digest([page.chat, page.messages, page.people, page.spend, page.models, page.replyModels, ...(page.channel === undefined ? [] : [page.channel])]);
 
 const partsOf = (page: ChatPage): string[] => [page.chat.id, page.people, page.spend, page.models, page.replyModels].map((value) => digest(value).slice(0, SHORT));
 
@@ -142,5 +143,5 @@ export async function answerRead(page: ChatPage, window: ChatWindow, ask: ReadAs
   const held = baseOf(ask.base);
   const messages = held === null || held.parts[0] !== parts[0] ? null : await changedSince(held, page, window, fps);
   if (held === null || messages === null) return { ...page, rev, base };
-  return { partial: true, rev, base, from: window.from, after: held.upTo, total: page.messages.length, chat: page.chat, messages, ...sectionsChanged(page, held.parts, parts), ...tickets(page), place: page.place };
+  return { partial: true, rev, base, from: window.from, after: held.upTo, total: page.messages.length, chat: page.chat, messages, ...sectionsChanged(page, held.parts, parts), ...tickets(page), place: page.place, ...(page.channel === undefined ? {} : { channel: page.channel }) };
 }

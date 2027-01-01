@@ -28,13 +28,13 @@ export function removeOldKeyCache(dir: string): boolean {
   return removed;
 }
 
-const RUN_ROUTE = '/api/chat/turns';
+const RUN_ROUTES: ReadonlySet<string> = new Set(['/api/chat/turns', '/api/chat/live/stop']);
 
-const startsTurn = (req: Parameters<typeof bearerSession>[0]): boolean => req.method === 'POST' && (req.url ?? '').split('?')[0] === RUN_ROUTE;
+const takesRuns = (req: Parameters<typeof bearerSession>[0]): boolean => req.method === 'POST' && RUN_ROUTES.has((req.url ?? '').split('?')[0] ?? '');
 
 export function bearerSessionsFor(owner: () => string | null, keys: KeySource, server: () => string | null = () => null): (req: Parameters<typeof bearerSession>[0]) => Promise<ApiSession | null> {
   return async (req) => {
-    const session = await bearerSession(req, keys, startsTurn(req));
+    const session = await bearerSession(req, keys, takesRuns(req));
     if (session === null) return null;
     const held = owner();
     if (held === null || session.organization === null || session.organization !== held)

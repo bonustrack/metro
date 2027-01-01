@@ -40,6 +40,7 @@ import { handleOauthGrantsRequest } from './agents/oauth-grants-api.js';
 import { handlePushDevicesRequest, type PushDevicesDeps } from './push-devices.js';
 import { startPhonePush } from './push/start.js';
 import { handleRoutinesRequest, routinesDeps, startRoutines } from './routines/api.js';
+import type { RoutinesDeps } from './routines/runs.js';
 import { EnrollTickets, OwnerTickets } from './agents/tickets.js';
 import { announceConnectorsSetup, readConnectorsSetup } from '@metro-labs/connectors/setup';
 import { handleConnectorsApiRequest, type ConnectorsApiDeps } from './connectors/api.js';
@@ -63,6 +64,7 @@ import { agentsReached } from '@metro-labs/connectors/db/agent-access';
 import { ListCache } from '@metro-labs/connectors/list-cache';
 import { OPENROUTER_CALLBACK } from './models/openrouter-login.js';
 import { handleChatsApiRequest, type ChatsApiDeps } from './chats/api.js';
+import { AgentDispatch } from './chats/dispatch.js';
 import { handleSharedChatsRequest } from './chats/shared.js';
 import { handleAgentChatsRequest, type AgentChatsDeps } from './chats/agent-api.js';
 import { handleAgentSessionsRequest, type AgentSessionsDeps } from './sessions/agent-api.js';
@@ -187,16 +189,17 @@ const agentModelsApi: AgentModelsDeps = {
   now: () => Date.now(),
 };
 
-const chatsApi: ChatsApiDeps = {
+const boxesApi = routinesDeps({
   keys,
   db: getDb,
   seal: () => connectorsSetup.key,
   signer: () => authKeys.signer,
   now: () => Date.now(),
   live: live.hub,
-};
-
-const routinesApi = routinesDeps(chatsApi, authKeys);
+}, authKeys);
+const dispatch = new AgentDispatch(boxesApi);
+const routinesApi: RoutinesDeps = { ...boxesApi, agents: dispatch };
+const chatsApi: ChatsApiDeps = routinesApi;
 
 const agentChatsApi: AgentChatsDeps = {
   ...chatsApi,
@@ -316,6 +319,7 @@ server.listen(PORT, HOST, () => {
   log.info({ host: HOST, port: PORT, version: METRO_VERSION }, 'api ready');
   startPhonePush(getDb, async (owner) => (await directory.listMembers(owner)).map((member) => member.userId));
   startRoutines(routinesApi);
+  dispatch.start();
   startSkillsLoop(skillsApi);
   startSessionTimes({ db: getDb, seal: () => connectorsSetup.key });
   live.start();

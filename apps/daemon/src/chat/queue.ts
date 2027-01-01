@@ -4,6 +4,7 @@ import { sessionMessageText, type SessionMessage } from '@metro-labs/core/chat-s
 import { ApiError } from '@metro-labs/http/api-error';
 import type { EphemeralHistory } from './ephemeral.js';
 import type { MissingFile, TurnFile } from './files.js';
+import { NO_REPLY } from './turn-limits.js';
 
 export interface GoOnInput {
   note: string;
@@ -12,6 +13,11 @@ export interface GoOnInput {
   answers: string[];
   covers: string[];
   post: boolean;
+}
+
+export interface RunInput {
+  id: string;
+  after: string;
 }
 
 export interface TurnInput {
@@ -29,11 +35,17 @@ export interface TurnInput {
   ephemeral?: boolean;
   history?: EphemeralHistory | null;
   via?: SessionMessage;
+  run?: RunInput;
 }
+
+export type RunTurn = TurnInput & { run: RunInput };
 
 const FULL = `The agent already has ${String(CHAT_QUEUE_MAX)} messages waiting in this chat. Wait for its reply, or stop it.`;
 
-const saidBy = ({ prompt, from, via }: TurnInput): Record<string, unknown> => (via === undefined ? { prompt, from } : { prompt: sessionMessageText(via, prompt) });
+function saidBy({ prompt, from, via, run }: TurnInput): Record<string, unknown> {
+  if (run !== undefined) return { prompt, quiet: true };
+  return via === undefined ? { prompt, from } : { prompt: sessionMessageText(via, prompt) };
+}
 
 const messageOf = ({ files = [], missing = [], asides = [], ...input }: TurnInput): Record<string, unknown> => ({
   ...saidBy(input),
@@ -91,6 +103,13 @@ export class ChatQueues {
     this.queues.delete(chat);
     this.wake(chat);
     return inputs;
+  }
+
+  async moved(id: string, waitMs: number): Promise<string> {
+    const chat = this.chatOf(id);
+    if (chat === null) throw new ApiError(NO_REPLY, 404);
+    await this.changed(chat, waitMs);
+    return chat;
   }
 
   async changed(chat: string, waitMs: number): Promise<void> {

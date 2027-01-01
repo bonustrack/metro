@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, type SQL } from 'drizzle-orm';
 import { ApiError } from '@metro-labs/http/api-error';
 import { isRecord } from '@metro-labs/core/is-record';
 import { getDb, type Database } from './client.js';
@@ -7,7 +7,7 @@ import { newId, parseId } from '@metro-labs/core/ids';
 import { agents, mcpCalls, modelCalls } from './schema.js';
 import { leaveOrganization } from '@metro-labs/connectors/db/agent-keys';
 import { ensureOwnCollection } from '@metro-labs/connectors/db/memory-stores';
-import { dropAgentChats } from './chats.js';
+import { dropAgentChats } from './chat-agents.js';
 import { dropAgentRoutines } from './routines.js';
 import { carryAgentSessions } from './agent-sessions.js';
 import { dropAgentSkills } from './skills.js';
@@ -285,26 +285,28 @@ export async function moveServerForOwner(session: Session, rawId: string, body: 
   return changeOwner(id, from, to, carry);
 }
 
+const removeAgent = (which: SQL | undefined): Promise<{ id: string; host: string | null } | undefined> =>
+  getDb().transaction(async (tx) => {
+    const [row] = await tx.select({ id: agents.id, host: agents.host }).from(agents).where(which).for('update');
+    if (row === undefined) return undefined;
+    await dropAgentChats(tx, row.id);
+    await tx.delete(agents).where(eq(agents.id, row.id));
+    return row;
+  });
+
 export async function deleteServerForOwner(session: Session, rawId: string): Promise<{ id: string; host: string | null }> {
   const owner = ownerOf(session.organization ?? '');
   const id = idOf(rawId);
   if (session.role === 'admin') return deleteServerRow(owner, id);
-  const gone = await getDb()
-    .delete(agents)
-    .where(and(eq(agents.id, id), eq(agents.owner, owner), eq(agents.kind, 'box')))
-    .returning({ id: agents.id, host: agents.host });
-  if (gone[0] !== undefined) return gone[0];
+  const gone = await removeAgent(and(eq(agents.id, id), eq(agents.owner, owner), eq(agents.kind, 'box')));
+  if (gone !== undefined) return gone;
   const held = await getDb().select({ id: agents.id }).from(agents).where(and(eq(agents.id, id), eq(agents.owner, owner)));
   if (held.length > 0) throw new ServerListError('deleting an agent without a server needs the admin role in your organization', 403);
   throw missing();
 }
 
 export async function deleteServerRow(owner: string, id: string): Promise<{ id: string; host: string | null }> {
-  const gone = await getDb()
-    .delete(agents)
-    .where(and(eq(agents.id, id), eq(agents.owner, owner)))
-    .returning({ id: agents.id, host: agents.host });
-  const row = gone[0];
+  const row = await removeAgent(and(eq(agents.id, id), eq(agents.owner, owner)));
   if (row === undefined) throw missing();
   return row;
 }

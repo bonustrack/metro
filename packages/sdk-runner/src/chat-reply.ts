@@ -5,6 +5,7 @@ import { ChatParts, type ToolHooks } from './chat-parts.js';
 import { contextOf, streamedUsage, uuidsOf } from './session-watch.js';
 
 const FAILED = 'The agent could not finish this reply.';
+export const NUDGE = "Metro: your last turn ended without an answer to the person's chat message above. Answer them now, here.";
 export const NO_ANSWER = 'The agent did not answer this message. Send it again.';
 
 export type ReplyKind = 'turn' | 'post';
@@ -83,11 +84,11 @@ export class Reply {
   private written = 0;
   private announced = false;
   private asked: string[];
-  private readonly quiet: TurnEvent[] = [];
+  private readonly waiting: TurnEvent[] = [];
 
-  constructor(readonly id: string, readonly kind: ReplyKind, private readonly out: (line: Tagged | { t: 'post'; r: string }) => void, hooks: ToolHooks, owners: readonly string[] = []) {
+  constructor(readonly id: string, readonly kind: ReplyKind, private readonly out: (line: Tagged | { t: 'post'; r: string }) => void, hooks: ToolHooks, owners: readonly string[] = [], readonly quiet = false) {
     this.asked = kind === 'turn' && id !== '' ? [id] : [...owners];
-    this.parts = new ChatParts((event) => { this.send(event); }, hooks, id);
+    this.parts = new ChatParts((event) => { this.send(event); }, hooks, id, !quiet);
   }
 
   get tokens(): number {
@@ -111,6 +112,10 @@ export class Reply {
     return this.parts.spoken > 0;
   }
 
+  get settled(): boolean {
+    return this.spoke || this.quiet;
+  }
+
   get shown(): boolean {
     return this.announced;
   }
@@ -119,12 +124,12 @@ export class Reply {
     if (this.announced) return;
     this.announced = true;
     if (this.kind === 'post') this.out({ t: 'post', r: this.id });
-    for (const event of this.quiet.splice(0)) this.out({ ...event, r: this.id });
+    for (const event of this.waiting.splice(0)) this.out({ ...event, r: this.id });
   }
 
   private send(event: TurnEvent): void {
     if (this.kind === 'post' && !this.announced && this.noted(event)) {
-      this.quiet.push(event);
+      this.waiting.push(event);
       return;
     }
     this.touch();

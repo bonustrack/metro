@@ -27,3 +27,19 @@ test('a model that guesses the names of the arguments is told the right ones, an
   expect(asked).toEqual([]);
   expect((await run('session_list', {})).text).toContain('session_read {"chat": "<id>"}');
 });
+
+test('an agent reads the older messages of its own chat with "this", past the newest ones', async () => {
+  const bodies: Record<string, unknown>[] = [];
+  setSessionToolsHost({
+    chatOf: () => 'chat0000001',
+    deliver: () => Promise.resolve(true),
+    call: (_act, body) => {
+      bodies.push(body);
+      return Promise.resolve({ title: 'Plan', link: '[#Plan](https://metro.box/#/stage/chat/chat0000001)', older: 4, messages: [{ who: 'Nova (agent)', text: 'I take the parser.', at: 1 }] });
+    },
+  });
+  const read = await run('session_read', { chat: 'this', count: 20, skip: 40 });
+  expect(bodies).toEqual([{ chat: 'chat0000001', by: 'user_01ALICE', target: 'chat0000001', count: 20, skip: 40 }]);
+  expect(read.text).toContain('Nova (agent)');
+  expect(read.text).toContain('4 older ones are left out');
+});

@@ -77,6 +77,16 @@ describe('who can be mentioned', () => {
     expect(mentionChoices({ chat, people, organization: null, agent, me: 'me' }).map((p) => p.id)).toEqual(['agent000001', 'user_paul', 'left']);
   });
 
+  test('every agent of a chat with several is offered', () => {
+    const chat = { agent: 'agent000001', createdBy: 'me', shared: 'private' as const, members: ['user_paul'], guests: [] };
+    const agents = [{ id: 'agent000002', name: 'Rex', seed: 'rex.box', avatar: null }];
+    expect(mentionChoices({ chat, people, organization: null, agent, agents, me: 'me' }).map((p) => [p.id, p.name, p.seed])).toEqual([
+      ['agent000001', 'Emma', 'emma.box'],
+      ['agent000002', 'Rex', 'rex.box'],
+      ['user_paul', 'Paul Martin', 'user_paul'],
+    ]);
+  });
+
   test('guests appear once in private and organization chats', () => {
     const guest = { id: 'guest', email: 'guest@example.com', access: 'read' as const };
     const roster = [...people, { ...guest, name: 'Chaitu !', picture: null }];
