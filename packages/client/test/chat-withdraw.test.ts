@@ -22,12 +22,12 @@ describe('taking back a message that waits', () => {
 
   test('metro.box removes it, and says so when it does not', async () => {
     serve({ removed: true });
-    await removeMessage('chat0000001', 'msg00000001');
-    expect(calls.map((one) => [one.method, new URL(one.url).pathname])).toEqual([['DELETE', '/api/chats/chat0000001/messages/msg00000001']]);
+    await removeMessage('chatMEMBER1', 'msg00000001');
+    expect(calls.map((one) => [one.method, new URL(one.url).pathname])).toEqual([['DELETE', '/api/chats/chatMEMBER1/messages/msg00000001']]);
     serve({ error: 'The agent already started on this message.' }, 409);
-    await expect(removeMessage('chat0000001', 'msg00000001')).rejects.toBeInstanceOf(HttpError);
+    await expect(removeMessage('chatMEMBER1', 'msg00000001')).rejects.toBeInstanceOf(HttpError);
     serve({ error: 'no such message' }, 404);
-    await expect(removeMessage('chat0000001', 'msg00000001')).rejects.toBeInstanceOf(NotFoundError);
+    await expect(removeMessage('chatMEMBER1', 'msg00000001')).rejects.toBeInstanceOf(NotFoundError);
   });
 
   test('a guest removes it through the shared chat', async () => {
