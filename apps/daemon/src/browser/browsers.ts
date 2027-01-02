@@ -18,6 +18,7 @@ export interface BrowserActor {
   chat: string;
   stream: string;
   by: string;
+  turn?: string;
 }
 
 interface Grant {

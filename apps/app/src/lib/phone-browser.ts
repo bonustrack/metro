@@ -1,4 +1,5 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
+import { Keyboard } from 'react-native';
 import { phoneBrowserUrl, streamRefused } from '@metro-labs/client/api/chat-turns';
 import { viewTicket, type Chat } from '@metro-labs/client/api/chats';
 import { activeAccount } from '@metro-labs/client/auth/account';
@@ -11,7 +12,7 @@ import { BROWSER_CURSOR_MS } from '@metro-labs/core/browser';
 import type { Conversation } from './chat-conversation.js';
 import { pause } from './chat-live.js';
 import { phonePage } from './phone-page.js';
-import { mayDrivePhone, seenCapture } from './phone-state.js';
+import { mayDrivePhone, phoneCall, seenCapture } from './phone-state.js';
 import { createStore } from './store.js';
 
 const SHOW_MS = 400;
@@ -115,6 +116,7 @@ export function closePhoneBrowser(): void {
 }
 
 function startPhoneBrowser(chat: PhoneChat): void {
+  Keyboard.dismiss();
   closePhoneBrowser();
   const key = `metro.phone-browser.sites.${chat.me}.${chat.agent}`;
   const pages: PhoneSession['pages'] = new Map();
@@ -142,6 +144,21 @@ export function phoneOpener({ id, agent, access, guests }: Chat, { host, status 
     if (now !== null && now.state !== 'ended' && now.session.chat.id === id) showPhoneBrowser(true);
     else startPhoneBrowser({ id, agent, host, name, me });
   };
+}
+
+const answered = new Set<string>();
+
+export function usePhoneCall({ id }: Chat, talk: Conversation, open: (() => void) | undefined): void {
+  const call = phoneCall(talk, activeAccount()?.user.id);
+  const turn = `${id} ${String(talk.liveSince)}`;
+  useEffect(() => {
+    if (call === 'none' || open === undefined || answered.has(turn)) return;
+    const now = stage.get();
+    const idle = now === null || now.state === 'ended';
+    if (idle && call === 'made') return;
+    answered.add(turn);
+    if (idle) open();
+  }, [call, turn, open]);
 }
 
 export async function clearPhoneData({ phone }: PhoneSession): Promise<void> {

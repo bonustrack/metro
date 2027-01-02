@@ -24,7 +24,7 @@ export function installChatTools(turns: ChatTurns, files: ChatFiles, pulls: File
     actor: (stream) => {
       const turn = turns.videoTurn(stream);
       const by = turn?.users[0];
-      return turn && by ? { chat: turn.chat, by, stream } : null;
+      return turn && by ? { chat: turn.chat, by, stream, turn: turn.after } : null;
     },
     run: (actor, command) => browsers.run(actor, command),
     phone: (actor, command) => phones.run(actor, command),

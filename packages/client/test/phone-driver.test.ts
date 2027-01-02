@@ -158,6 +158,18 @@ describe.skipIf(!hasChromium)('the phone browser on real pages', () => {
     expect(rig.phone.view.tabs).toMatchObject([{ error: 'The page could not be loaded: only public web pages open here.' }]);
   });
 
+  test('a tab the person adds takes control, and the agent opens its next page there', async () => {
+    await open('/shop');
+    rig.phone.newTab();
+    expect(rig.phone.view).toMatchObject({ control: 'person', active: 't2', tabs: [{ id: 't1' }, { id: 't2', url: '', visit: { url: '' } }] });
+    rig.phone.giveBack();
+    expect(await ok({ action: 'open', url: `${SHOP}/order` })).toContain('Tab t2 (2 open)');
+    rig.phone.progress('t2', 0.5);
+    expect(rig.phone.view.tabs[1]).toMatchObject({ progress: 0.5, canGoForward: false });
+    for (let i = 0; i < 4; i += 1) rig.phone.newTab();
+    expect(rig.phone.view.tabs.length).toBe(4);
+  });
+
   test('a new tab opens beside the page, tabs are capped and refs stay with their tab', async () => {
     const text = await open('/tabs');
     const next = await ok({ action: 'click', ref: refOf(text, 'New tab') });

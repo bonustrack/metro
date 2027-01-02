@@ -21,7 +21,7 @@ let server: Served;
 
 beforeEach(async () => {
   writers = new Set([ALICE, BOB]);
-  phones = new Phones({ allowed: (_chat, { by }) => Promise.resolve(writers.has(by)), checkMs: 60, quietMs: 250 });
+  phones = new Phones({ allowed: (_chat, { by }) => Promise.resolve(writers.has(by)), checkMs: 60, quietMs: 250, comingMs: 80 });
   server = await serve((_req, res) => { res.writeHead(404).end(); });
   attachTerminalSockets(server.server, undefined, phoneSockets(phones));
 });
@@ -48,7 +48,7 @@ async function phone(over = {}, answer: (command: unknown) => Record<string, unk
 const ask = (over = {}, command: Parameters<Phones['run']>[1] = snapshot): ReturnType<Phones['run']> => phones.run({ ...actor, ...over }, command);
 
 test('only the phone of the member whose turn runs is driven, in that chat alone', async () => {
-  await expect(ask()).rejects.toThrow('not open in this chat for the person you are answering. Ask the person to open this chat in the Metro app');
+  await expect(ask()).rejects.toThrow('not open in this chat for the person you are answering. It opens by itself when they have this chat open in the Metro app');
   const { got, path } = await phone();
   expect(await ask()).toEqual({ text: 'Done.' });
   expect(got).toEqual([snapshot]);
@@ -103,6 +103,20 @@ test('a phone that leaves, is stopped or stays silent fails the call at once and
   }
   await phone({}, () => null);
   await expect(ask()).rejects.toThrow('did not answer in time');
+});
+
+test('a call waits for the phone that opens, and Stop holds for the same message only', async () => {
+  const early = ask({ turn: 'm1' });
+  const { ws, closed } = await phone();
+  expect(await early).toEqual({ text: 'Done.' });
+  ws.close(4000);
+  await closed;
+  await until(() => ws.readyState === WebSocket.CLOSED);
+  await Bun.sleep(20);
+  await expect(ask({ turn: 'm1' })).rejects.toThrow('The person stopped');
+  const next = ask({ turn: 'm2' });
+  await phone();
+  expect(await next).toEqual({ text: 'Done.' });
 });
 
 test('a closed phone browser is closed at once, before the phone has left, and one tab or a failed close is not', async () => {

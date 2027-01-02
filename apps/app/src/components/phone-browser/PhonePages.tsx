@@ -7,6 +7,7 @@ import { LiveCursor } from '../discussions/LiveCursor.js';
 import { PHONE_PAD } from '../ui/sizes.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import type { Size } from '../../lib/image-zoom.js';
+import { isBlank } from '../../lib/phone-state.js';
 import { usePhoneFilming, type PhoneSession } from '../../lib/phone-browser.js';
 import { PhonePrompt } from './PhonePrompt.js';
 import { PhoneStart } from './PhoneStart.js';
@@ -33,10 +34,11 @@ function Cursor({ at, area }: { at: PhoneView['cursor']; area: Size }): ReactNod
 
 function Cover({ tab, session }: { tab: TabView | undefined; session: PhoneSession }): ReactNode {
   const palette = useKitPalette();
-  if (tab !== undefined && tab.error === '' && !tab.asleep) return null;
+  const blank = tab === undefined || isBlank(tab);
+  if (!blank && tab.error === '' && !tab.asleep) return null;
   return (
     <View style={StyleSheet.flatten([styles.cover, { backgroundColor: palette.bg }])}>
-      {tab === undefined
+      {blank
         ? <PhoneStart session={session} />
         : <View style={styles.failed}><StateBlock icon="globe" title="This page did not load" text={tab.error} action={{ label: 'Try again', onPress: () => { session.phone.reload(tab.id); } }} /></View>}
     </View>
@@ -51,8 +53,8 @@ export function PhonePages({ session, view }: { session: PhoneSession; view: Pho
   return (
     <View style={styles.fill}>
       <View pointerEvents={person ? 'auto' : 'none'} style={styles.page} onLayout={({ nativeEvent: { layout } }) => { setArea({ width: layout.width, height: layout.height }); }}>
-        {tabs.filter((tab) => !tab.asleep).map((tab) => <PhoneTab key={tab.id} tab={tab} session={session} shown={tab.id === active} person={person} />)}
-        {area === null || person || tabs.length === 0 ? null : <Cursor at={cursor} area={area} />}
+        {tabs.filter((tab) => !tab.asleep && !isBlank(tab)).map((tab) => <PhoneTab key={tab.id} tab={tab} session={session} shown={tab.id === active} person={person} />)}
+        {area === null || person || tabs.every(isBlank) ? null : <Cursor at={cursor} area={area} />}
       </View>
       <Cover tab={tabs.find((tab) => tab.id === active)} session={session} />
       {prompt === null ? null : <PhonePrompt prompt={prompt} agent={chat.name} onChoose={(choice) => { phone.choose(choice); }} />}

@@ -4,7 +4,7 @@ import { withBrowser } from './browser-tool.js';
 import { errResult } from './ctx.js';
 import type { ToolDef } from './tool-def.js';
 
-const DESCRIPTION = `Drive the browser open in the Metro app on the person's own phone, with their own signed-in sessions. They open it with Phone browser in this chat's menu; use the browser tool when no login or phone is needed.
+const DESCRIPTION = `Drive the browser open in the Metro app on the person's own phone, with their own signed-in sessions. It opens by itself on your first call when they have this chat open in the app, or from Phone browser in the chat's menu; use the browser tool when no login or phone is needed.
 Actions and their fields (? is optional):
 - open url newTab?, back, forward, tabs, switch tab, close tab (without tab it ends the phone browser: do that when you are done).
 - Look: snapshot interactive? ref? (page outline with refs such as e12, or one part of it), read (main text), find text (elements matching words, label or role), screenshot marks? (marks draws the refs), zoom shot x y width height.

@@ -2514,7 +2514,10 @@ daemon (where it sends its signed requests), plus `METRO_AUTH_BASE` for the sign
   sessions, and behaves like Claude's Chrome extension. It is a tool of its own, apart from
   `browser`, so its permission is set apart. The actions and their fields are one table
   (`SHAPES` in `@metro-labs/core/phone-browser`), read by the daemon and again by the phone.
-- **The connection.** The person opens Phone browser in the chat's menu. The app exchanges its
+- **The connection.** The phone browser opens by itself when the agent calls it while the person who
+  asked has the chat open in the app, once per message so Stop holds (`usePhoneCall`), or from Phone
+  browser in the chat's menu. A call waits 20 seconds for the phone to connect. After Stop, calls for
+  the same message fail at once, and the next message may open it again. The app exchanges its
   bearer and a `view` chat ticket at `POST /api/chat/phone-browser/tickets` for a one-use path, good
   for 30 seconds, and opens `ws /api/chat/phone-browser/<ticket>` to the box. A watch or guest
   ticket is refused. One phone per chat, the newest wins. `browser/phones.ts` sends one command at a
@@ -2552,10 +2555,12 @@ daemon (where it sends its signed requests), plus `METRO_AUTH_BASE` for the sign
   its tab, page, scroll and size, and its coordinates are refused once one of them changed.
 - **Tabs.** Four at most. A hidden tab sleeps when memory is short and loads again when used.
 - **On screen.** The agent's cursor stays on the page while it has control, with the step in a few
-  words, and Take over and Stop always in reach. The person can type an address or a search in the
-  header, which takes control (`Phone.visit`). With no page open, the same field is on the page, with
-  the sites always allowed. Collapsed, it is a bar over every page
-  of the app. The phone stays awake while connected. Leaving the app closes the connection, and
+  words. The top bar is the page: the address in the form field look, Reload, the tabs in a sheet and
+  the menu, with a line that follows the real load. The bottom bar is control: the agent, its step,
+  Take over and Stop, or back, forward and Give back while the person has control. The person can
+  type an address or a search, or add a tab, which takes control (`Phone.visit`, `Phone.newTab`).
+  While they edit the address, the open tabs and the sites always allowed are listed under it.
+  Collapsed, it is a bar over every page of the app. The phone stays awake while connected. Leaving the app closes the connection, and
   coming back reconnects to the same pages. Cookies stay until Clear browsing data.
 - The entry shows only in a phone build that holds the module, on Android 8 or later, with a box at
   `0.1.0-beta.449` or later (`PHONE_BROWSER_SINCE`). The web has none of it (`*.web.ts` files).

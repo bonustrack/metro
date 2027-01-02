@@ -95,6 +95,7 @@ export function PhoneTab({ tab: { id, url, visit }, session: { phone, pages }, s
         webviewDebuggingEnabled={false}
         onShouldStartLoadWithRequest={(ask) => phone.mayLoad(id, ask.url, ANDROID || ask.isTopFrame)}
         onLoadStart={({ nativeEvent }) => { if (ANDROID && seen(nativeEvent)) phone.started(id, navOf(nativeEvent)); }}
+        onLoadProgress={({ nativeEvent }) => { phone.progress(id, nativeEvent.progress); }}
         onLoadEnd={({ nativeEvent }) => {
           if ('code' in nativeEvent || !seen(nativeEvent)) return;
           if (!ANDROID) phone.started(id, navOf(nativeEvent));

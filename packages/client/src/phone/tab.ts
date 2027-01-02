@@ -32,6 +32,7 @@ export class Tab {
   doc = '';
   error = '';
   loading = false;
+  progress = 0;
   canGoBack = false;
   canGoForward = false;
   fresh = true;
@@ -70,6 +71,7 @@ export class Tab {
     this.broken = '';
     this.left = this.url;
     this.loading = true;
+    this.progress = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     await new Promise<void>((resolve) => {
       this.committed = resolve;

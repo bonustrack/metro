@@ -18,6 +18,9 @@ export interface TabView {
   url: string;
   host: string;
   loading: boolean;
+  progress: number;
+  canGoBack: boolean;
+  canGoForward: boolean;
   error: string;
   asleep: boolean;
   visit: { url: string; count: number };
@@ -67,7 +70,7 @@ export class Phone implements DrivenPhone {
   };
 
   private show(change: Partial<PhoneView> = {}): void {
-    const tabs = this.tabs.map(({ id, title, url, host, loading, error, asleep, visit }) => ({ id, title, url, host, loading, error, asleep, visit }));
+    const tabs = this.tabs.map(({ id, title, url, host, loading, progress, canGoBack, canGoForward, error, asleep, visit }) => ({ id, title, url, host, loading, progress, canGoBack, canGoForward, error, asleep, visit }));
     this.view = { ...this.view, ...change, tabs, active: this.active?.id ?? '' };
     for (const listener of this.listeners) listener();
   }
@@ -122,6 +125,12 @@ export class Phone implements DrivenPhone {
     const tab = this.active ?? this.add();
     if (mayLoad(url, true)) tab.load(url).catch(() => undefined);
     else this.failed(tab.id, url, 'only public web pages open here');
+  }
+
+  newTab(): void {
+    if (this.tabs.length >= TABS_MAX) return;
+    if (this.view.control !== 'person') this.takeOver();
+    this.add();
   }
 
   giveBack(): void {
@@ -213,6 +222,10 @@ export class Phone implements DrivenPhone {
       Object.assign(tab, { canGoBack, canGoForward });
       if (mayLoad(url, true)) tab.ended(url, title);
     });
+  }
+
+  progress(id: string, share: number): void {
+    this.on(id, (tab) => { tab.progress = share; });
   }
 
   failed(id: string, url: string, why: string): void {

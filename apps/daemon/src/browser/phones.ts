@@ -11,6 +11,7 @@ import type { Reply } from './page.js';
 
 const CHECK_MS = 15_000;
 const QUIET_MS = 30_000;
+const COMING_MS = 20_000;
 const LONGEST_MS = 6 * 60_000;
 const TEXT_BYTES = 6 * PHONE_TEXT_MAX;
 
@@ -22,6 +23,7 @@ interface Grant {
 interface Link extends Grant {
   socket: WebSocket;
   busy: boolean;
+  turn?: string | undefined;
   gone?: ApiError;
   heard?: (data: RawData, binary: boolean) => void;
   lost?: (why: ApiError) => void;
@@ -31,9 +33,10 @@ interface Host {
   allowed: (chat: string, proof: { by: string }) => Promise<boolean>;
   checkMs?: number;
   quietMs?: number;
+  comingMs?: number;
 }
 
-const ASK = 'Ask the person to open this chat in the Metro app on their phone and choose Phone browser in the chat’s menu, then call again.';
+const ASK = 'It opens by itself when they have this chat open in the Metro app. Ask the person to open this chat there, or to choose Phone browser in its menu, then call again.';
 const unavailable = (why: string): ApiError => new ApiError(`${why} ${ASK}`, 409);
 const notOpen = (): ApiError => unavailable('The phone browser is not open in this chat for the person you are answering.');
 const stepsOf = (command: PhoneCommand): PhoneStep[] => (command.action === 'batch' ? command.steps : [command]);
@@ -67,7 +70,8 @@ function resultOf(answer: ReturnType<typeof phoneAnswer>, image: boolean): Reply
 export class Phones {
   private readonly links = new Map<string, Link>();
   private readonly tickets = ticketStore<Grant>(30_000, 128);
-  private readonly stopped = new Set<string>();
+  private readonly stopped = new Map<string, string | undefined>();
+  private readonly coming = new Set<() => void>();
   private last = 0;
 
   constructor(private readonly host: Host) {}
@@ -99,7 +103,7 @@ export class Phones {
       socket.on('message', (data, binary) => { heard = true; link.heard?.(data, binary); });
       socket.once('close', (code) => {
         clearInterval(check);
-        if (code === PHONE_CLOSE.stopped && this.links.get(link.chat) === link) this.stopped.add(nameOf(link));
+        if (code === PHONE_CLOSE.stopped && this.links.get(link.chat) === link) this.stopped.set(nameOf(link), link.turn);
         this.drop(link, goneBecause(code));
       });
       this.permitted(grant).then((ok) => {
@@ -113,6 +117,7 @@ export class Phones {
     const old = this.links.get(link.chat);
     this.links.set(link.chat, link);
     this.stopped.delete(nameOf(link));
+    for (const look of this.coming) look();
     if (!old) return;
     old.lost?.(goneBecause(PHONE_CLOSE.replaced));
     old.socket.close(PHONE_CLOSE.replaced, 'replaced');
@@ -124,11 +129,35 @@ export class Phones {
     link.lost?.(why);
   }
 
-  async run({ chat, by }: BrowserActor, command: PhoneCommand): Promise<Reply> {
+  private linkOf({ chat, by }: BrowserActor): Link | null {
     const link = this.links.get(chat);
-    if (link?.user !== by) throw this.stopped.has(nameOf({ chat, user: by })) ? goneBecause(PHONE_CLOSE.stopped) : notOpen();
+    return link?.user === by ? link : null;
+  }
+
+  private async arrival(actor: BrowserActor): Promise<Link> {
+    const name = nameOf({ chat: actor.chat, user: actor.by });
+    if (this.stopped.has(name) && this.stopped.get(name) === actor.turn) throw goneBecause(PHONE_CLOSE.stopped);
+    const { promise, resolve, reject } = Promise.withResolvers<Link>();
+    const look = (): void => {
+      const link = this.linkOf(actor);
+      if (link !== null) resolve(link);
+    };
+    const late = setTimeout(() => { reject(notOpen()); }, this.host.comingMs ?? COMING_MS);
+    this.coming.add(look);
+    try {
+      return await promise;
+    } finally {
+      clearTimeout(late);
+      this.coming.delete(look);
+    }
+  }
+
+  async run(actor: BrowserActor, command: PhoneCommand): Promise<Reply> {
+    const { chat } = actor;
+    const link = this.linkOf(actor) ?? await this.arrival(actor);
     if (link.busy) throw new ApiError('Wait for the previous phone browser action to finish.', 409);
     link.busy = true;
+    link.turn = actor.turn;
     try {
       if (!(await this.permitted(link))) link.socket.close(PHONE_CLOSE.access, 'access');
       if (this.links.get(chat) !== link || link.socket.readyState !== link.socket.OPEN) throw link.gone ?? notOpen();
