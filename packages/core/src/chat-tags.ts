@@ -31,7 +31,13 @@ export interface ChatTagCount {
   chats: number;
 }
 
-export type ChatTagUsage = Record<keyof ChatTagOptions, ChatTagCount[]>;
+export interface ChatProjectCount extends ChatTagCount {
+  createdBy: string | null;
+}
+
+export interface ChatTagUsage extends Record<keyof ChatTagOptions, ChatTagCount[]> {
+  projects: ChatProjectCount[];
+}
 
 export interface ChatTagsChange {
   project?: string | null;
@@ -294,12 +300,14 @@ export function chatTagOptionsOf(raw: unknown): ChatTagOptions {
 
 export function chatTagUsageOf(raw: unknown): ChatTagUsage | null {
   if (!isRecord(raw)) return null;
-  const list = (value: unknown): ChatTagCount[] =>
-    (Array.isArray(value) ? value : []).flatMap((row: unknown) => {
-      const name = isRecord(row) ? cleanChatTag(row.name) : '';
-      return isRecord(row) && name !== '' && typeof row.chats === 'number' ? [{ name, chats: row.chats }] : [];
-    });
-  return [raw.projects, raw.statuses, raw.labels].every(Array.isArray) ? { projects: list(raw.projects), statuses: list(raw.statuses), labels: list(raw.labels) } : null;
+  const counted = (row: unknown): ChatTagCount[] => {
+    const name = isRecord(row) ? cleanChatTag(row.name) : '';
+    return isRecord(row) && name !== '' && typeof row.chats === 'number' ? [{ name, chats: row.chats }] : [];
+  };
+  const list = (value: unknown): ChatTagCount[] => (Array.isArray(value) ? value : []).flatMap(counted);
+  const projects = (Array.isArray(raw.projects) ? raw.projects : []).flatMap((row: unknown): ChatProjectCount[] =>
+    counted(row).map((one) => ({ ...one, createdBy: isRecord(row) && typeof row.createdBy === 'string' ? row.createdBy : null })));
+  return [raw.projects, raw.statuses, raw.labels].every(Array.isArray) ? { projects, statuses: list(raw.statuses), labels: list(raw.labels) } : null;
 }
 
 export const isTagName = (raw: unknown): raw is string => typeof raw === 'string' && Array.from(raw.trim()).length <= CHAT_TAG_MAX && cleanChatTag(raw) !== '';

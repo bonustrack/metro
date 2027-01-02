@@ -7,6 +7,7 @@ import { Organization, OrganizationGroups } from './Organization.js';
 import { OrgConnectorList } from './OrgConnectors.js';
 import { OrgConnectorPage } from './OrgConnectorPage.js';
 import { AddConnectorPage } from './connectors/AddConnectorPage.js';
+import { Projects } from './Projects.js';
 import { Settings } from './Settings.js';
 import { About } from './About.js';
 import { WhatsNew } from './WhatsNew.js';
@@ -117,6 +118,8 @@ function machinesPage(selection: Selection): ReactNode {
   return selection.kind === 'machine' ? <MachinePage key={selection.id} id={selection.id} tab={selection.tab} path={selection.path} /> : null;
 }
 
+const projectsPage = (selection: Selection): ReactNode => (selection.kind === 'org-projects' ? <Projects /> : null);
+
 function newsPage({ kind }: PageProps['selection']): ReactNode {
   return kind === 'whats-new' || kind === 'all-changes' ? <WhatsNew view={kind} /> : null;
 }
@@ -134,7 +137,7 @@ function organizationHome({ selection, narrow, onLock }: PageProps): ReactNode {
 
 function organizationPage(props: PageProps): ReactNode {
   const { selection, narrow } = props;
-  return chatPage(selection) ?? scheduledPage(selection) ?? skillsPage(selection) ?? memoryPage(selection) ?? connectorsPage(selection) ?? machinesPage(selection) ?? modelsPage(selection, narrow) ?? organizationHome(props);
+  return chatPage(selection) ?? scheduledPage(selection) ?? skillsPage(selection) ?? memoryPage(selection) ?? connectorsPage(selection) ?? machinesPage(selection) ?? projectsPage(selection) ?? modelsPage(selection, narrow) ?? organizationHome(props);
 }
 
 function SectionPage(props: PageProps): ReactNode {

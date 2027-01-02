@@ -16,9 +16,10 @@ const COUNT = sql<number>`count(*)::int`;
 
 export async function tagUsage(db: Database, owner: string): Promise<ChatTagUsage> {
   const chatsWith = (tag: typeof chats.project | typeof chats.status) => db.select({ name: chatTags.name, chats: COUNT }).from(chats).innerJoin(chatTags, eq(chatTags.id, tag)).where(eq(chats.owner, owner)).groupBy(chatTags.id);
-  const [options, projects, statuses, labels] = await Promise.all([
+  const [options, projects, creators, statuses, labels] = await Promise.all([
     tagOptions(db, owner),
     chatsWith(chats.project),
+    db.select({ name: chatTags.name, by: chatTags.createdBy }).from(chatTags).where(and(eq(chatTags.owner, owner), eq(chatTags.kind, 'project'))),
     chatsWith(chats.status),
     db.select({ name: chatTags.name, chats: COUNT }).from(chatLabels).innerJoin(chatTags, eq(chatTags.id, chatLabels.tag)).where(eq(chatTags.owner, owner)).groupBy(chatTags.id),
   ]);
@@ -26,7 +27,8 @@ export async function tagUsage(db: Database, owner: string): Promise<ChatTagUsag
     const found = new Map(rows.map((row) => [row.name, row.chats]));
     return names.map((name) => ({ name, chats: found.get(name) ?? 0 }));
   };
-  return { projects: counted(options.projects, projects), statuses: counted(options.statuses, statuses), labels: counted(options.labels, labels) };
+  const creatorOf = new Map(creators.map((row) => [row.name, row.by]));
+  return { projects: counted(options.projects, projects).map((row) => ({ ...row, createdBy: creatorOf.get(row.name) ?? null })), statuses: counted(options.statuses, statuses), labels: counted(options.labels, labels) };
 }
 
 async function keepDefaultStatuses(db: Database, scope: TagScope): Promise<void> {

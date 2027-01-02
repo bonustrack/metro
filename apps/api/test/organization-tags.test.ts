@@ -75,10 +75,16 @@ describe('the projects, statuses and labels of an organization', () => {
     expect(await usage()).toEqual({ projects: [], statuses: STATUSES, labels: [] });
     await chatWith({ project: 'Website', status: 'done', labels: ['bug', 'ui'] });
     await chatWith({ project: 'Website', labels: ['bug'] }, ANN);
-    const expected = { projects: [{ name: 'Website', chats: 2 }], statuses: STATUSES.map((row) => (row.name === '✅ Done' ? { ...row, chats: 1 } : row)), labels: [{ name: 'bug', chats: 2 }, { name: 'ui', chats: 1 }] };
+    const expected = { projects: [{ name: 'Website', chats: 2, createdBy: BOSS }], statuses: STATUSES.map((row) => (row.name === '✅ Done' ? { ...row, chats: 1 } : row)), labels: [{ name: 'bug', chats: 2 }, { name: 'ui', chats: 1 }] };
     expect(await usage()).toEqual(expected);
     expect((await api('GET', '/api/chat-tags/usage', undefined, ANN)).body).toEqual(expected);
     expect((await api('GET', '/api/chat-tags/usage', undefined, BOSS, TEST_STRANGER)).body).toEqual({ projects: [], statuses: STATUSES, labels: [] });
+  });
+
+  test('a project names the person who created it, a member too', async () => {
+    await chatWith({ project: 'Hers' }, ANN);
+    await chatWith({ project: 'Hers' });
+    expect((await usage()).projects).toEqual([{ name: 'Hers', chats: 2, createdBy: ANN }]);
   });
 
   test('only an admin creates, renames and deletes, and every open page is told', async () => {
@@ -86,9 +92,9 @@ describe('the projects, statuses and labels of an organization', () => {
     expect((await api('PATCH', at('status', '✅ Done'), { name: 'Shipped' }, ANN)).status).toBe(403);
     expect((await api('DELETE', at('status', '✅ Done'), undefined, ANN)).status).toBe(403);
     expect(told).toEqual([]);
-    expect((await api('POST', '/api/chat-tags/project', { name: '  Web  site ' })).body.projects).toEqual([{ name: 'Web site', chats: 0 }]);
+    expect((await api('POST', '/api/chat-tags/project', { name: '  Web  site ' })).body.projects).toEqual([{ name: 'Web site', chats: 0, createdBy: BOSS }]);
     expect(told).toEqual([TEST_OWNER]);
-    expect((await api('PATCH', at('project', 'Web site'), { name: 'A/B test' })).body.projects).toEqual([{ name: 'A/B test', chats: 0 }]);
+    expect((await api('PATCH', at('project', 'Web site'), { name: 'A/B test' })).body.projects).toEqual([{ name: 'A/B test', chats: 0, createdBy: BOSS }]);
     expect((await api('DELETE', at('project', 'A/B test'))).body.projects).toEqual([]);
     expect(told).toHaveLength(3);
   });

@@ -675,9 +675,9 @@ Project (again similar than stage.box)".
   (`cleanChatTag`), 200 names per kind per organization (409 beyond). Names are plain text, not
   sealed: they are shared by the whole organization, like its agents' names. A name nobody uses
   stays in the list until an admin deletes it.
-- **An admin creates, renames and deletes the names on Organization** (Less, 2026-12-31;
-  `components/OrganizationTags.tsx`, `db/chat-tag-edits.ts`): Projects, Statuses and Labels, each
-  name with its number of chats. The number counts every chat of the organization, private chats
+- **An admin creates, renames and deletes the names on Organization, and the projects on Projects**
+  (Less, 2026-12-31 and 2027-01-02; `components/OrganizationTags.tsx`, `components/Projects.tsx`,
+  `db/chat-tag-edits.ts`): each name with its number of chats. The number counts every chat of the organization, private chats
   too, and is the same for everyone; members read the lists and change nothing there. A list of
   more than 9 names shows 8, then Show all. A rename follows every chat; a delete leaves the chats
   without the name. Both also change the saved filters and section orders of every person

@@ -134,6 +134,8 @@ describe('the first segment is the daemon', () => {
     expect(routeHash({ kind: 'members' })).toBe('#/members');
     expect(routeSelection('#/organization')).toEqual({ kind: 'organization' });
     expect(routeHash({ kind: 'organization' })).toBe('#/organization');
+    expect(routeSelection('#/organization/projects')).toEqual({ kind: 'org-projects' });
+    expect(routeHash({ kind: 'org-projects' })).toBe('#/organization/projects');
     expect(routeHash({ kind: 'launch' })).toBe('#/launch');
     expect(routeSelection('#/launch/').kind).not.toBe('launch');
   });

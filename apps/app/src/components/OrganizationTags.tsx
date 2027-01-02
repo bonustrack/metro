@@ -45,7 +45,7 @@ function TagMenu({ group, row }: { group: TagGroup; row: ChatTagCount }): ReactN
   );
 }
 
-function NewTagRow({ group, onMade }: { group: TagGroup; onMade: () => void }): ReactNode {
+export function NewTagRow({ group, onMade }: { group: TagGroup; onMade: () => void }): ReactNode {
   const client = useQueryClient();
   const palette = useKitPalette();
   const [open, setOpen] = useState(false);
@@ -58,12 +58,16 @@ function NewTagRow({ group, onMade }: { group: TagGroup; onMade: () => void }): 
   );
 }
 
+export function TagRow({ group, row, admin, subtitle }: { group: TagGroup; row: ChatTagCount; admin: boolean; subtitle?: string }): ReactNode {
+  return <Item title={row.name} subtitle={subtitle} value={chatCountWords(row.chats)} valueTone="secondary" leading={<Mark group={group} />} trailing={admin ? <TagMenu group={group} row={row} /> : undefined} />;
+}
+
 function TagRows({ group, rows, admin }: { group: TagGroup; rows: readonly ChatTagCount[]; admin: boolean }): ReactNode {
   const [open, setOpen] = useState(false);
   const shown = foldedTags(rows, open);
   return (
     <>
-      {shown.map((row) => <Item key={row.name} title={row.name} value={chatCountWords(row.chats)} valueTone="secondary" leading={<Mark group={group} />} trailing={admin ? <TagMenu group={group} row={row} /> : undefined} />)}
+      {shown.map((row) => <TagRow key={row.name} group={group} row={row} admin={admin} />)}
       {shown.length < rows.length ? <Item title={`Show all ${String(rows.length)}`} chevron={false} onPress={() => { setOpen(true); }} /> : null}
       {rows.length === 0 && !admin ? <Item title={group.empty} leading={<Mark group={group} />} /> : null}
       {admin ? <NewTagRow group={group} onMade={() => { setOpen(true); }} /> : null}
@@ -71,10 +75,10 @@ function TagRows({ group, rows, admin }: { group: TagGroup; rows: readonly ChatT
   );
 }
 
-function TagRowsSkeleton({ group, admin }: { group: TagGroup; admin: boolean }): ReactNode {
+export function TagRowsSkeleton({ group, admin, subtitle }: { group: TagGroup; admin: boolean; subtitle?: number }): ReactNode {
   return (
     <Skeleton>
-      {PENDING.map((row) => <ItemSkeleton key={row.name} title={row.name} value={row.chats} leading={<Mark group={group} />} trailing={admin ? <View style={MENU_ROOM} /> : undefined} />)}
+      {PENDING.map((row) => <ItemSkeleton key={row.name} title={row.name} subtitle={subtitle} value={row.chats} leading={<Mark group={group} />} trailing={admin ? <View style={MENU_ROOM} /> : undefined} />)}
     </Skeleton>
   );
 }
@@ -84,8 +88,8 @@ export function OrganizationTags(): ReactNode {
   const admin = activeAccount()?.role === 'admin';
   if (data === undefined && error !== null)
     return (
-      <Group label="Projects, statuses and labels">
-        <ErrorState title="Could not read the projects, statuses and labels" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />
+      <Group label="Statuses and labels">
+        <ErrorState title="Could not read the statuses and labels" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />
       </Group>
     );
   return TAG_GROUPS.map((group) => (

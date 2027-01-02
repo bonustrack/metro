@@ -9,6 +9,7 @@ export const SECTION_ICONS: Record<ShellSectionId, IconName> = {
   skills: 'book',
   memory: 'documentText',
   models: 'brain',
+  projects: 'folder',
   organization: 'officeBuilding',
   'whats-new': 'sparkles',
   about: 'infoCircle',
