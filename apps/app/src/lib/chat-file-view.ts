@@ -2,13 +2,15 @@ import { Alert, Platform, ToastAndroid } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
 import { shareAsync } from 'expo-sharing';
 import type { ChatFile } from '@metro-labs/core/chat';
-import { chatFileRequest, queuedChatFile, refuseCancelled } from '@metro-labs/client/api/chat-files';
+import { chatFileRequest, queuedChatFile, refuseCancelled, type ChatFileRead, type ChatFileSize } from '@metro-labs/client/api/chat-files';
 import { AuthError, statusError } from '@metro-labs/client/api/client';
 import { readItem, writeItem } from '@metro-labs/client/platform';
 import { logError } from './log.js';
 
 const UNREAD = 'The file could not be read.';
 const FOLDER_KEY = 'metro.files.folder';
+const PREVIEW_FOLDER = 'small';
+const PREVIEW_NAME = 'image';
 const BASE64 = { encoding: 'base64' } as const;
 
 const dataUriOf = (blob: Blob): Promise<string> =>
@@ -50,8 +52,16 @@ function downloadFailure(err: unknown): Error {
   return status === undefined ? new Error('Failed to reach Metro.') : statusError(Number(status));
 }
 
-async function downloadOnce(host: string, chat: string, file: ChatFile, ticket: string, part: File, fresh: boolean): Promise<void> {
-  const request = await chatFileRequest(host, chat, file.id, ticket, fresh);
+interface Wanted {
+  host: string;
+  chat: string;
+  file: string;
+  ticket: string;
+  size: ChatFileSize;
+}
+
+async function downloadOnce({ host, chat, file, ticket, size }: Wanted, part: File, fresh: boolean): Promise<void> {
+  const request = await chatFileRequest(host, chat, file, ticket, size, fresh);
   try {
     await File.downloadFileAsync(request.url, part, { headers: request.headers, idempotent: true });
   } catch (err) {
@@ -59,24 +69,27 @@ async function downloadOnce(host: string, chat: string, file: ChatFile, ticket: 
   }
 }
 
-async function download(host: string, chat: string, file: ChatFile, ticket: string, part: File): Promise<void> {
+async function download(wanted: Wanted, part: File): Promise<void> {
   try {
-    await downloadOnce(host, chat, file, ticket, part, false);
+    await downloadOnce(wanted, part, false);
   } catch (err) {
     if (!(err instanceof AuthError) || !err.refused) throw err;
-    await downloadOnce(host, chat, file, ticket, part, true);
+    await downloadOnce(wanted, part, true);
   }
 }
 
-export function fetchHeld(host: string, chat: string, file: ChatFile, ticket: string, first: boolean, signal?: AbortSignal): Promise<Held> {
-  return queuedChatFile(first, async () => {
+export function fetchHeld(host: string, chat: string, file: ChatFile, ticket: string, read: ChatFileRead): Promise<Held> {
+  const { size = 'original', signal } = read;
+  return queuedChatFile(read, async () => {
     refuseCancelled(signal);
     const folder = new Directory(Paths.cache, 'chat-files', file.id);
     folder.create({ intermediates: true, idempotent: true });
-    const saved = new File(folder, file.name);
-    if (saved.exists && saved.size === file.size) return { uri: saved.uri };
-    const part = new File(folder, `${file.name}.part`);
-    await download(host, chat, file, ticket, part);
+    const small = size === 'preview';
+    const saved = new File(small ? new Directory(folder, PREVIEW_FOLDER) : folder, small ? PREVIEW_NAME : file.name);
+    if (small) saved.parentDirectory.create({ intermediates: true, idempotent: true });
+    if (saved.exists && (small ? saved.size > 0 : saved.size === file.size)) return { uri: saved.uri };
+    const part = new File(saved.parentDirectory, `${saved.name}.part`);
+    await download({ host, chat, file: file.id, ticket, size }, part);
     if (saved.exists) saved.delete();
     await part.move(saved);
     return { uri: saved.uri };

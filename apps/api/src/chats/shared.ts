@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { partWithoutPreview } from '@metro-labs/core/chat';
+import { withoutPreview } from '@metro-labs/core/chat-image';
 import { NO_CHAT_TAGS } from '@metro-labs/core/chat-tags';
 import { parseId } from '@metro-labs/core/ids';
 import { ApiError } from '@metro-labs/http/api-error';
@@ -9,7 +11,7 @@ import { chatAgentOf, chatById, messagesOf, type ChatRow } from '../db/chats.js'
 import { organizationNameOf } from '../db/directory-rows.js';
 import { ID } from '../server-route.js';
 import { withTitles } from './links.js';
-import { chatView, guestAccess, memberAccess, openTitle, type Viewer } from './model.js';
+import { chatView, guestAccess, memberAccess, openTitle, type MessageView, type Viewer } from './model.js';
 import { activityOf, ALL_SEEN, chatMessages, chatPeople, keysOf, lastOf, readChat, withoutEmails, type Caller, type ChatPage, type ChatsDeps } from './read.js';
 import { reportReply } from './report.js';
 import { knownRev, sinceKnown } from './since.js';
@@ -69,7 +71,14 @@ async function facts(deps: ChatsDeps, row: ChatRow, viewer: Shared['viewer'], re
   return { viewer, organization, agent: { id: row.agent, name: agent?.name ?? null, avatar: agent?.avatar ?? null, ...host } };
 }
 
-const outside = (page: ChatPage, shared: Shared): SharedPage => ({ ...page, messages: page.messages.map((message) => ({ ...message, model: null })), ...shared });
+const outsideMessage = (message: MessageView): MessageView => ({
+  ...message,
+  model: null,
+  files: message.files.map(withoutPreview),
+  reply: message.reply === null ? null : { ...message.reply, parts: message.reply.parts.map(partWithoutPreview) },
+});
+
+const outside = (page: ChatPage, shared: Shared): SharedPage => ({ ...page, messages: page.messages.map(outsideMessage), ...shared });
 
 async function publicPage(deps: ChatsDeps, row: ChatRow): Promise<SharedPage> {
   const keys = keysOf(deps);

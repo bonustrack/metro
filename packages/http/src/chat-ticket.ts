@@ -1,5 +1,6 @@
 import { createHash, createSign, randomBytes, type KeyObject } from 'node:crypto';
 import { chatFilesOf, type ChatFile } from '@metro-labs/core/chat';
+import { plainFile } from '@metro-labs/core/chat-image';
 import { isOrganizationId, jwsOf, jwsSignedBy, METRO_ISSUER, type Jws, type KeySource } from './user-token.js';
 
 const CHAT_TICKET_TYP = 'metro-chat';
@@ -69,7 +70,7 @@ const guestClaims = ({ guest = false, authorGuest = guest }: ChatTicketClaims): 
 const messageClaims = ({ message, digest, files, context = null }: ChatTicketClaims): Record<string, unknown> => ({
   ...(message === null ? {} : { msg: message }),
   ...(digest === null ? {} : { sha: digest }),
-  ...(files.length === 0 ? {} : { files }),
+  ...(files.length === 0 ? {} : { files: files.map(plainFile) }),
   ...(context === null ? {} : { ctx: context }),
 });
 

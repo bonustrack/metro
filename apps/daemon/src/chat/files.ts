@@ -1,14 +1,16 @@
 import { randomBytes } from 'node:crypto';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { pipeline, Readable, Transform } from 'node:stream';
-import { CHAT_FILE_MAX, CHAT_PARTS_MAX, fileNameOf, fileTypeOf, type ChatFile } from '@metro-labs/core/chat';
+import { CHAT_FILE_MAX, CHAT_PARTS_MAX, fileNameOf, fileTypeOf, INLINE_IMAGE_TYPES, type ChatFile } from '@metro-labs/core/chat';
+import type { ChatImageFacts } from '@metro-labs/core/chat-image';
 import { newId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
-import { readFileSync, realpathSync, statSync } from '../agent-user/agent-fs.js';
+import { existsSync, readFileSync, realpathSync, statSync } from '../agent-user/agent-fs.js';
 import { checkHomeFile, copyIntoHome, moveHome, receiveHomeFile, removeHome, sweepHome, writeHomeText, type HomeFileCheck } from '../agent-user/home-fs.js';
 import { capFolder } from './files-cap.js';
+import { drawPreview, type Drawn } from './preview-draw.js';
 
 export const CHAT_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 const EPHEMERAL_DIR = '_ephemeral';
@@ -21,6 +23,9 @@ const KEPT_MAX_BYTES = 2048 * 1024 * 1024;
 const SWEEP_MS = 10 * 60_000;
 const NO_HOME = 'This box has no agent user to keep chat files, so nothing is kept. Reinstall Metro on this box, then try again.';
 const SIDECAR = '.meta.json';
+const PREVIEW = '.preview.webp';
+const PREVIEW_TYPE = 'image/webp';
+const UNDRAWN_MAX = 2_000;
 const EXT_RE = /^[a-z0-9]{1,10}$/;
 
 export interface MissingFile {
@@ -117,9 +122,13 @@ function exactly(body: Readable, size: number): Readable {
 }
 
 export class ChatFiles {
+  private readonly drawing = new Map<string, Promise<Drawn | null>>();
+  private readonly undrawn = new Set<string>();
+
   constructor(
     private readonly root: () => string | null,
     private readonly now: () => number = Date.now,
+    private readonly drawer: typeof drawPreview = drawPreview,
   ) {}
 
   private base(): string {
@@ -166,7 +175,13 @@ export class ChatFiles {
       throw err;
     }
     moveHome(part, path);
+    this.forget(this.nameIn(chat, `${file.id}${PREVIEW}`, ephemeral));
     this.keep(chat, file.id, { name: file.name, type: file.type, size: file.size, chat, message, at: this.now() }, ephemeral);
+  }
+
+  private forget(preview: string): void {
+    this.undrawn.delete(preview);
+    if (existsSync(preview)) removeHome(preview);
   }
 
   private metaOf(chat: string, side: string): Sidecar | null {
@@ -186,6 +201,46 @@ export class ChatFiles {
     } catch {
       return null;
     }
+  }
+
+  private draw(source: string, target: string): Promise<Drawn | null> {
+    const going = this.drawing.get(target);
+    if (going !== undefined) return going;
+    const next = this.drawer(source, target)
+      .then((made) => {
+        if (made?.drawn === true) return made;
+        if (this.undrawn.size >= UNDRAWN_MAX) this.undrawn.clear();
+        this.undrawn.add(target);
+        return made;
+      })
+      .finally(() => {
+        this.drawing.delete(target);
+      });
+    this.drawing.set(target, next);
+    return next;
+  }
+
+  private async factsOf(chat: string, { id, name, type }: ChatFile, ephemeral: boolean): Promise<ChatImageFacts> {
+    if (!INLINE_IMAGE_TYPES.has(type)) return {};
+    return (await this.draw(this.pathOf(chat, id, name, ephemeral), this.nameIn(chat, `${id}${PREVIEW}`, ephemeral)))?.facts ?? {};
+  }
+
+  private kept(file: StoredFile, path: string): StoredFile | null {
+    try {
+      const stat = statSync(path);
+      return this.inPlace(path) && stat.isFile() ? { ...file, type: PREVIEW_TYPE, size: stat.size, path } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async preview(file: StoredFile, id: string, ephemeral = false): Promise<StoredFile | null> {
+    if (!INLINE_IMAGE_TYPES.has(file.type)) return null;
+    const path = this.nameIn(file.chat, `${id}${PREVIEW}`, ephemeral);
+    const kept = this.kept(file, path);
+    if (kept !== null || this.undrawn.has(path)) return kept;
+    await this.draw(file.path, path);
+    return this.kept(file, path);
   }
 
   ready(chat: string, message: string, files: readonly ChatFile[], ephemeral = false): { files: TurnFile[]; missing: MissingFile[] } {
@@ -211,13 +266,14 @@ export class ChatFiles {
     const path = this.pathOf(input.chat, id, input.name, ephemeral);
     const size = await copyIntoHome(input.path, path, realpathSync(dirname(root)), CHAT_FILE_MAX);
     this.keep(input.chat, id, { name: input.name, type: input.type, size, chat: input.chat, message: input.message, at: this.now() }, ephemeral);
-    return { id, name: input.name, type: input.type, size };
+    const file: ChatFile = { id, name: input.name, type: input.type, size };
+    return { ...file, ...(await this.factsOf(input.chat, file, ephemeral)) };
   }
 
   async store(input: StoreInput): Promise<ChatFile> {
     const file: ChatFile = { id: newId(), name: input.name, type: input.type, size: input.bytes.length };
     await this.receive(input.chat, input.message, file, Readable.from([input.bytes]), input.ephemeral === true);
-    return file;
+    return { ...file, ...(await this.factsOf(input.chat, file, input.ephemeral === true)) };
   }
 
   removeEphemeral(chat: string): void {

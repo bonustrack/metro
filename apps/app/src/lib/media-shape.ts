@@ -15,9 +15,9 @@ function kept(): Map<string, number> {
   }
 }
 
-export const videoShape = (file: string): number | null => kept().get(file) ?? null;
+export const mediaShape = (file: string): number | null => kept().get(file) ?? null;
 
-export function rememberVideoShape(file: string, ratio: number): void {
+export function rememberMediaShape(file: string, ratio: number): void {
   const known = kept();
   if (!usable(ratio) || known.get(file) === ratio) return;
   known.delete(file);

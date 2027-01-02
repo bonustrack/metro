@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo, useState } from 'react';
 import { useQuery, useQueryClient, type QueryKey, type UseQueryResult } from '@tanstack/react-query';
 import type { ChatFile } from '@metro-labs/core/chat';
+import type { ChatFileRead, ChatFileSize } from '@metro-labs/client/api/chat-files';
 import { ForbiddenError, NotFoundError } from '@metro-labs/client/api/client';
 import { viewTicket, watchTicket } from '@metro-labs/client/api/chats';
 import { fetchHeld, saveHeld, type Held } from '../../lib/chat-file-view.js';
@@ -42,36 +43,36 @@ export function goneWords(settled: boolean, state: UploadState | null): string {
 
 const RETRIED_BYTES_MAX = 1024 * 1024;
 
-async function readAgain(source: FileSource, host: string, file: ChatFile, first: boolean, signal?: AbortSignal): Promise<Held> {
+async function readAgain(source: FileSource, host: string, file: ChatFile, read: ChatFileRead): Promise<Held> {
   try {
-    return await fetchHeld(host, source.chat, file, await (source.renew ?? viewTicket)(source.chat), first, signal);
+    return await fetchHeld(host, source.chat, file, await (source.renew ?? viewTicket)(source.chat), read);
   } catch (err) {
     if (err instanceof ForbiddenError) source.refused?.();
     throw err;
   }
 }
 
-async function readFile(source: FileSource, file: ChatFile, first = false, signal?: AbortSignal): Promise<Held> {
+async function readFile(source: FileSource, file: ChatFile, read: ChatFileRead): Promise<Held> {
   if (source.host === null) throw new Error('This agent has no server.');
   try {
-    return await fetchHeld(source.host, source.chat, file, source.ticket(), first, signal);
+    return await fetchHeld(source.host, source.chat, file, source.ticket(), read);
   } catch (err) {
     if (!(err instanceof ForbiddenError)) throw err;
-    return readAgain(source, source.host, file, first, signal);
+    return readAgain(source, source.host, file, read);
   }
 }
 
-const fileKey = (source: FileSource, file: ChatFile, settled: boolean): QueryKey => orgKey('chat-file', source.host ?? '', source.chat, file.id, settled ? 'settled' : 'open');
+const fileKey = (source: FileSource, file: ChatFile, settled: boolean, size: ChatFileSize = 'original'): QueryKey => orgKey('chat-file', source.host ?? '', source.chat, file.id, settled ? 'settled' : 'open', ...(size === 'preview' ? [size] : []));
 
-export function useFileHeld(file: ChatFile, wanted: boolean, settled: boolean): UseQueryResult<Held> {
+export function useFileHeld(file: ChatFile, wanted: boolean, settled: boolean, size: ChatFileSize = 'original'): UseQueryResult<Held> {
   const source = useContext(ChatFileContext);
   return useQuery({
-    queryKey: fileKey(source, file, settled),
-    queryFn: ({ signal }) => readFile(source, file, false, signal),
+    queryKey: fileKey(source, file, settled, size),
+    queryFn: ({ signal }) => readFile(source, file, { size, signal }),
     enabled: wanted && source.waiting !== true,
     staleTime: Infinity,
     networkMode: 'offlineFirst',
-    retry: (count, err) => !(err instanceof NotFoundError) && count < 2 && file.size <= RETRIED_BYTES_MAX,
+    retry: (count, err) => !(err instanceof NotFoundError) && count < 2 && (size === 'preview' || file.size <= RETRIED_BYTES_MAX),
   });
 }
 
@@ -94,7 +95,7 @@ export function useFileSave(file: ChatFile, settled: boolean, state: UploadState
     setBusy(true);
     setProblem(null);
     client
-      .fetchQuery({ queryKey: fileKey(source, file, settled), queryFn: ({ signal }) => readFile(source, file, true, signal), staleTime: Infinity })
+      .fetchQuery({ queryKey: fileKey(source, file, settled), queryFn: ({ signal }) => readFile(source, file, { first: true, signal }), staleTime: Infinity })
       .then((held) => saveHeld(held, file))
       .catch((err: unknown) => { setProblem(fileProblem(err, settled, state)); })
       .finally(() => { setBusy(false); });

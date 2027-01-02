@@ -13,16 +13,17 @@ import { AudioFile, VideoFile } from './ChatMedia.js';
 import { BrokenImage, imageStyles, thumbFrame, useImageUri } from './ChatImage.js';
 import { ChatFileContext, NOT_SENT, readsFiles, useFileSave } from './chat-file-read.js';
 import { ImageViewer } from './ImageViewer.js';
+import { FadeIn, ImageWait, layerStyles } from './ImageWait.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { fileLine, isInlineImage, mediaKind } from '../../lib/chat-files.js';
 import { uploadStateOf, useUploads, type UploadState } from '../../lib/chat-uploads.js';
 import { logError } from '../../lib/log.js';
+import { mediaShape, rememberMediaShape } from '../../lib/media-shape.js';
 
 const FILE_CARD_WIDTH = 320;
 const FILE_TILE = 44;
 
 const styles = StyleSheet.create({
-  fill: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
   fileCard: { width: FILE_CARD_WIDTH, maxWidth: '100%' },
   pressed: { opacity: 0.85 },
 });
@@ -33,46 +34,56 @@ function UploadMark({ state }: { state: UploadState | null }): ReactNode {
   return state === 'failed' ? <Icon name="exclamationCircle" size={ICON_SIZE.md} color={palette.danger} /> : null;
 }
 
-interface Measured {
-  uri: string;
-  ratio: number | null;
-}
+const SHAPE_SLACK = 0.02;
 
-function useImageRatio(uri: string | null): number | null | undefined {
-  const [measured, setMeasured] = useState<Measured | null>(null);
+const ratioOf = (width: number | undefined, height: number | undefined): number | null =>
+  width !== undefined && height !== undefined && width > 0 && height > 0 ? width / height : null;
+
+const near = (one: number, other: number): boolean => Math.abs(one - other) <= other * SHAPE_SLACK;
+
+function useImageRatio(file: ChatFile, uri: string | null): number | null | undefined {
+  const [kept] = useState(() => mediaShape(file.id));
+  const [measured, setMeasured] = useState<number | null | undefined>(undefined);
   useEffect(() => {
     if (uri === null) return undefined;
     let live = true;
     getImageSize(uri)
       .then((size) => {
-        if (live) setMeasured({ uri, ratio: size.width > 0 && size.height > 0 ? size.width / size.height : null });
+        const ratio = ratioOf(size.width, size.height);
+        if (ratio !== null) rememberMediaShape(file.id, ratio);
+        if (live) setMeasured(ratio);
       })
       .catch((err: unknown) => {
         logError('chat image size')(err);
-        if (live) setMeasured({ uri, ratio: null });
+        if (live) setMeasured(null);
       });
     return () => {
       live = false;
     };
-  }, [uri]);
-  return measured !== null && measured.uri === uri ? measured.ratio : undefined;
+  }, [uri, file.id]);
+  const told = ratioOf(file.width, file.height) ?? kept;
+  return told !== null && (typeof measured !== 'number' || near(measured, told)) ? told : measured;
 }
 
 function ImageFile({ file, state, settled }: { file: ChatFile; state: UploadState | null; settled: boolean }): ReactNode {
-  const palette = useKitPalette();
-  const { uri, failure, retry } = useImageUri(file, settled);
+  const { uri, failure, retry } = useImageUri(file, settled, 'preview');
   const [loaded, setLoaded] = useState(false);
+  const [shown, setShown] = useState(false);
   const [open, setOpen] = useState(false);
-  const ratio = useImageRatio(uri);
+  const ratio = useImageRatio(file, uri);
   if (failure !== null) return <BrokenImage file={file} failure={failure} settled={settled} state={state} onRetry={retry} />;
-  const frame = thumbFrame(palette, loaded, state, ratio);
   return (
     <Fragment>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Open ${file.name}`} disabled={uri === null || !loaded} onPress={() => { setOpen(true); }} style={frame}>
-        {uri === null || ratio === undefined ? null : <Image url={uri} description={file.name} fit="cover" style={styles.fill} onLoad={() => { setLoaded(true); }} />}
+      <Pressable accessibilityRole="button" accessibilityLabel={`Open ${file.name}`} disabled={uri === null || !loaded} onPress={() => { setOpen(true); }} style={thumbFrame(state, ratio)}>
+        {shown ? null : <ImageWait preview={file.preview} />}
+        {uri === null || ratio === undefined ? null : (
+          <FadeIn shown={loaded} onShown={() => { setShown(true); }}>
+            <Image url={uri} description={file.name} fit="cover" style={layerStyles.fill} onLoad={() => { setLoaded(true); }} />
+          </FadeIn>
+        )}
         <UploadMark state={state} />
       </Pressable>
-      {open && uri !== null ? <ImageViewer file={file} settled={settled} opened={uri} onClose={() => { setOpen(false); }} /> : null}
+      {open && uri !== null ? <ImageViewer file={file} settled={settled} onClose={() => { setOpen(false); }} /> : null}
     </Fragment>
   );
 }

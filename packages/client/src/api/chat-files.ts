@@ -12,22 +12,40 @@ export async function uploadChatFile(host: string, message: string, file: string
   await call({ method: 'PUT', base: filesUrl(host, message, file), headers: { [CHAT_TICKET_HEADER]: ticket, 'content-type': 'application/octet-stream' }, body });
 }
 
-const DOWNLOADS_AT_ONCE = 2;
-const waiting: (() => void)[] = [];
-let running = 0;
+const readUrl = (host: string, chat: string, file: string, size: ChatFileSize): string => `${filesUrl(host, chat, file)}${size === 'preview' ? '?size=preview' : ''}`;
 
-export async function queuedChatFile<T>(first: boolean, work: () => Promise<T>): Promise<T> {
-  if (running < DOWNLOADS_AT_ONCE) running += 1;
+export type ChatFileSize = 'original' | 'preview';
+
+interface Lane {
+  places: number;
+  running: number;
+  waiting: (() => void)[];
+}
+
+const LANES: Record<ChatFileSize, Lane> = {
+  original: { places: 2, running: 0, waiting: [] },
+  preview: { places: 4, running: 0, waiting: [] },
+};
+
+export interface ChatFileRead {
+  first?: boolean;
+  size?: ChatFileSize;
+  signal?: AbortSignal;
+}
+
+export async function queuedChatFile<T>({ first = false, size = 'original' }: ChatFileRead, work: () => Promise<T>): Promise<T> {
+  const lane = LANES[size];
+  if (lane.running < lane.places) lane.running += 1;
   else
     await new Promise<void>((resolve) => {
-      if (first) waiting.unshift(resolve);
-      else waiting.push(resolve);
+      if (first) lane.waiting.unshift(resolve);
+      else lane.waiting.push(resolve);
     });
   try {
     return await work();
   } finally {
-    const next = waiting.shift();
-    if (next === undefined) running -= 1;
+    const next = lane.waiting.shift();
+    if (next === undefined) lane.running -= 1;
     else next();
   }
 }
@@ -37,8 +55,8 @@ export interface ChatFileRequest {
   headers: Record<string, string>;
 }
 
-export async function chatFileRequest(host: string, chat: string, file: string, ticket: string, fresh = false): Promise<ChatFileRequest> {
-  const url = filesUrl(host, chat, file);
+export async function chatFileRequest(host: string, chat: string, file: string, ticket: string, size: ChatFileSize = 'original', fresh = false): Promise<ChatFileRequest> {
+  const url = readUrl(host, chat, file, size);
   refuseNoServer(url);
   const token = fresh ? ((await refreshAccount())?.accessToken ?? null) : await accessToken();
   if (token === null) throw new AuthError('not signed in');
@@ -49,10 +67,11 @@ export function refuseCancelled(signal: AbortSignal | undefined): void {
   if (signal?.aborted === true) throw Object.assign(new Error('The request was cancelled.'), { name: 'AbortError' });
 }
 
-export function fetchChatFile(host: string, chat: string, file: string, ticket: string, first = false, signal?: AbortSignal): Promise<Blob> {
-  return queuedChatFile(first, async () => {
+export function fetchChatFile(host: string, chat: string, file: string, ticket: string, read: ChatFileRead = {}): Promise<Blob> {
+  const { size = 'original', signal } = read;
+  return queuedChatFile(read, async () => {
     refuseCancelled(signal);
-    const res = await callRaw({ method: 'GET', base: filesUrl(host, chat, file), headers: { [CHAT_TICKET_HEADER]: ticket }, signal });
+    const res = await callRaw({ method: 'GET', base: readUrl(host, chat, file, size), headers: { [CHAT_TICKET_HEADER]: ticket }, signal });
     return res.blob();
   });
 }

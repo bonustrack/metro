@@ -2,8 +2,9 @@ import { type ReactNode } from 'react';
 import { Pressable, StyleSheet, type ViewStyle } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
-import { useKitPalette, type KitPalette } from '@stage-labs/kit/react-native/theme-context';
+import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { ChatFile } from '@metro-labs/core/chat';
+import type { ChatFileSize } from '@metro-labs/client/api/chat-files';
 import { NotFoundError } from '@metro-labs/client/api/client';
 import { Icon } from '../Icon.js';
 import { goneWords, useFileHeld } from './chat-file-read.js';
@@ -30,9 +31,9 @@ interface ShownImage {
   retry: () => void;
 }
 
-export function useImageUri(file: ChatFile, settled: boolean): ShownImage {
+export function useImageUri(file: ChatFile, settled: boolean, size: ChatFileSize): ShownImage {
   const local = previewOf(file.id);
-  const read = useFileHeld(file, local === null, settled);
+  const read = useFileHeld(file, local === null, settled, size);
   const fetched = useHeldUri(read.data);
   const retry = (): void => { read.refetch().catch(logError('chat image')); };
   if (local !== null) return { uri: local, failure: null, retry };
@@ -43,8 +44,8 @@ export function useImageUri(file: ChatFile, settled: boolean): ShownImage {
 const sized = (ratio: number | null | undefined): ViewStyle =>
   typeof ratio === 'number' ? { width: Math.round(Math.min(IMAGE_MAX, IMAGE_MAX * ratio)), aspectRatio: ratio } : imageStyles.unsized;
 
-export const thumbFrame = (palette: KitPalette, loaded: boolean, state: UploadState | null, ratio?: number | null): ViewStyle =>
-  StyleSheet.flatten([imageStyles.thumb, sized(ratio), loaded ? null : { backgroundColor: shapeColor(palette) }, state === 'waiting' ? imageStyles.waiting : null]);
+export const thumbFrame = (state: UploadState | null, ratio?: number | null): ViewStyle =>
+  StyleSheet.flatten([imageStyles.thumb, sized(ratio), state === 'waiting' ? imageStyles.waiting : null]);
 
 interface BrokenProps {
   file: ChatFile;
@@ -58,7 +59,7 @@ export function BrokenImage({ file, failure, settled, state, onRetry }: BrokenPr
   const palette = useKitPalette();
   const words = failure instanceof NotFoundError ? goneWords(settled, state) : 'Could not load this image. Tap to try again.';
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${file.name}. ${words}`} onPress={onRetry} style={thumbFrame(palette, false, null)}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${file.name}. ${words}`} onPress={onRetry} style={StyleSheet.flatten([thumbFrame(null), { backgroundColor: shapeColor(palette) }])}>
       <Column align="center" gap={6} padding={12}>
         <Icon name="image" size={ICON_SIZE.lg} color={palette.sub} />
         <Text size="sm" numberOfLines={1}>{file.name}</Text>

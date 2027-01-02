@@ -2,7 +2,8 @@ import type { QueryClient } from '@tanstack/react-query';
 import { HttpError } from '@metro-labs/client/api/client';
 import { postChatMessage, stopChat, type Chat, type ChatMessage } from '@metro-labs/client/api/chats';
 import { uploadChatFile } from '@metro-labs/client/api/chat-files';
-import { fileInputOf, pairFiles, type PickedFile } from './chat-files.js';
+import { fileInputsOf } from './chat-file-inputs.js';
+import { pairFiles, type PickedFile } from './chat-files.js';
 import { handSent } from './chat-handover.js';
 import { holdFiles, uploadAll } from './chat-uploads.js';
 import { holdSent, refreshChat, refreshChats, showSent } from './chat-queries.js';
@@ -25,7 +26,7 @@ function shareFiles(host: string | null, message: ChatMessage, picked: readonly 
 
 export async function sendToChannel(client: QueryClient, { id, agent: keeper }: Pick<Chat, 'id' | 'agent'>, { text, files = [], repliesTo = null }: ChannelText, hostOf: HostOf): Promise<ChatMessage> {
   releaseUnread(id);
-  const { message, ticket: upload, sends } = await postChatMessage(id, text, files.map(fileInputOf), null, repliesTo).catch((err: unknown) => {
+  const { message, ticket: upload, sends } = await postChatMessage(id, text, await fileInputsOf(files), null, repliesTo).catch((err: unknown) => {
     if (err instanceof HttpError && err.status === 409) refreshChat(client, id).catch(logError('chat refresh'));
     throw err;
   });

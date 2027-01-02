@@ -1,4 +1,5 @@
 import { CHAT_FILES_MAX, CHAT_TEXT_MAX, chatFileOf, chatSentModelOf, chatTitleOf, type ChatFile, type SentModel } from '@metro-labs/core/chat';
+import { withoutPreview } from '@metro-labs/core/chat-image';
 import { CHAT_MENTIONS_MAX, mentionsIn, type ChatMention } from '@metro-labs/core/chat-mentions';
 import { CHAT_TAG_MAX, chatTagsChangeOf, NO_CHAT_TAGS, type ChatTags } from '@metro-labs/core/chat-tags';
 import { newId, parseId } from '@metro-labs/core/ids';
@@ -124,7 +125,7 @@ function newFilesOf(value: unknown): ChatFile[] {
   return value.map((raw) => {
     const file = chatFileOf({ ...(isRecord(raw) ? raw : {}), id: newId() });
     if (file === null) throw new ApiError('each file needs a name and a size of at most 64 MB', 400);
-    return file;
+    return withoutPreview(file);
   });
 }
 

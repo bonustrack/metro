@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ChatFile } from '@metro-labs/core/chat';
-import { fetchChatFile } from '@metro-labs/client/api/chat-files';
+import { fetchChatFile, type ChatFileRead } from '@metro-labs/client/api/chat-files';
 
 export type Held = Blob;
 
@@ -11,7 +11,7 @@ interface Shown {
 
 const KEEP_LINK_MS = 60_000;
 
-export const fetchHeld = (host: string, chat: string, file: ChatFile, ticket: string, first: boolean, signal?: AbortSignal): Promise<Held> => fetchChatFile(host, chat, file.id, ticket, first, signal);
+export const fetchHeld = (host: string, chat: string, file: ChatFile, ticket: string, read: ChatFileRead): Promise<Held> => fetchChatFile(host, chat, file.id, ticket, read);
 
 export function useHeldUri(blob: Held | undefined): string | null | undefined {
   const [shown, setShown] = useState<Shown | null>(null);

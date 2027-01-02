@@ -1,5 +1,11 @@
 # Metro history
 
+## 2027-01-02: images in a chat load like Discord's
+
+Less, with a screenshot of an empty grey box: "It always take a while for picture to appear in the chat. Is there way we can drastically improve that speed of loading? Also we should not show such placeholder. Follow what Discord does." Until then a chat downloaded every image in full, two at a time, and learned its shape only once it had arrived, so each one started as the same grey 240 by 180 box. On 56 real chat images the full files were 627 KB on average; a WebP of 1200 px is 30 KB at the median and 120 KB at most.
+
+Now the chat loads that small copy, and the message itself carries the sides and a tiny blur, so the frame is right and filled from the first paint. The image itself loads only in the full screen viewer. The small copy is drawn in a process that runs as the agent, never in the daemon, because the bytes come from outside. Messages from before carry no sides and no blur: they get the small copy and a soft pulse.
+
 ## 2026-12-31: the channels leave the daemon
 
 Every chat network an agent used (Telegram, Discord, WhatsApp) moved to a Cloudflare Worker that is an ordinary connector with events, XMTP stopped being used, and no agent had a channel left. So the whole channel part of the daemon went: the station packages and their processes, the messaging tools, attachments and uploads, the allowlists and rules per account, the approvals of a channel, the Threema and webhook callbacks and the vendor libraries installed on each box (the list is in `docs/rules/REMOVED.md`). What still reaches a session is a connector event or a notice from Metro, and the agent answers in a chat with that connector's own tools. The plan for channels as connectors (`docs/CHANNELS-AS-CONNECTORS.md`) and the rules of the stations (`docs/rules/STATIONS.md`) are deleted; older entries below still name them.

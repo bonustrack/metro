@@ -116,7 +116,7 @@ describe('chat files are read two at a time', () => {
       });
     }) as unknown as typeof fetch;
     const settle = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 5); });
-    const read = (file: string, first = false): Promise<Blob> => fetchChatFile('emma.ts.net', 'chat0000001', file, 'view.ticket.sig', first);
+    const read = (file: string, first = false): Promise<Blob> => fetchChatFile('emma.ts.net', 'chat0000001', file, 'view.ticket.sig', { first });
     const all = [read('fileAAAAAAA'), read('fileBBBBBBB'), read('fileCCCCCCC'), read('fileDDDDDDD'), read('fileEEEEEEE', true)];
     await settle();
     expect(started).toEqual(['fileAAAAAAA', 'fileBBBBBBB']);
@@ -130,6 +130,25 @@ describe('chat files are read two at a time', () => {
     release.get('fileCCCCCCC')?.();
     release.get('fileDDDDDDD')?.();
     expect(await Promise.all(all.map(async (blob) => (await blob).text()))).toEqual(['fileAAAAAAA', 'fileBBBBBBB', 'fileCCCCCCC', 'fileDDDDDDD', 'fileEEEEEEE']);
+  });
+
+  test('small copies have four places of their own and ask for the small size, so full files never hold them back', async () => {
+    const started: string[] = [];
+    const release: (() => void)[] = [];
+    globalThis.fetch = ((url: string) => {
+      started.push(url.split('/').at(-1) ?? '');
+      return new Promise<Response>((resolve) => { release.push(() => { resolve(new Response('x', { status: 200 })); }); });
+    }) as unknown as typeof fetch;
+    const settle = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 5); });
+    const read = (file: string, size: 'original' | 'preview'): Promise<Blob> => fetchChatFile('emma.ts.net', 'chat0000001', file, 'view.t', { size });
+    const all = [read('fileAAAAAAA', 'original'), read('fileBBBBBBB', 'original'), read('fileCCCCCCC', 'original'), ...['1', '2', '3', '4', '5'].map((n) => read(`image00000${n}`, 'preview'))];
+    await settle();
+    expect(started).toEqual(['fileAAAAAAA', 'fileBBBBBBB', ...['1', '2', '3', '4'].map((n) => `image00000${n}?size=preview`)]);
+    while (release.length > 0) {
+      release.shift()?.();
+      await settle();
+    }
+    expect(await Promise.all(all)).toHaveLength(8);
   });
 
   test('a download that fails gives its place to the next one', async () => {
@@ -153,7 +172,7 @@ describe('a download nobody wants any more', () => {
       });
     }) as unknown as typeof fetch;
     const leaving = new AbortController();
-    const running = fetchChatFile('metro-x.ts.net', 'chat0000001', 'fileAAAAAAA', 'view.t', false, leaving.signal);
+    const running = fetchChatFile('metro-x.ts.net', 'chat0000001', 'fileAAAAAAA', 'view.t', { signal: leaving.signal });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(signals).toHaveLength(1);
     leaving.abort();
@@ -161,7 +180,7 @@ describe('a download nobody wants any more', () => {
     signals = [];
     const gone = new AbortController();
     gone.abort();
-    expect(await fetchChatFile('metro-x.ts.net', 'chat0000001', 'fileAAAAAAA', 'view.t', false, gone.signal).then(() => 'done', () => 'cancelled')).toBe('cancelled');
+    expect(await fetchChatFile('metro-x.ts.net', 'chat0000001', 'fileAAAAAAA', 'view.t', { signal: gone.signal }).then(() => 'done', () => 'cancelled')).toBe('cancelled');
     expect(signals).toHaveLength(0);
     serve(() => new Response('ok'));
     expect(await (await fetchChatFile('metro-x.ts.net', 'chat0000001', 'fileAAAAAAA', 'view.t')).text()).toBe('ok');
@@ -179,10 +198,10 @@ describe('a download on the phone', () => {
     serve(() => new Response('ok'));
     const wanted = phoneSignal();
     expect(wanted.signal.throwIfAborted).toBeUndefined();
-    expect(await (await fetchChatFile('metro-x.ts.net', 'chat0000001', 'fileAAAAAAA', 'view.t', false, wanted.signal)).text()).toBe('ok');
+    expect(await (await fetchChatFile('metro-x.ts.net', 'chat0000001', 'fileAAAAAAA', 'view.t', { signal: wanted.signal })).text()).toBe('ok');
     const gone = phoneSignal();
     gone.abort();
-    const failure = await fetchChatFile('metro-x.ts.net', 'chat0000001', 'fileAAAAAAA', 'view.t', false, gone.signal).then(() => null, (err: unknown) => err);
+    const failure = await fetchChatFile('metro-x.ts.net', 'chat0000001', 'fileAAAAAAA', 'view.t', { signal: gone.signal }).then(() => null, (err: unknown) => err);
     expect(failure).toBeInstanceOf(Error);
     expect((failure as Error).name).toBe('AbortError');
     expect(seen).toHaveLength(1);

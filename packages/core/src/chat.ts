@@ -1,3 +1,4 @@
+import { chatImageFactsOf, withoutPreview, type ChatImageFacts } from './chat-image.js';
 import { isJoinedNotice, type TextPart } from './chat-text-part.js';
 import { isRecord } from './is-record.js';
 import { isBrowserTool } from './browser.js';
@@ -56,7 +57,7 @@ export interface ApprovalPart extends AskReason {
   answers?: ChatAnswers;
 }
 
-export interface ChatFile {
+export interface ChatFile extends ChatImageFacts {
   id: string;
   name: string;
   type: string;
@@ -232,13 +233,15 @@ export const fileTypeOf = (value: unknown): string => (typeof value === 'string'
 
 const fileSizeOf = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= CHAT_FILE_MAX ? value : null);
 
+export const partWithoutPreview = (part: ChatPart): ChatPart => (part.type === 'file' ? { ...part, file: withoutPreview(part.file) } : part);
+
 export function chatFileOf(raw: unknown): ChatFile | null {
   if (!isRecord(raw)) return null;
   const id = matching(raw.id, SHORT_ID_RE);
   const name = fileNameOf(raw.name);
   const size = fileSizeOf(raw.size);
   if (id === null || name === null || size === null) return null;
-  return { id, name, type: fileTypeOf(raw.type), size };
+  return { id, name, type: fileTypeOf(raw.type), size, ...chatImageFactsOf(raw) };
 }
 
 export function chatFilesOf(raw: unknown): ChatFile[] | null {
@@ -318,7 +321,8 @@ function shrinkTools(parts: ChatPart[], max: number): ChatPart[] {
 }
 
 export function fitReply(reply: ChatReply, max = REPLY_BYTES_MAX): ChatReply {
-  let fitted = reply;
+  if (replySize(reply) <= max) return reply;
+  let fitted: ChatReply = { ...reply, parts: reply.parts.map(partWithoutPreview) };
   for (const limit of [1_000, 200]) {
     if (replySize(fitted) <= max) return fitted;
     fitted = { ...fitted, parts: shrinkTools(fitted.parts, limit) };

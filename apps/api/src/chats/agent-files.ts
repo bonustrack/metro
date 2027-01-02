@@ -1,4 +1,5 @@
 import type { ChatFile } from '@metro-labs/core/chat';
+import { plainFile } from '@metro-labs/core/chat-image';
 import { parseId } from '@metro-labs/core/ids';
 import type { AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';
 import { ApiError } from '@metro-labs/http/api-error';
@@ -54,5 +55,5 @@ export async function lendFile(deps: AgentChatsDeps, identity: AgentKeyRow, body
     const claims = { organization: chat.owner, agent, chat: chat.id, user: chat.createdBy, name: 'Metro', email: null, admin: false, act: 'file' as const, message: null, digest: null, files: [found.file], group: false };
     sources.push({ host, ticket: signChatTicket(keys.signer, claims, now) });
   }
-  return { message: found.row.id, file: found.file, sources };
+  return { message: found.row.id, file: plainFile(found.file), sources };
 }

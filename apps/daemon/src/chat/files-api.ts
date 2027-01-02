@@ -63,7 +63,10 @@ async function upload(req: IncomingMessage, deps: ChatApiDeps, message: string, 
 
 const encoded = (name: string): string => encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
-function fileHeaders(req: IncomingMessage, file: StoredFile, ephemeral = false): Record<string, string> {
+const FILE_KEPT = 'private, max-age=300';
+const PREVIEW_KEPT = 'private, max-age=86400, immutable';
+
+function fileHeaders(req: IncomingMessage, file: StoredFile, kept: string): Record<string, string> {
   const inline = INLINE_IMAGE_TYPES.has(file.type);
   return {
     ...fileCors(req),
@@ -71,7 +74,7 @@ function fileHeaders(req: IncomingMessage, file: StoredFile, ephemeral = false):
     'content-disposition': inline ? 'inline' : `attachment; filename*=UTF-8''${encoded(file.name)}`,
     'content-length': String(file.size),
     'x-content-type-options': 'nosniff',
-    'cache-control': ephemeral ? 'no-store' : 'private, max-age=300',
+    'cache-control': kept,
   };
 }
 
@@ -87,13 +90,16 @@ async function fileFor(deps: ChatApiDeps, ticket: ChatTicket | null, chat: strin
   return deps.files.find(chat, id) ?? (await deps.pulls?.get(chat, id)) ?? null;
 }
 
+const wantsPreview = (req: IncomingMessage): boolean => new URLSearchParams((req.url ?? '').split('?')[1] ?? '').get('size') === 'preview';
+
 async function serve(req: IncomingMessage, res: ServerResponse, deps: ChatApiDeps, chat: string, id: string): Promise<void> {
   const ticket = await readerOf(req, deps, chat, id);
   const ephemeral = ticket?.act === 'ephemeral';
   const file = await fileFor(deps, ticket, chat, id);
   if (file === null) throw notFound();
-  res.writeHead(200, fileHeaders(req, file, ephemeral));
-  await pipeline(createReadStream(file.path), res);
+  const preview = wantsPreview(req) ? await deps.files.preview(file, id, ephemeral) : null;
+  res.writeHead(200, fileHeaders(req, preview ?? file, ephemeral ? 'no-store' : preview === null ? FILE_KEPT : PREVIEW_KEPT));
+  await pipeline(createReadStream((preview ?? file).path), res);
 }
 
 function closeIfBodyUnread(req: IncomingMessage, res: ServerResponse): void {

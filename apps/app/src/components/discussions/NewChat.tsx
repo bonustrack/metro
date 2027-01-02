@@ -29,7 +29,8 @@ import type { ModelSource } from './ModelName.js';
 import { useBoardShown } from '../../lib/board-shown.js';
 import { keepModel, modelFor, type ModelChoice } from '../../lib/chat-choice.js';
 import { effortFor, keepEffort, type EffortChoice } from '../../lib/chat-effort.js';
-import { fileInputOf, fileMaxOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
+import { fileInputsOf } from '../../lib/chat-file-inputs.js';
+import { fileMaxOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { handSent } from '../../lib/chat-handover.js';
 import { useSiblingChats } from '../../lib/chat-link-choices.js';
 import { changeChatTags, changeChatView, chatGate, holdSent, putChat, skillsSourceOf, useBoxStatus, useChatsQuery, useChatViewQuery, useReachableGate, useTagOptionsQuery } from '../../lib/chat-queries.js';
@@ -234,7 +235,7 @@ function Start({ boxes, saved, initial, onPrivate }: StartProps): ReactNode {
       });
       return;
     }
-    const started = await startChat({ agent: server.id, text, files: files.map(fileInputOf), model: sentWith, project });
+    const started = await startChat({ agent: server.id, text, files: await fileInputsOf(files), model: sentWith, project });
     keepAgent(server.id);
     keepEffort(started.chat.id, effortFor(status, effort));
     keepModel(started.chat.id, modelFor(status, model));

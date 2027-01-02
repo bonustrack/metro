@@ -62,7 +62,7 @@ export interface ChatMessage extends ChannelLinks {
   event: ChatEvent | null;
 }
 
-export type ChatFileInput = Pick<ChatFile, 'name' | 'type' | 'size'>;
+export type ChatFileInput = Pick<ChatFile, 'name' | 'type' | 'size' | 'width' | 'height'>;
 
 export interface ChatPerson {
   id: string;
@@ -108,7 +108,7 @@ const unexpected = (): Error => new Error('metro.box returned an unexpected answ
 
 const num = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
 const filesOf = (value: unknown): ChatFile[] => (Array.isArray(value) ? value.map(chatFileOf).filter((f): f is ChatFile => f !== null) : []);
-const fileInputs = (files: readonly ChatFileInput[]): { files?: ChatFileInput[] } => (files.length === 0 ? {} : { files: files.map(({ name, type, size }) => ({ name, type, size })) });
+const fileInputs = (files: readonly ChatFileInput[]): { files?: ChatFileInput[] } => (files.length === 0 ? {} : { files: files.map(({ name, type, size, width, height }) => ({ name, type, size, width, height })) });
 
 export function toChat(value: unknown): Chat {
   if (!isRecord(value) || typeof value.id !== 'string') throw unexpected();

@@ -12,7 +12,7 @@ const IMAGE = { id: 'file0000001', name: 'chart.png', type: 'image/png', size: 4
 const VIDEO = { id: 'file0000002', name: 'demo.mp4', type: 'video/mp4', size: 9_000_000 };
 const PDF = { id: 'file0000003', name: 'report.pdf', type: 'application/pdf', size: 120_000 };
 const BROKEN = 'Could not load this image. Tap to try again.';
-let texts = [], labels = [], reads = [], media = [];
+let texts = [], labels = [], reads = [], media = [], waits = [];
 let answer = { data: undefined, error: null };
 const wrap = ({ children }) => createElement('div', null, children);
 const none = () => null;
@@ -25,6 +25,7 @@ mock.module('@stage-labs/kit/react-native/image', () => ({ Image: none, getImage
 mock.module('@stage-labs/kit/react-native/text', () => ({ Text: (props) => { texts.push(flat(props.children)); return wrap(props); } }));
 mock.module('@stage-labs/kit/react-native/theme-context', () => ({ useKitPalette: () => ({ border: '#333333', link: '#3366ff', sub: '#888888', danger: '#ff3333', bg: '#000000' }), useKitScheme: () => 'dark' }));
 mock.module('@tanstack/react-query', () => ({ useQuery: (options) => { reads.push(options.enabled); return { ...answer, refetch: () => Promise.resolve() }; }, useQueryClient: () => ({ fetchQuery: () => Promise.reject(new Error('not read')) }) }));
+mock.module('./src/components/discussions/ImageWait.js', () => ({ ImageWait: (props) => { waits.push(props.preview); return null; }, FadeIn: wrap, layerStyles: { fill: {} } }));
 mock.module('./src/components/Icon.js', () => ({ Icon: none }));
 mock.module('./src/components/Spinner.js', () => ({ Spinner: none }));
 mock.module('./src/components/discussions/ImageViewer.js', () => ({ ImageViewer: none }));
@@ -57,6 +58,10 @@ assert.deepEqual(draw(IMAGE, BOX), { texts: [], labels: ['Open chart.png'], read
 assert.deepEqual(draw(IMAGE, { ...BOX, host: null, waiting: true }), { texts: [], labels: ['Open chart.png'], reads: [false], media: [] });
 assert.deepEqual(draw(VIDEO, BOX).media, ['demo.mp4']);
 assert.deepEqual(draw(PDF, BOX), { texts: [PDF.name, fileLine(PDF)], labels: ['Download report.pdf'], reads: [], media: [] });
+waits = [];
+draw(IMAGE, BOX);
+draw({ ...IMAGE, width: 40, height: 30, preview: 'data:image/png;base64,AAAA' }, BOX);
+assert.deepEqual(waits, [undefined, 'data:image/png;base64,AAAA']);
 answer = { data: undefined, error: new Error('Metro returned 500.') };
 assert.deepEqual(draw(IMAGE, BOX).texts, [IMAGE.name, BROKEN]);
 `;

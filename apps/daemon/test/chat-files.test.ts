@@ -195,6 +195,17 @@ describe('reading a chat file', () => {
     expect(await pdf.text()).toBe('ab');
   });
 
+  test('the small copy of an image is kept for good by the browser, and one with none answers with the image itself', async () => {
+    const plain = await get(`/api/chat/files/${CHAT}/${PNG.id}?size=preview`);
+    expect([plain.status, plain.headers.get('content-type'), await plain.text()]).toEqual([200, 'image/png', 'HELLO']);
+    writeFileSync(join(root, CHAT, `${PNG.id}.preview.webp`), 'small');
+    const small = await get(`/api/chat/files/${CHAT}/${PNG.id}?size=preview`);
+    expect([small.status, small.headers.get('content-type'), small.headers.get('cache-control'), await small.text()]).toEqual([200, 'image/webp', 'private, max-age=86400, immutable', 'small']);
+    expect(await (await get(`/api/chat/files/${CHAT}/${PNG.id}`)).text()).toBe('HELLO');
+    expect((await get(`/api/chat/files/${CHAT}/${PNG.id}?size=preview`, viewOf('chat0000002'))).status).toBe(404);
+    rmSync(join(root, CHAT, `${PNG.id}.preview.webp`));
+  });
+
   test('an uploaded JSON file is stored as <id>.json and served as itself, never read as a sidecar', async () => {
     const data: ChatFile = { id: 'file0000003', name: 'data.json', type: 'application/json', size: 0 };
     const body = JSON.stringify({ name: 'evil.png', type: 'image/png', size: 5, chat: 'chat0000004', message: 'msg00000003', at: 1 });

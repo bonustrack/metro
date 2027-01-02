@@ -91,36 +91,39 @@ function useImageSize(uri: string | null): Measured | null {
 
 interface PictureProps {
   image: Measured | null;
+  under: string | null;
   name: string;
   area: Size;
   transform: ImageZoom['transform'];
   onBroken: () => void;
 }
 
-function Picture({ image, name, area, transform, onBroken }: PictureProps): ReactNode {
+function Picture({ image, under, name, area, transform, onBroken }: PictureProps): ReactNode {
   const [loaded, setLoaded] = useState(false);
   return (
     <Animated.View style={[styles.center, area, { transform }]}>
+      {under === null || loaded ? null : <View style={styles.fill}><Image url={under} fit="contain" width={area.width} height={area.height} /></View>}
       {image === null ? null : <Image url={image.uri} description={name} fit="contain" resizeMethod={decodeWhole(image.size) ? 'none' : 'scale'} width={area.width} height={area.height} style={loaded ? undefined : styles.hidden} onLoad={() => { setLoaded(true); }} onError={onBroken} />}
-      {loaded ? null : <View style={styles.fill}><Spinner /></View>}
+      {loaded || under !== null ? null : <View style={styles.fill}><Spinner /></View>}
     </Animated.View>
   );
 }
 
 interface ZoomedProps extends ViewerSpace {
   uri: string | null;
+  under?: string | null;
   name: string;
   instead: ReactNode;
   onBroken: () => void;
 }
 
-export function ZoomedImage({ uri, name, instead, screen, area, onClose, onStep, onBroken }: ZoomedProps): ReactNode {
+export function ZoomedImage({ uri, under = null, name, instead, screen, area, onClose, onStep, onBroken }: ZoomedProps): ReactNode {
   const measured = useImageSize(uri);
   const { gesture, transform } = useImageZoom({ shown: instead !== null || measured === null ? UNSEEN : fitted(measured.size, area), screen, onClose, onStep });
   return (
     <Fragment>
       <Surface gesture={gesture}>
-        {instead === null ? <Picture image={measured} name={name} area={area} transform={transform} onBroken={onBroken} /> : null}
+        {instead === null ? <Picture image={measured} under={under} name={name} area={area} transform={transform} onBroken={onBroken} /> : null}
       </Surface>
       {instead === null ? null : <View style={styles.over}>{instead}</View>}
     </Fragment>
@@ -129,20 +132,20 @@ export function ZoomedImage({ uri, name, instead, screen, area, onClose, onStep,
 
 interface ShownProps extends ViewerSpace {
   image: GalleryImage;
-  opened: string | null;
 }
 
-function Shown({ image, opened, ...space }: ShownProps): ReactNode {
-  const read = useImageUri(image.file, image.settled);
+function Shown({ image, ...space }: ShownProps): ReactNode {
+  const read = useImageUri(image.file, image.settled, 'original');
+  const small = useImageUri(image.file, image.settled, 'preview');
   const uploads = useUploads(image.message ?? '');
   const [broken, setBroken] = useState(false);
-  const failure = broken ? new Error(UNSHOWN) : opened === null ? read.failure : null;
+  const failure = broken ? new Error(UNSHOWN) : read.failure;
   const retry = (): void => {
     setBroken(false);
     read.retry();
   };
   const instead = failure === null ? null : <BrokenImage file={image.file} failure={failure} settled={image.settled} state={uploadStateOf(uploads, image.file.id)} onRetry={retry} />;
-  return <ZoomedImage uri={opened ?? read.uri} name={image.file.name} instead={instead} onBroken={() => { setBroken(true); }} {...space} />;
+  return <ZoomedImage uri={read.uri} under={small.uri ?? image.file.preview ?? null} name={image.file.name} instead={instead} onBroken={() => { setBroken(true); }} {...space} />;
 }
 
 interface ArrowsProps {
@@ -201,17 +204,16 @@ export function ViewerFrame<T extends { file: { id: string } }>({ images, shown,
 interface ViewerProps {
   file: ChatFile;
   settled: boolean;
-  opened: string;
   onClose: () => void;
 }
 
-export function ImageViewer({ file, settled, opened, onClose }: ViewerProps): ReactNode {
+export function ImageViewer({ file, settled, onClose }: ViewerProps): ReactNode {
   const images = useContext(ChatGalleryContext);
   const [shownId, setShownId] = useState(file.id);
   const shown = images.find((image) => image.file.id === shownId) ?? { file, settled, message: null };
   return (
     <ViewerFrame images={images} shown={shown} onShow={setShownId} onClose={onClose}>
-      {(space) => <Shown image={shown} opened={shown.file.id === file.id ? opened : null} {...space} />}
+      {(space) => <Shown image={shown} {...space} />}
     </ViewerFrame>
   );
 }

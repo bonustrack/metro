@@ -19,7 +19,7 @@ import { openAudio, showAudioCard, toggleAudio, useAudioOf, type AudioState } fr
 import { clockWords, fileLine } from '../../lib/chat-files.js';
 import { usePlayUri, type Held } from '../../lib/chat-file-view.js';
 import { logError } from '../../lib/log.js';
-import { rememberVideoShape, videoShape } from '../../lib/video-shape.js';
+import { rememberMediaShape, mediaShape } from '../../lib/media-shape.js';
 
 const CARD_WIDTH = 320;
 const TILE = 44;
@@ -143,7 +143,7 @@ function VideoCard({ file, problem, onRetry }: { file: ChatFile; problem: string
 }
 
 function useVideoShape(file: string, uri: string | null): [number | null, (size: VideoSize) => void] {
-  const [ratio, setRatio] = useState(() => videoShape(file));
+  const [ratio, setRatio] = useState(() => mediaShape(file));
   useEffect(() => {
     if (uri === null) return undefined;
     const timer = setTimeout(() => { setRatio((now) => now ?? WIDE); }, SIZE_WAIT_MS);
@@ -153,7 +153,7 @@ function useVideoShape(file: string, uri: string | null): [number | null, (size:
   }, [uri]);
   const onVideoSize = useCallback((size: VideoSize) => {
     const next = size.width / size.height;
-    rememberVideoShape(file, next);
+    rememberMediaShape(file, next);
     setRatio(next);
   }, [file]);
   return [ratio, onVideoSize];

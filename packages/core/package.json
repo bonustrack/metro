@@ -21,6 +21,7 @@
     "./automation-store": "./src/automation-store.ts",
     "./automation-types": "./src/automation-types.ts",
     "./chat": "./src/chat.ts",
+    "./chat-image": "./src/chat-image.ts",
     "./chat-job": "./src/chat-job.ts",
     "./runner-link": "./src/runner-link.ts",
     "./runner-agents": "./src/runner-agents.ts",

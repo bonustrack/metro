@@ -1182,7 +1182,22 @@ networks.
   `Cache-Control: private, max-age=300` and `Content-Length`. The preflight of both routes allows
   `PUT` and `GET` and the `authorization`, `content-type` and `x-metro-chat-ticket` headers.
   The page reads two files at a time, and a file the person clicked goes first (`fetchChatFile`), so
-  a chat full of images never holds every other call to the server behind it.
+  a chat full of images never holds every other call to the server behind it. Small copies have four
+  places of their own.
+- **Small copies of images** (Less, 2027-01-02: "drastically improve that speed of loading … Follow
+  what Discord does"; `chat/preview-draw.ts`): `?size=preview` on the same address answers a WebP of
+  1200 px at most, quality 75, about 30 KB where the image was about 600 KB, kept beside the file as
+  `<file id>.preview.webp` and by the browser for a day. It is drawn when the agent shares the image,
+  or at the first view for an uploaded one, by `Bun.Image` in a short process that runs as the agent:
+  the bytes come from outside, so the daemon never decodes them (15 seconds, two at once, 60 million
+  pixels at most). A GIF, a moving WebP and an image it cannot draw answer with the image itself, as
+  does a box from before, which ignores `size`.
+- **What a chat knows of an image before it loads it** (`@metro-labs/core/chat-image`): `width`,
+  `height` and `preview`, a blur of a few hundred bytes as a PNG data url, optional on a `ChatFile`.
+  The box adds all three to an image the agent shares, so they are sealed with the reply. A person's
+  upload carries its sides only, measured by the page; api.metro.box drops a blur a page sends. A
+  ticket never carries any of them, a guest or a public reader never gets the blur, and a reply too
+  large to save loses its blurs first.
 - **Cleanup** (`startChatFileReaper` in `chat/files.ts`): at start, then every 10 minutes, `find -P` as
   the agent removes everything under `chat-files` older than 7 days (`KEPT_MS`), then empty
   folders unchanged for 10 minutes; it never follows a link. Then the folder is held to
@@ -1824,8 +1839,12 @@ networks.
 - **Showing files**: under the text in a person's bubble, and where a `file` part comes in a reply.
   An image (`INLINE_IMAGE_TYPES`) keeps its own shape, like Stage's (Less, 2026-12-13: a square
   picture was cropped to a rectangle): it is measured once read (`useImageRatio`, the kit's
-  `getImageSize`) and its frame takes that ratio, 400 px wide or high at most; until then, and when it
-  cannot be measured, the frame is the 240 by 180 placeholder. A page with no server to read from
+  `getImageSize`) and its frame takes that ratio, 400 px wide or high at most. **The frame has its final
+  shape before the image loads** (2027-01-02): from the file's own `width` and `height`, else from the
+  shape this device remembers (`lib/media-shape.ts`, 200 kept); only an older image seen for the first
+  time starts as the 240 by 180 frame. What it shows meanwhile is the file's blur, or a soft pulse
+  when it has none (`ImageWait.tsx`), and the image fades in over it. The chat loads the small copy;
+  the full screen viewer draws that copy at once and loads the image itself over it. A page with no server to read from
   draws every file as the still file card instead (see A public reader sees each file as a still
   file card). On the web a chat at its bottom follows
   when a picture or a video changes the page's height (`ResizeObserver` in `lib/chat-scroll.web.ts`).

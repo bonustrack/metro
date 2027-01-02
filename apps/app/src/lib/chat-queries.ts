@@ -14,7 +14,8 @@ import { chatViewWithTag } from '@metro-labs/core/chat-view-tags';
 import { replySettling, SETTLE_POLL_MS } from './chat-answered.js';
 import { chatsAfter, optionsAfter, type TagEdit } from './board-edits.js';
 import { shownView } from './chat-board.js';
-import { fileInputOf, pairFiles, type PickedFile } from './chat-files.js';
+import { fileInputsOf } from './chat-file-inputs.js';
+import { pairFiles, type PickedFile } from './chat-files.js';
 import { pinOrder } from './chat-groups.js';
 import { handSent } from './chat-handover.js';
 import { heldAs, rememberSend } from './chat-sends.js';
@@ -333,7 +334,7 @@ export function holdSent(message: ChatMessage, ticket: string, text: string, pic
 
 export async function sendChatMessage(client: QueryClient, host: string, id: string, text: string, picked: readonly PickedFile[] = [], model: SentModel | null = null): Promise<ChatMessage> {
   releaseUnread(id);
-  const sent = await postChatMessage(id, text, picked.map(fileInputOf), model).catch((err: unknown) => {
+  const sent = await postChatMessage(id, text, await fileInputsOf(picked), model).catch((err: unknown) => {
     if (err instanceof HttpError && err.status === 409) refreshChat(client, id).catch(logError('chat refresh'));
     throw err;
   });

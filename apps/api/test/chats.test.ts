@@ -489,6 +489,14 @@ describe('the agent’s reply', () => {
     expect(settled.body.replyModels).toEqual([{ message: kept.id, used: [{ model: 'claude-opus-5-5', connection: 'conn0000002' }], limited: ['gpt-6.3-astra'], held: [{ model: 'gpt-6.3-astra', until: asked + 3_600_000, kind: 'limit' }] }]);
   });
 
+  test('an image keeps the sides the page measured, never a blur it sent, and the ticket carries neither', async () => {
+    const created = await api('POST', '/api/chats', { agent: AGENT, text: '', files: [{ name: 'a.png', type: 'image/png', size: 12, width: 640, height: 480, preview: 'data:image/png;base64,AAAA' }] });
+    const read = await api('GET', `/api/chats/${(created.body.chat as { id: string }).id}`);
+    const [kept] = (read.body.messages as { files: Record<string, unknown>[] }[])[0]?.files ?? [];
+    expect(kept).toEqual({ id: expect.any(String), name: 'a.png', type: 'image/png', size: 12, width: 640, height: 480 });
+    expect((await verifyChatTicket(created.body.ticket, ticketKeys, now))?.files).toEqual([{ id: kept?.id as string, name: 'a.png', type: 'image/png', size: 12 }]);
+  });
+
   test('a message carries up to five files: ids from metro.box, sealed with the message, signed into the send ticket and the retry ticket', async () => {
     const created = await api('POST', '/api/chats', { agent: AGENT, text: '', files: [{ name: 'Quarterly plan.pdf', type: 'application/pdf', size: 1200 }] });
     expect(created.status).toBe(200);
