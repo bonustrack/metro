@@ -1,4 +1,5 @@
 import { type ReactNode } from 'react';
+import type { Selection } from '@metro-labs/client/selection';
 import { AppShell } from '../shell/AppShell.js';
 import { Jump } from '../jump/Jump.js';
 import { StateBlock } from '../ui/StateBlock.js';
@@ -9,7 +10,7 @@ import { AdminUsers, AdminUsersSkeleton } from './AdminUsers.js';
 import { OrganizationPage, OrganizationPageSkeleton } from './OrganizationPage.js';
 import { UserPage, UserPageSkeleton } from './UserPage.js';
 import { useOperator } from '../../lib/operator.js';
-import type { AdminSelection } from '../../lib/shell-sections.js';
+import { isAdminSelection, type AdminSelection } from '../../lib/shell-sections.js';
 
 const FLUID = new Set<AdminSelection['kind']>(['admin-agents', 'admin-users', 'admin-organizations']);
 
@@ -33,9 +34,10 @@ function AdminPageSkeleton({ selection }: { selection: AdminSelection }): ReactN
 
 export function AdminArea({ selection, onLock }: { selection: AdminSelection; onLock: () => void }): ReactNode {
   const operator = useOperator();
+  const tabPage = (at: Selection): ReactNode => (operator === true && isAdminSelection(at) ? <AdminPage selection={at} /> : null);
   return (
     <>
-      <AppShell selection={selection} onLock={onLock} fluid={FLUID.has(selection.kind)}>
+      <AppShell selection={selection} onLock={onLock} tabPage={tabPage} fluid={FLUID.has(selection.kind)}>
         {operator === null ? <AdminPageSkeleton selection={selection} /> : null}
         {operator === true ? <AdminPage selection={selection} /> : null}
         {operator === false ? <StateBlock icon="shield" title="This page is for the Metro operator" text="Sign in with the operator account to see every agent, user and organization." /> : null}

@@ -7,6 +7,7 @@ import { WidePage } from '../ui/Group.js';
 import { PageHeader } from '../ui/PageHeader.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { SHRINK } from '../../lib/style.js';
+import { useBar } from './TopBar.js';
 
 interface TabRootProps {
   title: string;
@@ -33,8 +34,19 @@ function PhoneRoot({ title, action, children }: TabRootProps): ReactNode {
   );
 }
 
+function PhonePage({ title, action, children }: TabRootProps): ReactNode {
+  return (
+    <>
+      <PageHeader title={title} action={action} />
+      <Tabbed.Provider value>{children}</Tabbed.Provider>
+    </>
+  );
+}
+
 export function TabRoot(props: TabRootProps): ReactNode {
-  if (useIsNarrow()) return <PhoneRoot {...props} />;
+  const narrow = useIsNarrow();
+  const bar = useBar();
+  if (narrow) return bar === null ? <PhoneRoot {...props} /> : <PhonePage {...props} />;
   return (
     <WidePage.Provider value>
       <Column gap={24}>

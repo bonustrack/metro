@@ -26,7 +26,7 @@ import { AppConnectPage } from './AppConnectPage.js';
 import { Groups } from './ui/Group.js';
 import { AppShell } from './shell/AppShell.js';
 import { TabRoot } from './shell/TabRoot.js';
-import { isAdminSelection, shellSectionOf } from '../lib/shell-sections.js';
+import { isAdminSelection, isPhonePane, shellSectionOf } from '../lib/shell-sections.js';
 import { isFocusPage } from '../lib/focus-pages.js';
 import { useIsNarrow } from '../lib/media.js';
 import { OrgUsagePage } from './models/OrgUsagePage.js';
@@ -178,7 +178,7 @@ export function UnlockedPage({ selection: routed, onLock }: { selection: Selecti
   if (selection.kind === 'launch') return <NewAgentPage />;
   if (selection.kind === 'terminal') return <ServerGate selection={selection} onLock={onLock} />;
   if (isFocusPage(selection)) return <FocusPage selection={selection} onLock={onLock} />;
-  const tabPage = (at: Selection): ReactNode => chatsPane(at, narrow) ?? <SectionPage selection={at} onLock={onLock} narrow={narrow} />;
+  const tabPage = (at: Selection): ReactNode => isPhonePane(at) ? chatsPane(at, narrow) : <SectionPage selection={at} onLock={onLock} narrow={narrow} />;
   return (
     <>
       <AppShell selection={selection} onLock={onLock} list={chatsPane(selection, narrow)} dock={docked(selection, narrow)} tabPage={tabPage}>

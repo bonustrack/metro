@@ -2,31 +2,25 @@ import { type ReactNode } from 'react';
 import { ScrollView } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { Column } from '@stage-labs/kit/react-native/column';
-import { Row } from '@stage-labs/kit/react-native/row';
 import { Tabs } from '@stage-labs/kit/react-native/tabs';
-import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { agentSeed, removeServer, serverLabel, type RemoteServer } from '@metro-labs/client/api/servers';
 import { activeAccount } from '@metro-labs/client/auth/account';
-import { routeHash } from '@metro-labs/client/route';
 import type { Selection } from '@metro-labs/client/selection';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { ConfirmDialog, useConfirm } from '../DeleteMenu.js';
 import { type MenuItem } from '../Dropdown.js';
-import { Icon } from '../Icon.js';
 import { KebabMenu } from '../KebabMenu.js';
-import { RouteLink } from '../RouteLink.js';
 import { AvatarDot } from '../ui/AvatarDot.js';
 import { side } from '../ui/edges.js';
 import { useSectionCrumbs } from '../shell/section-crumbs.js';
 import { PageHeader } from '../ui/PageHeader.js';
-import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
+import { AVATAR_SIZE } from '../ui/sizes.js';
 import { useAgentRows } from '../../lib/agent-rows.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { go } from '../../lib/nav.js';
 import { refreshServers } from '../../lib/queries.js';
 import { REMOTE_TABS, remoteTabOf } from '../../lib/remote-tabs.js';
-import { SHRINK } from '../../lib/style.js';
 import { optionTabs } from '../../lib/option-tabs.js';
 
 function RemoteMenu({ server }: { server: RemoteServer }): ReactNode {
@@ -70,28 +64,6 @@ function RemoteTabs({ selection, project }: { selection: Selection; project: str
   );
 }
 
-function Compact({ server, avatar, line, tabs }: { server: RemoteServer; avatar: ReactNode; line: string; tabs: ReactNode }): ReactNode {
-  const palette = useKitPalette();
-  return (
-    <Column gap={20}>
-      <Row align="center" gap={12}>
-        <RouteLink to={routeHash({ kind: 'servers' })} label="All contacts">
-          <Icon name="arrowLeft" size={ICON_SIZE.lg} color={palette.link} />
-        </RouteLink>
-        {avatar}
-        <Column weight={1} minWidth={0} gap={2}>
-          <Text accessibilityRole="header" size="md" fontWeight="semibold" numberOfLines={1} style={SHRINK}>
-            {serverLabel(server)}
-          </Text>
-          <Text size="xs" color="secondary" numberOfLines={1}>{line}</Text>
-        </Column>
-        <RemoteMenu server={server} />
-      </Row>
-      {tabs}
-    </Column>
-  );
-}
-
 export function RemoteHeader({ server, selection }: { server: RemoteServer; selection: Selection }): ReactNode {
   const narrow = useIsNarrow();
   const row = useAgentRows([server])[0];
@@ -103,6 +75,5 @@ export function RemoteHeader({ server, selection }: { server: RemoteServer; sele
       <AgentAvatar seed={agentSeed(server)} src={server.avatar} size={narrow ? AVATAR_SIZE.list : AVATAR_SIZE.header} />
     </AvatarDot>
   );
-  if (narrow) return <Compact server={server} avatar={avatar} line={line} tabs={tabs} />;
   return <PageHeader crumbs={crumbs} title={serverLabel(server)} subtitle={line} leading={avatar} action={<RemoteMenu server={server} />} tabs={tabs} />;
 }

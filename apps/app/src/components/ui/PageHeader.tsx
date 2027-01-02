@@ -6,7 +6,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { FONT_SIZE } from '@stage-labs/kit/tokens';
 import { Icon } from '../Icon.js';
 import { RouteLink } from '../RouteLink.js';
-import { InBar, useBar, useInBar } from '../shell/TopBar.js';
+import { InBar, useBar, useBarBack, useInBar } from '../shell/TopBar.js';
 import { SkeletonText, type SkeletonWidth } from './Skeleton.js';
 import { ICON_SIZE, PAGE_TOP } from './sizes.js';
 import { useIsNarrow } from '../../lib/media.js';
@@ -33,6 +33,8 @@ const TABS_TOP = 24;
 
 const present = (node: ReactNode): boolean => node !== undefined && node !== null;
 
+const backCrumb = (items: Crumb[] | undefined): Crumb | undefined => items?.findLast((item) => item.href !== undefined);
+
 function CrumbLabel({ item, last }: { item: Crumb; last: boolean }): ReactNode {
   if (item.pending !== undefined) return <SkeletonText size="xs" width={item.pending} />;
   const text = (
@@ -50,7 +52,7 @@ function CrumbLabel({ item, last }: { item: Crumb; last: boolean }): ReactNode {
 
 export function Crumbs({ items }: { items: Crumb[] }): ReactNode {
   const palette = useKitPalette();
-  const back = [...items].reverse().find((item) => item.href !== undefined);
+  const back = backCrumb(items);
   return (
     <Row align="center" gap={8} minHeight={CRUMBS_HEIGHT} minWidth={0}>
       {back?.href === undefined ? null : (
@@ -103,9 +105,10 @@ function BarTitle({ title, current }: { title: ReactNode; current: Crumb | undef
 
 function BarTrail({ crumbs = [], title }: { crumbs?: Crumb[]; title?: ReactNode }): ReactNode {
   const palette = useKitPalette();
+  const narrow = useIsNarrow();
   const last = crumbs.at(-1);
   const current = last?.href === undefined ? last : undefined;
-  const parents = current === undefined ? crumbs : crumbs.slice(0, -1);
+  const parents = narrow ? [] : current === undefined ? crumbs : crumbs.slice(0, -1);
   return (
     <Row align="center" gap={8} minWidth={0} style={SHRINK}>
       {parents.map((item, index) => (
@@ -122,6 +125,8 @@ function BarTrail({ crumbs = [], title }: { crumbs?: Crumb[]; title?: ReactNode 
 export function PageCrumbs({ items }: { items: Crumb[] }): ReactNode {
   const narrow = useIsNarrow();
   const bar = useBar();
+  const back = backCrumb(items);
+  useBarBack(back?.href);
   if (bar !== null) return <InBar title={<BarTrail crumbs={items} />} />;
   if (!narrow)
     return (
@@ -129,7 +134,6 @@ export function PageCrumbs({ items }: { items: Crumb[] }): ReactNode {
         <Crumbs items={items} />
       </Column>
     );
-  const back = [...items].reverse().find((item) => item.href !== undefined);
   return back === undefined ? null : <Crumbs items={[back]} />;
 }
 
@@ -154,6 +158,7 @@ function Tabs({ tabs, top }: { tabs: ReactNode; top: number }): ReactNode {
 
 function BarHeader({ title, subtitle, crumbs, leading, action, tabs }: PageHeaderProps): ReactNode {
   const head = present(leading) || present(subtitle);
+  useBarBack(backCrumb(crumbs)?.href);
   return (
     <>
       <InBar title={<BarTrail crumbs={crumbs} title={title} />} action={present(action) ? <Row align="center" gap={12}>{action}</Row> : undefined} />
