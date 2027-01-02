@@ -194,7 +194,7 @@ function ChatsFrame({ query, ready, fixed, children }: FrameProps): ReactNode {
     return (
       <PhonePane fixed={fixed} actions={<ChatBar ready={ready} />}>
         <ChatSearchField query={query} />
-        {children}
+        {fixed ? children : <Column padding={{ top: LIST_TOP }}>{children}</Column>}
       </PhonePane>
     );
   return (
