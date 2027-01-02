@@ -1,8 +1,144 @@
 diff --git a/android/src/debug/java/expo/modules/devlauncher/DevLauncherController.kt b/android/src/debug/java/expo/modules/devlauncher/DevLauncherController.kt
-index 1a3b8706b1130fb1899c9d6cf5cc20fd6de77df7..32e3e723b13f50b2de15eb1603044e65ca1ed76a 100644
+index 1a3b8706b1130fb1899c9d6cf5cc20fd6de77df7..d18431763317d3760260c536748f914f513dee13 100644
 --- a/android/src/debug/java/expo/modules/devlauncher/DevLauncherController.kt
 +++ b/android/src/debug/java/expo/modules/devlauncher/DevLauncherController.kt
-@@ -444,8 +444,8 @@ class DevLauncherController private constructor(
+@@ -48,12 +48,16 @@ import expo.modules.updatesinterface.UpdatesInterface
+ import expo.modules.updatesinterface.UpdatesDevLauncherInterface
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.delay
+ import kotlinx.coroutines.launch
++import java.io.IOException
+ 
+ private const val NEW_ACTIVITY_FLAGS = Intent.FLAG_ACTIVITY_NEW_TASK or
+   Intent.FLAG_ACTIVITY_CLEAR_TASK or
+   Intent.FLAG_ACTIVITY_NO_ANIMATION
+ 
++private val LAUNCH_RETRY_DELAYS = listOf(1_000L, 2_000L, 4_000L)
++
+ class DevLauncherController private constructor(
+   context: Context,
+   override val appHost: ReactHost
+@@ -147,7 +151,6 @@ class DevLauncherController private constructor(
+       }
+ 
+       val manifestParser = DevLauncherManifestParser(httpClient, parsedUrl, installationIDHelper.getOrCreateInstallationID(context))
+-      val appIntent = createAppIntent()
+ 
+       (updatesInterface as UpdatesDevLauncherInterface?)?.reset()
+ 
+@@ -182,7 +185,7 @@ class DevLauncherController private constructor(
+ 
+       _isLoadingToBundler.value = false
+       // Note that `launch` method is a suspend one. So the execution will be stopped here until the method doesn't finish.
+-      if (appLoader.launch(appIntent)) {
++      if (appLoader.launch(createAppIntent())) {
+         recentlyOpedAppsRegistry.appWasOpened(parsedUrl.toString(), devLauncherUrl.queryParams, manifest)
+         latestLoadedApp = parsedUrl
+         // Here the app will be loaded - we can remove listener here.
+@@ -194,6 +197,7 @@ class DevLauncherController private constructor(
+         manifestURL = null
+       }
+     } catch (e: Exception) {
++      mode = Mode.LAUNCHER
+       synchronized(this) {
+         appIsLoading = false
+         _isLoadingToBundler.value = false
+@@ -301,6 +305,21 @@ class DevLauncherController private constructor(
+     }
+   }
+ 
++  private suspend fun loadAppWithRetries(url: Uri, mainActivity: ReactActivity?) {
++    for (retryDelay in LAUNCH_RETRY_DELAYS) {
++      try {
++        return loadApp(url, mainActivity)
++      } catch (_: IOException) {
++        delay(retryDelay)
++      }
++      // Another app was opened while we were waiting.
++      if (mode == Mode.APP) {
++        return
++      }
++    }
++    loadApp(url, mainActivity)
++  }
++
+   override fun handleIntent(intent: Intent?, activityToBeInvalidated: ReactActivity?): Boolean {
+     val defaultLaunchUrlValue = getMetadataValue(context, "DEV_CLIENT_DEFAULT_LAUNCHER_URL", "")
+     val defaultLaunchUrl = defaultLaunchUrlValue.toUri()
+@@ -315,7 +334,9 @@ class DevLauncherController private constructor(
+         }
+ 
+         if (!isDevLauncherUrl(uri)) {
+-          return handleExternalIntent(intent)
++          handleExternalIntent(intent)
++          // The app isn't running yet, so open it. It will receive the link from the pending intent.
++          return mode != Mode.APP && launchLastOpenedOrDefaultApp(activityToBeInvalidated)
+         }
+ 
+         if (!hasUrlQueryParam(uri)) {
+@@ -347,26 +368,7 @@ class DevLauncherController private constructor(
+         return@let
+       }
+ 
+-      val shouldTryToLaunchLastOpenedBundle =
+-        DependencyInjection.devMenuPreferences?.tryToLaunchLastBundle ?: true
+-      val lastOpenedApp = recentlyOpedAppsRegistry.getMostRecentApp()
+-      if (shouldTryToLaunchLastOpenedBundle && lastOpenedApp != null) {
+-        coroutineScope.launch {
+-          try {
+-            loadApp(lastOpenedApp.url.toUri(), activityToBeInvalidated)
+-          } catch (_: Throwable) {
+-            if (useDefaultLaunchUrlFallback) {
+-              launchDefaultUrlOrNavigateToLauncher(coroutineScope, defaultLaunchUrl, activityToBeInvalidated)
+-            } else {
+-              navigateToLauncher()
+-            }
+-          }
+-        }
+-        return true
+-      }
+-
+-      if (useDefaultLaunchUrlFallback) {
+-        launchDefaultUrlOrNavigateToLauncher(coroutineScope, defaultLaunchUrl, activityToBeInvalidated)
++      if (launchLastOpenedOrDefaultApp(activityToBeInvalidated)) {
+         return true
+       }
+       return handleExternalIntent(it)
+@@ -375,6 +377,32 @@ class DevLauncherController private constructor(
+     return false
+   }
+ 
++  private fun launchLastOpenedOrDefaultApp(activityToBeInvalidated: ReactActivity?): Boolean {
++    val defaultLaunchUrl = getMetadataValue(context, "DEV_CLIENT_DEFAULT_LAUNCHER_URL", "")
++    val shouldTryToLaunchLastOpenedBundle =
++      DependencyInjection.devMenuPreferences?.tryToLaunchLastBundle ?: true
++    val lastOpenedUrl = recentlyOpedAppsRegistry.getMostRecentApp()?.url.takeIf { shouldTryToLaunchLastOpenedBundle }
++    val urls = listOfNotNull(lastOpenedUrl, defaultLaunchUrl.ifEmpty { null }).distinct()
++    if (urls.isEmpty()) {
++      return false
++    }
++
++    coroutineScope.launch {
++      for (url in urls) {
++        try {
++          return@launch loadAppWithRetries(url.toUri(), activityToBeInvalidated)
++        } catch (e: Throwable) {
++          Log.w("DevLauncherController", "Failed to open $url", e)
++        }
++        if (mode == Mode.APP) {
++          return@launch
++        }
++      }
++      navigateToLauncher()
++    }
++    return true
++  }
++
+   private fun handleExternalIntent(intent: Intent): Boolean {
+     // Always store the intent extras even if we don't set the pending intent.
+     pendingIntentExtras = intent.extras
+@@ -444,8 +472,8 @@ class DevLauncherController private constructor(
            intent.extras?.let {
              putExtras(it)
            }
@@ -13,6 +149,38 @@ index 1a3b8706b1130fb1899c9d6cf5cc20fd6de77df7..32e3e723b13f50b2de15eb1603044e65
            }
          } ?: run {
          // If no pending intent is available, use the extras from the intent that was used to launch the app.
+diff --git a/android/src/debug/java/expo/modules/devlauncher/helpers/DevLauncherUpdatesHelper.kt b/android/src/debug/java/expo/modules/devlauncher/helpers/DevLauncherUpdatesHelper.kt
+index 911023c594109ff8ed38dfcfcc5ec4850c18299b..f1de368756bfdd9f447e29cc9eb14fae9b6d7046 100644
+--- a/android/src/debug/java/expo/modules/devlauncher/helpers/DevLauncherUpdatesHelper.kt
++++ b/android/src/debug/java/expo/modules/devlauncher/helpers/DevLauncherUpdatesHelper.kt
+@@ -17,12 +17,17 @@ suspend fun UpdatesDevLauncherInterface.loadUpdate(
+   shouldContinue: (manifest: JSONObject) -> Boolean
+ ): UpdatesDevLauncherInterface.Update =
+   suspendCoroutine { cont ->
++    var aborted = false
+     this.fetchUpdateWithConfiguration(
+       configuration,
+       object : UpdatesDevLauncherInterface.UpdateCallback {
+         override fun onSuccess(update: UpdatesDevLauncherInterface.Update?) {
+-          // if the update is null, we previously aborted the fetch, so we've already resumed
+-          update?.let { cont.resume(update) }
++          if (update != null) {
++            cont.resume(update)
++          } else if (!aborted) {
++            // The server has no update for this runtime version.
++            cont.resumeWithException(Exception("There is no update compatible with this build."))
++          }
+         }
+         override fun onFailure(e: Exception?) {
+           cont.resumeWithException(e ?: Exception("There was an unexpected error loading the update."))
+@@ -32,6 +37,7 @@ suspend fun UpdatesDevLauncherInterface.loadUpdate(
+           return if (shouldContinue(manifest)) {
+             true
+           } else {
++            aborted = true
+             cont.resume(object : UpdatesDevLauncherInterface.Update {
+               override val manifest: JSONObject = manifest
+               override val launchAssetPath: String
 diff --git a/android/src/debug/java/expo/modules/devlauncher/services/ImageLoaderService.kt b/android/src/debug/java/expo/modules/devlauncher/services/ImageLoaderService.kt
 index 53e12cd728fd2c8635dcc7734a3cd21a513c2f6a..a06ed8b3d31b06b74b8ee709f90002db2a795e4a 100644
 --- a/android/src/debug/java/expo/modules/devlauncher/services/ImageLoaderService.kt

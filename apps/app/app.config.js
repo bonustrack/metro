@@ -20,6 +20,8 @@ function commitTime() {
 
 const EAS_PROJECT_ID = '51aa82e1-6457-4e12-a9c2-30def4397e20';
 
+const UPDATES_URL = `https://u.expo.dev/${EAS_PROJECT_ID}`;
+
 const IS_PROD = process.env.APP_VARIANT === 'prod';
 
 const variant = IS_PROD
@@ -49,7 +51,7 @@ const config = {
           enabled: true,
           checkAutomatically: 'ON_LOAD',
           fallbackToCacheTimeout: 0,
-          url: `https://u.expo.dev/${EAS_PROJECT_ID}`,
+          url: UPDATES_URL,
         },
       }),
   ios: {
@@ -83,6 +85,7 @@ const config = {
     favicon: './assets/favicon.png',
   },
   plugins: [
+    ...(EAS_PROJECT_ID === '' ? [] : [['expo-dev-client', { defaultLaunchURL: `${UPDATES_URL}?channel-name=main` }]]),
     'expo-router',
     'expo-secure-store',
     'expo-font',
