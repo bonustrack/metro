@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useLayoutEffect, useState } from 'react';
+import { type ReactNode, useContext, useEffect, useLayoutEffect, useState } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { addServer, probeServer } from '@metro-labs/client/api/servers';
 import { fetchOrganizations, switchOrganization } from '@metro-labs/client/api/auth';
@@ -14,6 +14,7 @@ import { AppShell } from './shell/AppShell.js';
 import { AgentScreen } from './agent/AgentScreen.js';
 import { RemoteAgentScreen } from './remote/RemoteAgentScreen.js';
 import { Loading } from './Loading.js';
+import { Beside } from '../lib/beside.js';
 import { refreshServers, useServersQuery } from '../lib/queries.js';
 import { go } from '../lib/nav.js';
 import { useRoutedOrganization } from '../lib/routed-organization.js';
@@ -67,13 +68,18 @@ function ListedServer({ id, selection, onLock }: { id: string; selection: Select
   const { data, error, isPending, refetch } = servers;
   const server = data?.find((s) => s.id === id || s.slug === id);
   const [ready, setReady] = useState<string | null>(null);
+  const beside = useContext(Beside);
   useLayoutEffect(() => {
+    if (beside) {
+      setReady(server?.id ?? null);
+      return undefined;
+    }
     setCurrentServer(server === undefined ? null : { id: server.id, host: server.host });
     setReady(server?.id ?? null);
     return () => {
       setCurrentServer(null);
     };
-  }, [server?.id, server?.host]);
+  }, [beside, server?.id, server?.host]);
   useStartWhenGone(selection, server === undefined && listsNow(servers));
   if (isPending) return <Loading />;
   if (error !== null)

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { swipeLeaves, workerBack, workerLevels, workerUp } from '../src/lib/swipe-back.js';
+import { drawsUnder, swipeLeaves, workerBack, workerLevels, workerUp } from '../src/lib/swipe-back.js';
 
 describe('the swipe back on a chat page', () => {
   test('leaves after a fifth of the width, or after a quick flick', () => {
@@ -13,6 +13,23 @@ describe('the swipe back on a chat page', () => {
     expect(swipeLeaves(-200, -900, 400)).toBe(false);
     expect(swipeLeaves(10, 2000, 400)).toBe(false);
     expect(swipeLeaves(0, 0, 0)).toBe(false);
+  });
+});
+
+describe('the page under a page that goes back with a swipe', () => {
+  test('is drawn for a settings page and for a page one level down', () => {
+    expect(drawsUnder({ kind: 'org-skills' }, { kind: 'menu' })).toBe(true);
+    expect(drawsUnder({ kind: 'org-skill', id: 'skill000001' }, { kind: 'org-skills' })).toBe(true);
+    expect(drawsUnder({ kind: 'home', project: 'agent000001' }, { kind: 'servers' })).toBe(true);
+  });
+
+  test('is the kept chats list for a page of the chats, never a second one', () => {
+    expect(drawsUnder({ kind: 'org-scheduled' }, { kind: 'chat-home' })).toBe(false);
+  });
+
+  test('is an agent page only under a page of the same agent', () => {
+    expect(drawsUnder({ kind: 'activity', agent: 'agent000001' }, { kind: 'home', project: 'agent000001' })).toBe(false);
+    expect(drawsUnder({ kind: 'home', project: 'agent000002' }, { kind: 'home', project: 'agent000001' })).toBe(false);
   });
 });
 

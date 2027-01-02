@@ -7,11 +7,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { routeHash } from '@metro-labs/client/route';
 import { type Selection } from '@metro-labs/client/selection';
 import { PageScroll } from '../PageScroll.js';
-import { Crumbs } from '../ui/PageHeader.js';
 import { PaneResizeHandle } from './PaneResizeHandle.js';
 import { OwnBackContext } from './own-back.js';
 import { useBannerSpace } from './OfflineBanner.js';
 import { PhoneFooter } from './PhoneFooter.js';
+import { PhoneFrame, StillPage } from './PhoneFrame.js';
 import { PhoneBackBar } from './PhonePane.js';
 import { SettingsPane } from './SettingsPane.js';
 import { Rail } from './Rail.js';
@@ -19,11 +19,10 @@ import { RailTipLayer } from './RailTipLayer.js';
 import { SwipeBack } from './SwipeBack.js';
 import { SwipeTabs } from './SwipeTabs.js';
 import { TopBarFrame } from './TopBar.js';
-import { PHONE_TAB_TARGETS, type PhoneTab, isAdminSelection, isPhonePane, phoneBackLabel, phoneBackOf, phoneTabOf, shellSectionOf } from '../../lib/shell-sections.js';
+import { PHONE_TAB_TARGETS, type PhoneTab, isAdminSelection, isPhonePane, phoneBackOf, phoneTabOf, shellSectionOf } from '../../lib/shell-sections.js';
 import { useListPaneOpen } from '../../lib/list-pane-open.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { go } from '../../lib/nav.js';
-import { useServersQuery } from '../../lib/queries.js';
 import { side } from '../ui/edges.js';
 import { CHAT_TOP_BAR, PAGE_PAD, PAGE_TOP, PHONE_PAD, WIDE_WIDTH } from '../ui/sizes.js';
 import { useBoardShown } from '../../lib/board-shown.js';
@@ -40,7 +39,7 @@ const FILL_VIEWPORT = webOnly({ minHeight: screenLess() });
 const FULL_PANE = webOnly({ height: screenLess(0, 'dvh'), maxHeight: screenLess(0, 'dvh') });
 const BELOW_TOP_BAR = webOnly({ minHeight: screenLess(CHAT_TOP_BAR) });
 
-const styles = StyleSheet.create({ fill: { flex: 1 }, away: { display: 'none' }, under: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 } });
+const styles = StyleSheet.create({ fill: { flex: 1 }, clip: { flex: 1, overflow: 'hidden' }, away: { display: 'none' }, under: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 } });
 
 interface AppShellProps {
   selection: Selection;
@@ -104,31 +103,20 @@ function DesktopShell({ selection, onLock, list, fluid = false, dock, bare = fal
 
 const PHONE_TOP = 6;
 
-const phoneBack = (selection: Selection): Selection | null => ('project' in selection ? null : phoneBackOf(selection));
+const pagePadding = (insets: { top: number }): { x: number; top: number; bottom: number } => ({ x: PHONE_PAD, top: insets.top + PHONE_TOP, bottom: PHONE_BOTTOM });
 
-function PhoneBack({ back }: { back: Selection | null }): ReactNode {
-  const servers = useServersQuery().data;
-  if (back === null) return null;
-  return <Crumbs items={[{ label: phoneBackLabel(back, servers), href: routeHash(back) }]} />;
+function TabPage({ children }: { children: ReactNode }): ReactNode {
+  return <Column gap={24} padding={pagePadding(useSafeAreaInsets())}>{children}</Column>;
 }
 
-function PhonePage({ selection, dock, fill = false, children }: { selection: Selection; dock: boolean; fill?: boolean; children: ReactNode }): ReactNode {
+function DockPage({ selection, fill = false, children }: { selection: Selection; fill?: boolean; children: ReactNode }): ReactNode {
   const insets = useSafeAreaInsets();
   const [own, setOwn] = useState(false);
-  const back = own ? null : phoneBack(selection);
-  if (dock)
-    return (
-      <Column weight={fill ? 1 : undefined} padding={{ top: insets.top }} style={FILL_VIEWPORT}>
-        {back === null ? null : <PhoneBackBar to={routeHash(back)} label="Back to Chats" />}
-        <OwnBackContext.Provider value={setOwn}>{children}</OwnBackContext.Provider>
-      </Column>
-    );
+  const back = own ? null : phoneBackOf(selection);
   return (
-    <Column gap={24} padding={{ x: PHONE_PAD, top: insets.top + PHONE_TOP, bottom: PHONE_BOTTOM + (phoneTabOf(selection) === null ? insets.bottom : 0) }}>
-      <Column>
-        <PhoneBack back={back} />
-      </Column>
-      {children}
+    <Column weight={fill ? 1 : undefined} padding={{ top: insets.top }} style={FILL_VIEWPORT}>
+      {back === null ? null : <PhoneBackBar to={routeHash(back)} label="Back to Chats" />}
+      <OwnBackContext.Provider value={setOwn}>{children}</OwnBackContext.Provider>
     </Column>
   );
 }
@@ -145,7 +133,7 @@ function PaneBody({ menu, list }: { menu: boolean; list: ReactNode }): ReactNode
 function BesidePage({ tab, tabPage }: { tab: PhoneTab; tabPage: (selection: Selection) => ReactNode }): ReactNode {
   const selection = PHONE_TAB_TARGETS[tab];
   if (isPhonePane(selection)) return <PaneBody menu={tab === 'settings'} list={tabPage(selection)} />;
-  return <PhonePage selection={selection} dock={false}>{tabPage(selection)}</PhonePage>;
+  return <TabPage>{tabPage(selection)}</TabPage>;
 }
 
 function TabSlide({ tab, off, tabPage, children }: { tab: PhoneTab | null; off?: boolean; tabPage: AppShellProps['tabPage']; children: ReactNode }): ReactNode {
@@ -178,24 +166,39 @@ function PhoneChat({ selection, swipes, children }: { selection: Selection; swip
   const above = useBannerSpace();
   const page = (
     <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={above} style={styles.fill}>
-      <PhonePage selection={selection} dock fill>{children}</PhonePage>
+      <DockPage selection={selection} fill>{children}</DockPage>
     </KeyboardAvoidingView>
   );
   if (selection.kind !== 'chat' || !swipes) return page;
   return <SwipeBack page={selection.id} off={selection.worker !== undefined} onBack={backToChats}>{page}</SwipeBack>;
 }
 
+function UnderPage({ to, tabPage }: { to: Selection; tabPage: (selection: Selection) => ReactNode }): ReactNode {
+  const tab = phoneTabOf(to);
+  if (tab === null) return <StillPage selection={to}>{tabPage(to)}</StillPage>;
+  return (
+    <>
+      <View style={styles.clip}>
+        <BesidePage tab={tab} tabPage={tabPage} />
+      </View>
+      <PhoneFooter tab={tab} />
+    </>
+  );
+}
+
 function PhoneDetail({ selection, dock, swipes, bare, tabPage, children }: Pick<AppShellProps, 'selection' | 'tabPage' | 'children'> & { dock: boolean; swipes: boolean; bare: boolean }): ReactNode {
   if (dock && !WEB && (selection.kind === 'chat' || selection.kind === 'chat-new')) return <PhoneChat selection={selection} swipes={swipes}>{children}</PhoneChat>;
+  if (dock) return <PageScroll><DockPage selection={selection}>{children}</DockPage></PageScroll>;
   const tab = bare ? null : phoneTabOf(selection);
+  if (tab === null) return <PhoneFrame selection={selection} under={(to) => (tabPage === undefined ? null : <UnderPage to={to} tabPage={tabPage} />)}>{children}</PhoneFrame>;
   return (
     <Column weight={1}>
       <TabSlide tab={tab} tabPage={tabPage}>
         <PageScroll>
-          <PhonePage selection={selection} dock={dock}>{children}</PhonePage>
+          <TabPage>{children}</TabPage>
         </PageScroll>
       </TabSlide>
-      {tab === null ? null : <PhoneFooter tab={tab} />}
+      <PhoneFooter tab={tab} />
     </Column>
   );
 }
@@ -213,12 +216,12 @@ const keepsPane = (list: ReactNode): boolean => !WEB && list !== null && list !=
 
 const swipesBack = (selection: Selection, list: ReactNode): boolean => keepsPane(list) && selection.kind === 'chat';
 
-const peeksUnder = (swipes: boolean, selection: Selection): boolean => swipes && selection.kind === 'chat' && selection.worker === undefined;
+const peeksUnder = (list: ReactNode, selection: Selection): boolean => keepsPane(list) && (selection.kind === 'chat' ? selection.worker === undefined : phoneBackOf(selection)?.kind === 'chat-home');
 
 function PhoneShell({ selection, list, dock = false, bare = false, tabPage, children }: AppShellProps): ReactNode {
   const shown = isPhonePane(selection) && !bare;
-  const swipes = !shown && swipesBack(selection, list);
-  const peeks = peeksUnder(swipes, selection);
+  const swipes = swipesBack(selection, list);
+  const peeks = peeksUnder(list, selection);
   if (WEB && shown) return <PhonePane selection={selection} list={list} tabPage={tabPage} />;
   return (
     <>

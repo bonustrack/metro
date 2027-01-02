@@ -7,6 +7,14 @@ const FAST = 450;
 
 export const swipeLeaves = (moved: number, speed: number, width: number): boolean => moved > SWIPE_START && (moved > width * PART || speed > FAST);
 
+const projectOf = (selection: Selection): string | null => ('project' in selection ? selection.project : null);
+
+export function drawsUnder(page: Selection, back: Selection): boolean {
+  if (back.kind === 'chat-home') return false;
+  const project = projectOf(back);
+  return project === null || project === projectOf(page);
+}
+
 export function workerLevels(worker: string | undefined): string[] {
   const path = worker === undefined ? [] : worker.split('/');
   return path.map((_id, at) => path.slice(0, at + 1).join('/'));
